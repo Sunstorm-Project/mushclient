@@ -1,3 +1,4 @@
+#include "../solaris/startup.h"
 // Link the original Telnet handlers with a recording transport.
 #include "stdafx.h"
 #include "doc.h"
@@ -8,6 +9,9 @@ void CMUSHclientDoc::SendPacket(const char *data, int size) {
 }
 
 int main() {
+#if defined(__sun)
+    sst_sol7_run_init_array();
+#endif
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD

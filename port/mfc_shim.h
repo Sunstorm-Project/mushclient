@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <stdexcept>
 #include <vector>
 #include <strings.h>
 
@@ -98,6 +99,16 @@ public:
         while (!m_str.empty() && m_str.back() == ch) m_str.pop_back();
     }
 
+    void TrimLeft(const char *chars) { m_str.erase(0, m_str.find_first_not_of(chars)); }
+    void TrimRight(const char *chars) {
+        auto last=m_str.find_last_not_of(chars);
+        if(last==std::string::npos) m_str.clear(); else m_str.erase(last+1);
+    }
+    int Remove(char ch) {
+        auto size=m_str.size(); m_str.erase(std::remove(m_str.begin(),m_str.end(),ch),m_str.end());
+        return static_cast<int>(size-m_str.size());
+    }
+
     // Find — MFC returns -1 on miss, position otherwise
     int Find(char ch) const {
         auto p = m_str.find(ch);
@@ -158,13 +169,22 @@ public:
         va_end(ap);
     }
     void FormatV(const char * fmt, std::va_list ap) {
-        std::va_list ap2;
-        va_copy(ap2, ap);
-        int needed = std::vsnprintf(nullptr, 0, fmt, ap2);
-        va_end(ap2);
-        if (needed < 0) { m_str.clear(); return; }
-        m_str.resize(static_cast<std::size_t>(needed));
-        std::vsnprintf(&m_str[0], static_cast<std::size_t>(needed) + 1, fmt, ap);
+        // Solaris 7 vsnprintf may return -1 for a too-small buffer and does
+        // not support the C99 nullptr/zero-length size probe.
+        std::vector<char> buffer(128);
+        for (;;) {
+            std::va_list copy;
+            va_copy(copy, ap);
+            int count = std::vsnprintf(buffer.data(), buffer.size(), fmt, copy);
+            va_end(copy);
+            if (count >= 0 && static_cast<std::size_t>(count) < buffer.size()) {
+                m_str.assign(buffer.data(), static_cast<std::size_t>(count));
+                return;
+            }
+            const std::size_t next = count >= 0 ? static_cast<std::size_t>(count) + 1 : buffer.size() * 2;
+            if (next <= buffer.size() || next > buffer.max_size()) throw std::length_error("Formatted string size overflow");
+            buffer.resize(next);
+        }
     }
 
     // GetBuffer / ReleaseBuffer — MFC's "give me a writable C string of at

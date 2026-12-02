@@ -5,7 +5,7 @@
 // Instantiating the real CMUSHclientDoc drags in by-value CTrigger /
 // CAlias / CTimer / CPlugin maps, eight CFindInfo members, the doc
 // constructor in unported doc_construct.cpp, and ansi.cpp's reliance on
-// the CPaneLine/CStyle/CAction document model. That's a 1-2 day port.
+// the CPaneLine/CStyle/CAction document model. The native document boundary is being ported separately.
 //
 // Instead, build-shell.sh stages telnet_phases.cpp into a build dir
 // alongside THIS file. GCC's `#include "doc.h"` quoted-form lookup

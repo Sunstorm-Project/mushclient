@@ -1325,7 +1325,7 @@ CString strVariable;
         delete trigger_check;
       else
         ThrowErrorException ("Duplicate trigger label \"%s\" ", 
-                             strTriggerName);
+                             (LPCTSTR) strTriggerName);
       }   // end of duplicate
 
   // all triggers are now regular expressions
@@ -1556,7 +1556,7 @@ CString strVariable;
         delete alias_check;
       else
         ThrowErrorException ("Duplicate alias label \"%s\" ", 
-                             strAliasName);
+                             (LPCTSTR) strAliasName);
       } // end of duplicate
 
   // all aliases are now regular expressions

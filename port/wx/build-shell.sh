@@ -87,6 +87,7 @@ cd "${WX_DIR}"
 OBJ_MAIN="/opt/output/mushclient-shell.o"
 OBJ_DOC="/opt/output/mushclient-doc-stubs.o"
 OBJ_TEL="/opt/output/mushclient-telnet-phases.o"
+OBJ_STARTUP="/opt/output/mushclient-startup.o"
 BIN_OUT="/opt/output/mushclient"
 
 # Stage upstream telnet_phases.cpp into a build dir alongside our
@@ -99,6 +100,10 @@ STAGE="/opt/output/build-staged"
 mkdir -p "${STAGE}"
 cp "${MUSH_ROOT}/telnet_phases.cpp" "${STAGE}/telnet_phases.cpp"
 cp "${WX_DIR}/doc.h"               "${STAGE}/doc.h"
+CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "${MUSH_ROOT}/port/core/build-pcre.sh" /opt/output/pcre
+LIBS="/opt/output/pcre/libmush-pcre.a ${LIBS}"
+CORE_STAGE="${STAGE}/xml"
+python3 "${MUSH_ROOT}/port/xml/stage.py" "${CORE_STAGE}"
 
 # Common defines / includes used by the port-side compile of all three
 # objects. -include port/stdafx.h pulls in the MFC shim umbrella and
@@ -106,7 +111,7 @@ cp "${WX_DIR}/doc.h"               "${STAGE}/doc.h"
 # LPCTSTR, AfxMessageBox, etc.). __SPARC_SOLARIS7_PORT__ flips doc.h
 # (real or shim) into port-friendly mode (forward-decls instead of
 # heavy GUI includes).
-PORT_FLAGS="-I${MUSH_ROOT}/port -I${MUSH_ROOT} ${COMMON_CPPFLAGS} \
+PORT_FLAGS="-I${CORE_STAGE} -I${MUSH_ROOT}/port -I${MUSH_ROOT} ${COMMON_CPPFLAGS} \
             -include ${MUSH_ROOT}/port/stdafx.h \
             -D__SPARC_SOLARIS7_PORT__ -DSPARC_SOLARIS7_PORT \
             -std=c++17"
@@ -123,9 +128,19 @@ echo "+ ${CXX} -c (staged) telnet_phases.cpp -o ${OBJ_TEL}"
 # shellcheck disable=SC2086
 ${CXX} ${CXXFLAGS} ${PORT_FLAGS} -c "${STAGE}/telnet_phases.cpp" -o "${OBJ_TEL}"
 
+${CXX} --sysroot="${SYSROOT}" -std=c++17 -c "${MUSH_ROOT}/port/solaris/startup.cpp" -o "${OBJ_STARTUP}"
+
+CORE_OBJECTS=""
+for unit in "${CORE_STAGE}/xmlparse.cpp" "${CORE_STAGE}/helpers.cpp" "${CORE_STAGE}/world_options.cpp" "${CORE_STAGE}/world_helpers.cpp" "${MUSH_ROOT}/port/xml/platform.cpp" "${MUSH_ROOT}/port/xml/world.cpp" "${CORE_STAGE}/upstream_regexp.cpp" "${MUSH_ROOT}/port/core/regexp.cpp"; do
+    obj="/opt/output/core-$(basename "${unit}" .cpp).o"
+    ${CXX} --sysroot="${SYSROOT}" -std=c++17 -DSPARC_SOLARIS7_PORT -Wno-write-strings -Wno-invalid-offsetof \
+        -Wno-register -I"${MUSH_ROOT}/port/core" -I"${CORE_STAGE}" -I"${MUSH_ROOT}/port/xml" -I"${MUSH_ROOT}" -c "${unit}" -o "${obj}"
+    CORE_OBJECTS="${CORE_OBJECTS} ${obj}"
+done
+
 echo "+ ${CXX} link ${BIN_OUT}"
 # shellcheck disable=SC2086
-${CXX} "${OBJ_MAIN}" "${OBJ_DOC}" "${OBJ_TEL}" ${LIBS} -o "${BIN_OUT}"
+${CXX} "${OBJ_MAIN}" "${OBJ_DOC}" "${OBJ_TEL}" "${OBJ_STARTUP}" ${CORE_OBJECTS} ${LIBS} -o "${BIN_OUT}"
 
 # NOTE: do NOT run `patchelf --set-rpath` here. On Solaris 7, patchelf's
 # post-link surgery rewrites program headers in a way that inserts an

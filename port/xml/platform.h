@@ -1,0 +1,184 @@
+// The file/container boundary used by Gammon's XML reader. No XML grammar here.
+#pragma once
+#include "../mfc_shim.h"
+#include <climits>
+#include <ctime>
+#include <list>
+#include <map>
+#include <stdexcept>
+#include <memory>
+#include <cerrno>
+
+// Win32 and Solaris SPARC both use 32-bit long; retain that contract on LP64 hosts.
+#undef LONG_MIN
+#undef LONG_MAX
+#define LONG_MIN (-2147483647L - 1)
+#define LONG_MAX 2147483647L
+using __int64 = long long;
+#define _atoi64 atoll
+using LONG = long;
+using BYTE = unsigned char;
+using COLORREF = std::uint32_t;
+using LPCWSTR = const unsigned char *;
+using POSITION = const void *;
+class CObject {};
+class CMapStringToPtr {};
+class CPtrList {};
+
+template<class Base, class Key, class Value> class CTypedPtrMap {
+    std::map<Key, Value> values;
+public:
+    int GetCount() const {return static_cast<int>(values.size());}
+    bool IsEmpty() const {return values.empty();}
+    bool RemoveKey(const Key &key) {return values.erase(key)!=0;}
+    void InitHashTable(unsigned, BOOL = TRUE) {}
+    void SetAt(const Key &key, const Value &value) { values[key] = value; }
+    BOOL Lookup(const Key &key, Value &value) const {
+        auto it=values.find(key); if(it==values.end()) return FALSE;
+        value=it->second; return TRUE;
+    }
+    void RemoveAll() { values.clear(); }
+    POSITION GetStartPosition() const { return values.empty()?nullptr:&*values.begin(); }
+    void GetNextAssoc(POSITION &pos, Key &key, Value &value) const {
+        const auto *item=static_cast<const typename decltype(values)::value_type *>(pos);
+        auto it=values.find(item->first); key=it->first; value=it->second;
+        ++it; pos=it==values.end()?nullptr:&*it;
+    }
+};
+using CMapStringToString=CTypedPtrMap<CMapStringToPtr,CString,CString>;
+
+template<class Base, class T> class CTypedPtrList {
+    struct Node { T value; Node *next=nullptr; explicit Node(const T &v):value(v){} };
+    Node *head=nullptr, *tail=nullptr;
+    unsigned count=0;
+public:
+    CTypedPtrList()=default;
+    CTypedPtrList(const CTypedPtrList &)=delete;
+    CTypedPtrList &operator=(const CTypedPtrList &)=delete;
+    ~CTypedPtrList() { RemoveAll(); }
+    bool IsEmpty() const { return !head; }
+    unsigned GetCount() const { return count; }
+    void AddTail(const T &value) {
+        Node *n=new Node(value); if(tail) tail->next=n; else head=n; tail=n; ++count;
+    }
+    T RemoveHead() { Node *n=head; T v=n->value; head=n->next; if(!head)tail=nullptr; delete n; --count; return v; }
+    void RemoveAll() { while(head) RemoveHead(); }
+    void Remove(const T &value) {
+        Node *previous=nullptr;
+        for(Node *n=head;n;previous=n,n=n->next) if(n->value==value) {
+            if(previous)previous->next=n->next;else head=n->next;
+            if(tail==n)tail=previous;delete n;--count;return;
+        }
+    }
+    POSITION GetHeadPosition() const { return head; }
+    T GetNext(POSITION &pos) const { const Node *n=static_cast<const Node*>(pos); pos=n->next; return n->value; }
+};
+using CStringList=CTypedPtrList<CPtrList,CString>;
+class CPtrArray {};
+template<class Base,class T> class CTypedPtrArray {
+    std::vector<T> values;
+public:
+    void SetSize(unsigned size){values.resize(size);}
+    void SetAt(unsigned index,const T &value){values.at(index)=value;}
+    T *GetData(){return values.data();}
+    T &operator[](unsigned index){return values.at(index);}
+    unsigned GetSize() const {return values.size();}
+};
+#define DELETE_LIST(list) do { while(!(list).IsEmpty()) delete (list).RemoveHead(); } while(false)
+#define DELETE_MAP(map,type) do { CString key; type *value; CTypedPtrList<CPtrList,type*> items; \
+ for(POSITION pos=(map).GetStartPosition();pos;) { (map).GetNextAssoc(pos,key,value);items.AddTail(value); } \
+ (map).RemoveAll();DELETE_LIST(items); } while(false)
+
+class CFile {
+    std::FILE *file=nullptr;
+    CString path;
+public:
+    enum {modeRead=0,typeBinary=0};
+    CFile(const char *name, unsigned) : file(std::fopen(name,"rb")),path(name) {
+        if(!file) throw std::runtime_error(std::string(name)+": "+std::strerror(errno));
+    }
+    CFile(const CFile &)=delete;
+    ~CFile() { if(file) std::fclose(file); }
+    unsigned long GetLength() const {
+        long here=std::ftell(file); if(here<0||std::fseek(file,0,SEEK_END))throw std::runtime_error("File seek failed");
+        long end=std::ftell(file); if(end<0||std::fseek(file,here,SEEK_SET))throw std::runtime_error("File seek failed");
+        return static_cast<unsigned long>(end);
+    }
+    UINT Read(void *data,UINT size) { return static_cast<UINT>(std::fread(data,1,size,file)); }
+    CString GetFilePath() const { return path; }
+};
+class CTime {
+    std::time_t value=0;
+public:
+    CTime()=default;
+    CTime(int n):value(n){}
+    CTime(int y,int m,int d,int h,int min,int sec,int dst=-1) {
+        std::tm t={};t.tm_year=y-1900;t.tm_mon=m-1;t.tm_mday=d;t.tm_hour=h;t.tm_min=min;t.tm_sec=sec;t.tm_isdst=dst;
+        value=std::mktime(&t);
+    }
+    static CTime GetCurrentTime() { return CTime(std::time(nullptr)); }
+    CTime(std::time_t t):value(t){}
+    CString Format(const char *format) const { char buf[128]; auto t=std::localtime(&value); if(!t||!std::strftime(buf,sizeof buf,format,t))return ""; return buf; }
+    std::time_t GetTime() const { return value; }
+};
+constexpr COLORREF RGB(unsigned r,unsigned g,unsigned b) { return (r&255)|((g&255)<<8)|((b&255)<<16); }
+constexpr unsigned GetRValue(COLORREF c) {return c&255;}
+constexpr unsigned GetGValue(COLORREF c) {return (c>>8)&255;}
+constexpr unsigned GetBValue(COLORREF c) {return (c>>16)&255;}
+struct CColours { CString strName; COLORREF iColour=0; };
+struct tMXP_colour { const char *pName; COLORREF iColour; };
+namespace mushworld { class WorldOptions; }
+class PortWorldDocTemplate {
+    CTypedPtrList<CPtrList,mushworld::WorldOptions*> documents;
+public:
+    POSITION GetFirstDocPosition() const {return documents.GetHeadPosition();}
+    mushworld::WorldOptions *GetNextDoc(POSITION &pos) const {return documents.GetNext(pos);}
+    void Add(mushworld::WorldOptions *doc) {documents.AddTail(doc);}
+    void Remove(mushworld::WorldOptions *doc) {documents.Remove(doc);}
+};
+class CMUSHclientApp {
+public:
+    PortWorldDocTemplate worldTemplate;
+    PortWorldDocTemplate *m_pWorldDocTemplate=&worldTemplate;
+    CMapStringToString m_EntityMap;
+    CTypedPtrMap<CMapStringToPtr,CString,CColours*> m_ColoursMap;
+    CMUSHclientApp();
+    ~CMUSHclientApp() { DELETE_MAP(m_ColoursMap,CColours); }
+    long long m_nUniqueNumber=0;
+    long long GetUniqueNumber() {return m_nUniqueNumber++;}
+    CString GetUniqueString();
+    void MXP_LoadEntities();
+    void MXP_LoadColours();
+};
+extern CMUSHclientApp App;
+#define NUMITEMS(a) (sizeof(a)/sizeof((a)[0]))
+class CException : public std::exception {
+    std::string message;
+public:
+    explicit CException(std::string s):message(std::move(s)){}
+    const char *what() const noexcept override { return message.c_str(); }
+    void Delete() {delete this;}
+    static void (*reporter)(const char *);
+    UINT ReportError(UINT=0,UINT=0) const {
+        if(reporter)reporter(what());else std::fprintf(stderr,"%s\n",what());
+        return 1;
+    }
+    BOOL GetErrorMessage(char *out,UINT size,UINT *context=nullptr) const {
+        if(context)*context=0; if(size){std::strncpy(out,message.c_str(),size);out[size-1]=0;}return TRUE;
+    }
+};
+[[noreturn]] void ThrowErrorException(const char *,...);
+CString decodeBase64(const char *);
+void SeeIfBase64(CString &);
+bool SetColour(const CString &,COLORREF &);
+void StringToList(CString,const char *,CStringList &);
+int myAtoF(const char *,double *);
+bool IsNumber(const CString &,bool bAllowSign=true);
+// The original file reader interprets a Win32 UTF-16LE byte buffer.
+#ifndef CP_UTF8
+#define CP_UTF8 65001
+#endif
+int WideCharToMultiByte(unsigned,unsigned,LPCWSTR,int,char*,int,const char*,BOOL*);
+#include "../../xml/xmlparse.h"
+
+CString FixupEscapeSequences(const CString &);

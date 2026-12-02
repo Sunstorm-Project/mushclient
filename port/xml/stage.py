@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Stage upstream XML and world option logic for the native boundary.
+For xmlparse.cpp only the three Windows include directives change.
+Helpers are verbatim ranges from the original mixed UI/core translation units.
+Fail if an anchor changes, rather than quietly compiling a different range.
+"""
+from pathlib import Path
+import sys
+import subprocess
+subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/"core/stage-regexp.py"),sys.argv[1]],check=True)
+root=Path(__file__).resolve().parents[2]
+out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+def read(name):return (root/name).read_text()
+def between(name,start,end):
+    s=read(name)
+    assert s.count(start)==1,(name,start)
+    a=s.index(start);b=s.index(end,a)
+    return s[a:b]
+s=read('xml/xmlparse.cpp')
+for include in ['#include "stdafx.h"','#include "..\\MUSHclient.h"','#include "..\\doc.h"']:
+    assert s.count(include)==1,include
+    s=s.replace(include,'')
+(out/'xmlparse.cpp').write_text('#include "platform.h"\n'+s)
+helpers=[
+ between('xml/xml_serialize.cpp','void SeeIfBase64 (CString & strText)','// returns true if clipboard'),
+ between('Utilities.cpp','int getBase64Value(char code)','// to wrap at column 76'),
+ between('Utilities.cpp','#define LONGDOUBLE_TYPE long double','#include <direct.h>'),
+ between('mxp/mxputils.cpp','bool SetColour (const CString & strName','// takes a list of strings'),
+ between('mxp/mxpinit.cpp','tMXP_colour MXP_colours []','void CMUSHclientApp::MXP_LoadElements'),
+ between('Utilities.cpp','CString FixupEscapeSequences (','// end of FixupEscapeSequences')+'// end of FixupEscapeSequences',
+]
+(out/'helpers.cpp').write_text('#include "platform.h"\n'+'\n'.join(helpers))
+
+# The option schema, field declarations, defaults and value rules come from upstream.
+import re
+options=between('scriptingoptions.cpp','#define O(arg)','long CMUSHclientDoc::GetOptionIndex')
+def uncomment(s): return re.sub(r'/\*.*?\*/|//[^\n]*','',s,flags=re.S)
+field_names=list(dict.fromkeys(re.findall(r'\b[OA]\((m_\w+)\)',uncomment(options))))
+doc=uncomment(read('doc.h'))
+fields=[]
+for name in field_names:
+    matches=re.findall(r'^\s*((?:(?:unsigned|signed)\s+)?(?:short|long|int|bool|BOOL|COLORREF|CString|LONG|UINT|DWORD|BOOLEAN|BYTE))\s+'+name+r'\s*;',doc,re.M)
+    assert len(matches)==1,(name,matches)
+    fields.append(f'    {matches[0]} {name}{{}};\n')
+(out/'world_fields.h').write_text('// Generated from original doc.h; do not edit.\n'+''.join(fields))
+constants=between('doc.h','#define OPT_CUSTOM_COLOUR','// for Lua tables mainly')
+needed={'eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE'}
+for source in ['OtherTypes.h','doc.h','stdafx.h']:
+    for enum in re.findall(r'enum\s*\{[^}]*\}\s*;',read(source)):
+        if any(re.search(r'\b'+name+r'\b',enum) for name in needed):constants+='\n'+enum
+    for name in ['DEFAULT_ALIAS_SEQUENCE','DEFAULT_TRIGGER_SEQUENCE','DEFAULT_CHAT_PORT','MAX_CUSTOM','MAX_LINE_WIDTH','NOSOUNDLIT','PLUGIN_UNIQUE_ID_LENGTH','LOAD_INCLUDE','ENDLINE','MAX_RECENT_LINES','SAMECOLOUR','HILITE','UNDERLINE','BLINK','INVERSE','ALIASES_USE_UTF8']:
+        for define in re.findall(r'^#define\s+'+name+r'\b[^\n]*',read(source),re.M):constants+='\n'+define
+constants+='\n'+re.search(r'const int VERSION\s*=\s*\d+;',read('doc.h')).group(0)+'\n#define DEFAULT_CHARSET 1\n#define FW_DONTCARE 0\n#define ENDLINE "\\r\\n"\n'
+for define in re.findall(r'^#define\s+XML_\w+[^\n]*',read('doc.h'),re.M):constants+='\n'+define
+for define in re.findall(r'^#define\s+TRIGGER_MATCH_\w+[^\n]*',read('OtherTypes.h'),re.M):constants+='\n'+define
+(out/'world_constants.h').write_text('#pragma once\n'+constants+'\n#include "scripting/errors.h"\n')
+automation_types=between('OtherTypes.h','class CAlias : public CObject','//  CTimer')
+(out/'automation_types.h').write_text('// Original alias, trigger and variable data model.\n'+automation_types+between('OtherTypes.h','class CVariable : public CObject','//  CMud'))
+chunks=[options,
+ between('xml/xml_load_world.cpp','#define DEFAULTS_LIT','#ifdef _DEBUG'),
+ between('xml/xml_load_world.cpp','long GetDateAndVersion (','#define TIMER_TEST'),
+ between('xml/xml_load_world.cpp','void CMUSHclientDoc::CheckUsed (','void CMUSHclientDoc::Load_Includes_XML'),
+ between('xml/xml_load_world.cpp','void CMUSHclientDoc::Load_General_XML','void CMUSHclientDoc::Load_World_Numeric_Options_XML'),
+ between('xml/xml_load_world.cpp','void CMUSHclientDoc::Load_Comments_XML','// end of CMUSHclientDoc::Load_Comments_XML')+'// end of CMUSHclientDoc::Load_Comments_XML',
+ between('scriptingoptions.cpp','long SetBaseOptionItem (','// basic OptionItem retriever'),
+ between('scriptingoptions.cpp','double GetBaseOptionItem (','long FindBaseOption ('),
+ between('scriptingoptions.cpp','long SetBaseAlphaOptionItem (','CString GetBaseAlphaOptionItem ('),
+ between('scriptingoptions.cpp','CString GetBaseAlphaOptionItem (','long CMUSHclientDoc::SetAlphaOption('),
+ '',
+ between('xml/xml_load_world.cpp','void CMUSHclientDoc::Load_World_Numeric_Options_XML','UINT CMUSHclientDoc::Load_Triggers_XML'),
+ between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Version_And_Date_XML','void CMUSHclientDoc::Save_World_XML'),
+ between('xml/xml_save_world.cpp','void Save_XML_number (','void CMUSHclientDoc::Save_Header_XML'),
+]
+# SetAlphaDefaults is the last function needed; isolate through its own closing marker.
+a=read('scriptingoptions.cpp');start=a.index('void CMUSHclientDoc::SetAlphaDefaults (');end=a.index('// end of CMUSHclientDoc::SetAlphaDefaults',start)
+chunks[10]=a[start:end+len('// end of CMUSHclientDoc::SetAlphaDefaults')]
+chunks += [
+ between('xml/xml_load_world.cpp','UINT CMUSHclientDoc::Load_Variables_XML','// colour groups'),
+ between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Variables_XML','void CMUSHclientDoc::Save_Timers_XML'),
+ between('xml/xml_serialize.cpp','static int CompareVariable (','// end of SortVariables')+'// end of SortVariables',
+ between('Utilities.cpp','string tolower (','// split a line into the first word'),
+ between('stdafx.h','inline string FindAndReplace','// end of FindAndReplace')+'// end of FindAndReplace',
+ between('evaluate.cpp','string FixWildcard (','BOOL Set_Up_Set_Strings'),
+ between('evaluate.cpp','CString CMUSHclientDoc::FixSendText (','// end of  CMUSHclientDoc::FixSendText')+'// end of  CMUSHclientDoc::FixSendText',
+ between('xml/xml_load_world.cpp','bool CAlias::operator==','bool CTimer::operator=='),
+ between('xml/xml_load_world.cpp','UINT CMUSHclientDoc::Load_Triggers_XML','UINT CMUSHclientDoc::Load_Timers_XML'),
+ between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Header_XML','void CMUSHclientDoc::Save_Variables_XML'),
+ between('doc.cpp','BOOL CheckLabel (','void CMUSHclientDoc::OnEditPastetomush'),
+ between('doc.cpp','long CMUSHclientDoc::CheckObjectName (','void CMUSHclientDoc::OnConnectDisconnect'),
+ between('doc.cpp','int CompareTrigger (','// CTime:Format only allows'),
+]
+constructor='''
+WorldOptions::WorldOptions() {
+ for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);
+ for(unsigned i=0;AlphaOptionsTable[i].pName;++i) m_AlphaConfiguration.emplace_back(new AlphaConfiguration);
+ SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
+}
+'''
+(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nstatic CString strFileName;\n#define CMUSHclientDoc WorldOptions\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
+extra=['',
+       between('Utilities.cpp','static char base64code[64]','// takes a base64 character'),
+       between('Utilities.cpp','// to wrap at column 76','CString ColourToName ('),
+       between('Utilities.cpp','CString ColourToName (','CString GetGUID ('),
+       read('Replace.cpp').replace('#include "stdafx.h"','')]
+# The HTML helper range ends before the next standalone function.
+a=read('Utilities.cpp');start=a.index('CString FixHTMLString (');end=a.index('// end of FixHTMLMultilineString',start)
+extra[0]=a[start:end+len('// end of FixHTMLMultilineString')]
+(out/'world_helpers.cpp').write_text('#include "world.h"\nnamespace mushworld {\n'+'\n'.join(extra)+'\n}\n')

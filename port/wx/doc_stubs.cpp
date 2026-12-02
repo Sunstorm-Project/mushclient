@@ -43,7 +43,7 @@ CMUSHclientDoc::CMUSHclientDoc() {
     // Decline MCCP for now — the wx-shell's read path doesn't run a
     // zlib inflate pump, so accepting MCCP would mean handing
     // compressed bytes to AnsiParser as garbage. MUSHclient's
-    // worldsock.cpp owns the inflate loop; we wire that in when
+    // doc.cpp owns the inflate loop; we wire that in when
     // worldsock lands. Until then, m_bDisableCompression makes
     // Phase_WILL reply DONT COMPRESS / DONT COMPRESS2.
     m_bDisableCompression = true;
@@ -213,16 +213,6 @@ void StringToVector(const std::string s,
         v.push_back(s.substr(pos, hit - pos));
         pos = hit + delim.size();
     }
-}
-
-// PCRE internal UTF-8 validator. telnet_phases.cpp's Phase_UTF8 uses
-// it to gate "valid sequence → AddToLine". We don't link PCRE into
-// the wx-shell (no triggers yet). Stub returns 0 = "valid"; AddToLine
-// is itself a no-op so this just lets the state machine clean up.
-extern "C" int _pcre_valid_utf(const unsigned char * /*str*/,
-                               int /*length*/,
-                               int * /*erroroffset*/) {
-    return 0;
 }
 
 int InitZlib(z_stream & strm) {

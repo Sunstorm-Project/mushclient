@@ -1,0 +1,30 @@
+#!/bin/bash
+# Cross-build; deliberately does not try to execute SPARC artifacts on the host.
+set -euo pipefail
+source /opt/cross-build-userland/common.sh
+prepare_sysroot
+ensure_staged zlib
+root=$(cd "$(dirname "$0")/../.." && pwd)
+stage=/opt/output/test-staged
+bin=/opt/output/test-binaries
+mkdir -p "$stage" "$bin"
+python3 "$root/port/xml/stage.py" "$stage"
+cp "$root/telnet_phases.cpp" "$stage/"
+cp "$root/port/wx/doc.h" "$stage/"
+flags=(--sysroot="$SYSROOT" -std=c++17 -DNDEBUG -DSPARC_SOLARIS7_PORT -Wno-write-strings -Wno-invalid-offsetof
+       -I"$root/port" -I"$root/port/wx" -I"$root/port/xml" -I"$stage" -I"$root" -I"$SYSROOT/opt/sst/include")
+libs=(-L"$SYSROOT/opt/sst/lib" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lz)
+startup="$root/port/solaris/startup.cpp"
+CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
+libs=(/opt/output/pcre/libmush-pcre.a "${libs[@]}")
+"$CXX" "${flags[@]}" "$stage/telnet_phases.cpp" "$root/port/wx/doc_stubs.cpp" "$root/port/tests/telnet.cpp" "$startup" "${libs[@]}" -o "$bin/telnet-test"
+xml=("$stage/xmlparse.cpp" "$stage/helpers.cpp" "$root/port/xml/platform.cpp")
+"$CXX" "${flags[@]}" "${xml[@]}" "$root/port/tests/xml.cpp" "$startup" "${libs[@]}" -o "$bin/xml-test"
+"$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$root/port/tests/world.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/world-test"
+python3 "$root/port/core/stage-regexp.py" "$stage"
+"$CXX" "${flags[@]}" -Wno-register -I"$root/port/core" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" \
+    "${xml[@]}" "$root/port/tests/regexp.cpp" "$startup" /opt/output/pcre/libmush-pcre.a "${libs[@]}" -lrt -o "$bin/regexp-test"
+for artifact in "$bin/"*-test; do
+    file "$artifact"
+    "$CROSS_PREFIX/bin/$TARGET-readelf" -h -d "$artifact" > "$artifact.elf.txt"
+done

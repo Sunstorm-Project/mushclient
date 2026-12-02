@@ -1,15 +1,10 @@
 // port/wx/main.cpp — wxWidgets/X11 shell for the SPARC Solaris 7 port
 // of nickgammon/mushclient.
 //
-// First-principles GUI: wxApp + wxFrame split into an output pane
-// (custom-drawn wxScrolledWindow) on top and an input wxTextCtrl on
-// bottom, with a menubar and statusbar. No wxRichTextCtrl — the
-// wxX11/wxUniversal backend has known issues with it on Solaris 7.
-//
-// This is the bring-up shell — it does NOT yet wire up the MUSHclient
-// document/socket layer. Goal for v0.1: clickable, visible, types
-// echo into the output pane locally. Once that runs on the QEMU
-// framebuffer we can grow it into a real client.
+// Native window/socket/drawing boundary around the upstream Telnet and XML
+// document code. World option tables, loaders and serializers are staged from
+// upstream by port/xml/stage.py. Automation and the full original display model
+// still need to be connected; do not implement replacement engines here.
 
 #include <wx/wx.h>
 #include <wx/splitter.h>
@@ -21,6 +16,8 @@
 #include <wx/scrolwin.h>
 #include <wx/socket.h>
 #include <wx/textdlg.h>
+#include <wx/filedlg.h>
+#include <wx/cmdline.h>
 #include <string>
 
 #ifdef __WXUNIVERSAL__
@@ -43,10 +40,12 @@ WX_USE_THEME(mono);
 #include <vector>
 
 // Upstream MUSHclient telnet/IAC state machine. Compiled into
-// port/wx/build/ at build time so its `#include "doc.h"` resolves to
+// port/wx/build/ at build time so its `#include "doc.h"
+#include "../xml/world.h"` resolves to
 // our port-side shim rather than the repo-root real doc.h. See
 // port/wx/doc.h for the design rationale.
 #include "doc.h"
+#include "../xml/world.h"
 
 void CMUSHclientDoc::SendPacket(const char * lpBuf, const int nBufLen) {
     if (!m_pPortSocket || nBufLen <= 0) return;
@@ -479,6 +478,7 @@ enum {
     ID_File_Quit = wxID_EXIT,
     ID_Help_About = wxID_ABOUT,
     ID_Input_Send = wxID_HIGHEST + 1,
+    ID_File_OpenWorld,
     ID_File_Connect,
     ID_File_Disconnect,
     ID_Socket,
@@ -531,6 +531,7 @@ public:
 private:
     void BuildMenuBar() {
         wxMenu * file = new wxMenu;
+        file->Append(ID_File_OpenWorld, wxT("&Open world...\tCtrl+O"), wxT("Open a MUSHclient world file"));
         file->Append(ID_File_Connect,    wxT("&Connect...\tCtrl+N"), wxT("Connect to a MUD server"));
         file->Append(ID_File_Disconnect, wxT("&Disconnect"),         wxT("Drop the current connection"));
         file->AppendSeparator();
@@ -572,15 +573,59 @@ private:
 
     void OnQuit(wxCommandEvent &)  { Close(true); }
     void OnAbout(wxCommandEvent &) {
-        wxMessageBox(wxT("MUSHclient SPARC Solaris 7 port\n"
-                         "wxWidgets/X11 shell — v0.5\n\n"
-                         "Connect / Disconnect via the File menu.\n"
-                         "Lines from the server land in the output pane.\n"
-                         "Lines you type in the input box go to the server.\n\n"
-                         "Sunstorm-Project/mushclient feat/sparc-solaris7-port"),
-                     wxT("About"), wxOK | wxICON_INFORMATION, this);
+        wxMessageBox(wxT("MUSHclient 5.07\nSolaris 7 SPARC development port\n\n"
+                         "World settings and Telnet connections are available.\n"
+                         "Automation and plugin support are not yet available."),
+                     wxT("About MUSHclient"),wxOK|wxICON_INFORMATION,this);
     }
 
+public:
+    bool OpenWorld(const wxString &path) {
+        try {
+            std::unique_ptr<mushworld::WorldOptions> next(new mushworld::WorldOptions);
+            std::unique_ptr<CXMLparser> tree(new CXMLparser);
+            CFile file(path.mb_str(),CFile::modeRead);
+            tree->BuildStructure(&file);
+            CXMLelement *parent=FindNode(tree->m_xmlRoot,"muclient");
+            if(!parent)parent=&tree->m_xmlRoot;
+            if(FindNode(*parent,"plugin"))ThrowErrorException("Plugin not expected here. Use a world file.");
+            next->Load_General_XML(*parent,0);
+            next->Load_Triggers_XML(*parent,0,0);
+            next->Load_Aliases_XML(*parent,0,0);
+            next->Load_Variables_XML(*parent,0,0);
+            // Commit the native document only after parsing/validation succeeds.
+            DoDisconnect();
+            m_world=std::move(next);
+            m_worldTree=std::move(tree);
+            m_worldPath=path;
+            m_lastHostPort=wxString::FromUTF8(m_world->m_server)+wxString::Format(":%u",m_world->m_port);
+            SetTitle(wxString::FromUTF8(m_world->m_mush_name)+wxT(" - MUSHclient"));
+            m_output->AppendLine(wxT("World loaded: ")+path);
+            for(const auto &error:m_world->errors)m_output->AppendLine(wxString::FromUTF8(error.c_str()));
+            for(const auto &note:m_world->importNotes)m_output->AppendLine(wxString::FromUTF8(note.second.c_str()));
+            // Keep the original tree intact for later unported document sections.
+            for(POSITION pos=parent->ChildrenList.GetHeadPosition();pos;) {
+                auto *node=parent->ChildrenList.GetNext(pos);
+                if(node->strName=="triggers"||node->strName=="aliases"||node->strName=="timers"||node->strName=="include"||node->strName=="script") {
+                    m_output->AppendLine(wxT("This build loads world settings; automation and plugins are not active yet."));break;
+                }
+            }
+            std::fprintf(stderr,"[world] loaded site=%s port=%u naws=%d wrap=%u\n",(const char*)m_world->m_server,m_world->m_port,m_world->m_bNAWS,m_world->m_nWrapColumn);
+            return true;
+        } catch(CException *e) {
+            const wxString message=wxString::FromUTF8(e->what());e->Delete();
+            wxMessageBox(message,wxT("Open world"),wxOK|wxICON_ERROR,this);
+        } catch(const std::exception &e) {
+            wxMessageBox(wxString::FromUTF8(e.what()),wxT("Open world"),wxOK|wxICON_ERROR,this);
+        }
+        return false;
+    }
+private:
+    void OnOpenWorld(wxCommandEvent &) {
+        wxFileDialog dialog(this,wxT("Open world"),wxEmptyString,wxEmptyString,
+            wxT("MUSHclient worlds (*.mcl)|*.mcl|All files (*.*)|*.*"),wxFD_OPEN|wxFD_FILE_MUST_EXIST);
+        if(dialog.ShowModal()==wxID_OK)OpenWorld(dialog.GetPath());
+    }
 public:
     // Public so MUSHCLIENT_AUTOCONNECT env-var hook can call us
     // without going through the wxGetTextFromUser modal.
@@ -588,6 +633,10 @@ public:
         std::fprintf(stderr, "[wx] DoConnect: hp=%s\n",
                      hp.IsEmpty() ? "(empty)" : (const char *)hp.utf8_str());
         if (hp.IsEmpty()) return;
+        if(m_world&&(m_world->m_bUseSSL||m_world->m_iSocksProcessing!=mushworld::eProxyServerNone)) {
+            wxMessageBox(wxT("TLS and proxy connections are not available in this build."),wxT("Connect"),wxOK|wxICON_ERROR,this);
+            return;
+        }
         // Force-clean any prior socket state. wxMotif on Sol 7 doesn't
         // reliably fire wxSOCKET_LOST when the server times us out, so
         // a stale m_socket may still be non-null with IsConnected()
@@ -614,7 +663,11 @@ public:
         }
 
         wxIPV4address addr;
-        addr.Hostname(host);
+        if (host.IsEmpty() || !addr.Hostname(host)) {
+            m_output->AppendLine(wxT("--- cannot resolve host ---"));
+            UpdateStatus();
+            return;
+        }
         addr.Service(static_cast<unsigned short>(port));
 
         m_socket = new wxSocketClient(wxSOCKET_NOWAIT);
@@ -627,6 +680,14 @@ public:
         // SendPacket / SendWindowSizes need a sink (the connected
         // socket); OnConnectionDisconnect needs a callback into us.
         m_doc = CMUSHclientDoc{};
+        if(m_world) {
+            m_doc.m_bNAWS=m_world->m_bNAWS;
+            m_doc.m_nWrapColumn=m_world->m_nWrapColumn;
+            m_doc.m_bConvertGAtoNewline=m_world->m_bConvertGAtoNewline;
+            m_doc.m_bUTF_8=m_world->m_bUTF_8;
+            m_doc.m_bNoEchoOff=m_world->m_bNoEchoOff;
+            m_doc.m_strTerminalIdentification=m_world->m_strTerminalIdentification;
+        }
         m_doc.SetSocket(m_socket);
         m_doc.SetDisconnectCb(
             [](void * ud) { static_cast<MainFrame *>(ud)->DoDisconnect(); },
@@ -652,29 +713,9 @@ private:
         std::fprintf(stderr, "[wx] OnConnect: m_lastHostPort=%s\n",
                      m_lastHostPort.IsEmpty() ? "(empty)"
                                               : (const char *)m_lastHostPort.utf8_str());
-        // wxMotif on Sol 7 wxGetTextFromUser is unreliable — it
-        // sometimes returns an empty string without ever showing the
-        // dialog. Try the dialog; if it returns empty AND we have a
-        // last-known host, just reconnect there silently. The user
-        // can still change destinations by editing the dialog text
-        // when it does work, and a future "Connect To..." menu item
-        // will give an explicit reconfigure path.
-        const wxString defaultHp = m_lastHostPort.IsEmpty()
-                                   ? wxString(wxT("aardmud.org:23"))
-                                   : m_lastHostPort;
-        wxString hp = wxGetTextFromUser(
-            wxT("Enter host:port (e.g. aardmud.org:23)"),
-            wxT("Connect to MUD"),
-            defaultHp,
-            this);
-        std::fprintf(stderr, "[wx] OnConnect: dialog returned %s\n",
-                     hp.IsEmpty() ? "(empty)" : (const char *)hp.utf8_str());
-        if (hp.IsEmpty()) {
-            // Fallback when the dialog flat-out failed.
-            hp = defaultHp;
-            std::fprintf(stderr, "[wx] OnConnect: falling back to %s\n",
-                         (const char *)hp.utf8_str());
-        }
+        if(m_world) {DoConnect(m_lastHostPort);return;}
+        wxString hp=wxGetTextFromUser(wxT("Enter host:port"),wxT("Connect to MUD"),m_lastHostPort,this);
+        if(hp.IsEmpty())return;
         DoConnect(hp);
     }
 
@@ -696,6 +737,7 @@ private:
 
     void OnSocketEvent(wxSocketEvent & ev) {
         wxSocketBase * sock = ev.GetSocket();
+        if (sock != m_socket) return;
         switch (ev.GetSocketEvent()) {
             case wxSOCKET_CONNECTION:
                 m_output->AppendLine(wxT("--- connected ---"));
@@ -721,6 +763,8 @@ private:
             case wxSOCKET_LOST:
                 m_output->AppendLine(wxT("--- connection lost ---"));
                 if (m_socket) { m_socket->Destroy(); m_socket = nullptr; }
+                m_doc.SetSocket(nullptr);
+                m_pollTimer.Stop();
                 UpdateStatus();
                 break;
             default:
@@ -753,7 +797,8 @@ private:
             // the server echoes it back. MUDs typically suppress echo
             // of password lines via TELNET WILL ECHO; we'll handle
             // that later when we add a real ANSI/telnet parser.
-            m_output->AppendLine(wxString::Format(wxT("> %s"), line));
+            if(!m_doc.m_bNoEcho&&(!m_world||m_world->m_display_my_input))
+                m_output->AppendLine(wxString::Format(wxT("> %s"), line));
         } else {
             m_output->AppendLine(wxString::Format(wxT("(offline) > %s"), line));
         }
@@ -761,6 +806,9 @@ private:
         m_input->SetFocus();
     }
 
+    std::unique_ptr<mushworld::WorldOptions> m_world;
+    std::unique_ptr<CXMLparser> m_worldTree;
+    wxString m_worldPath;
     OutputPane *         m_output{nullptr};
     wxTextCtrl *         m_input{nullptr};
     wxSocketClient *     m_socket{nullptr};
@@ -821,6 +869,7 @@ public:
             m_output->AppendLine(wxT("--- connection lost ---"));
             m_socket->Destroy();
             m_socket = nullptr;
+            m_doc.SetSocket(nullptr);
             m_pollTimer.Stop();
             UpdateStatus();
         }
@@ -832,6 +881,7 @@ private:
 };
 
 wxBEGIN_EVENT_TABLE(MainFrame, wxFrame)
+    EVT_MENU(ID_File_OpenWorld,   MainFrame::OnOpenWorld)
     EVT_MENU(ID_File_Quit,         MainFrame::OnQuit)
     EVT_MENU(ID_File_Connect,      MainFrame::OnConnect)
     EVT_MENU(ID_File_Disconnect,   MainFrame::OnDisconnect)
@@ -842,144 +892,25 @@ wxBEGIN_EVENT_TABLE(MainFrame, wxFrame)
 wxEND_EVENT_TABLE()
 
 // ─────────────────────────────────────────────────────────────────────
-// Solaris 7 SPARC global INIT_ARRAY walker.
-//
-// Solaris 7's ld.so.1 honours DT_INIT (a single function pointer) and
-// runs `_init()` for every loaded ELF, but it does NOT understand
-// DT_INIT_ARRAY — the modern way GCC records C++ static constructors
-// and `__attribute__((constructor))` functions. Since GCC 5+, every
-// ctor lands in DT_INIT_ARRAY by default; none of them run on Solaris 7.
-//
-// For wxX11 + glib + pango, that's catastrophic: GObject type
-// registration for pango lives in `__attribute__((constructor))`
-// functions inside libgobject / libpangoxft / libpango / libcairo /
-// libgio / libglib. With those skipped, `g_type_init()` aborts the
-// first time anything touches GObject.
-//
-// Walking just our own binary's INIT_ARRAY isn't enough — the ctors
-// that initialise GObject's GType system live in the shared libs.
-// We have to walk every loaded DSO's INIT_ARRAY.
-//
-// Plan: at DT_INIT time (which Solaris ld.so.1 calls for our main
-// exe AFTER all the shared libs are loaded but BEFORE main runs),
-// use dl_iterate_phdr (provided by libsolcompat on Solaris 7) to walk
-// every loaded ELF, find each one's PT_DYNAMIC, scan it for
-// DT_INIT_ARRAY + DT_INIT_ARRAYSZ, and call each function pointer.
-// Skip our own main exe (we're being called from its DT_INIT — its
-// INIT_ARRAY runs last via the linker-defined __init_array_start/end
-// symbols).
-
-// Solaris 7's <link.h> transitively includes <libelf.h>, which the
-// patched sysroot copy errors-out on whenever `_FILE_OFFSET_BITS != 32`
-// — a state most C++ source picks up implicitly via wx's flags.
-// We don't need either header for the walker; declare just enough of
-// the ELF dynamic-table machinery and dl_iterate_phdr's signature.
-
-struct sst_phdr {
-    unsigned int  p_type;
-    unsigned long p_offset;
-    unsigned long p_vaddr;
-    unsigned long p_paddr;
-    unsigned long p_filesz;
-    unsigned long p_memsz;
-    unsigned int  p_flags;
-    unsigned long p_align;
-};
-
-struct sst_dyn {
-    long          d_tag;
-    union { unsigned long d_val; unsigned long d_ptr; } d_un;
-};
-
-struct sst_dl_phdr_info {
-    unsigned long          dlpi_addr;
-    const char *           dlpi_name;
-    const struct sst_phdr * dlpi_phdr;
-    unsigned short         dlpi_phnum;
-    // libsolcompat truncates to these fields; the Linux glibc struct
-    // has more after this, but we only ever read the head.
-};
-
-#define PT_DYNAMIC          2
-#define DT_NULL             0
-#define DT_INIT_ARRAY       25
-#define DT_INIT_ARRAYSZ     27
-
-extern "C" {
-    extern void (*__init_array_start[])(int, char **, char **) __attribute__((weak));
-    extern void (*__init_array_end[])(int, char **, char **)   __attribute__((weak));
-
-    int dl_iterate_phdr(int (*)(struct sst_dl_phdr_info *, std::size_t, void *), void *);
-
-    static int sst_sol7_visit_dso(struct sst_dl_phdr_info * info, std::size_t /*sz*/, void * /*data*/) {
-        // Skip the main executable — its INIT_ARRAY is run separately
-        // via the linker-emitted __init_array_{start,end} brackets.
-        if (info->dlpi_addr == 0 && info->dlpi_name && info->dlpi_name[0] == '\0') {
-            return 0;
-        }
-        // Find PT_DYNAMIC in this DSO.
-        const struct sst_phdr * dyn_phdr = nullptr;
-        for (unsigned i = 0; i < info->dlpi_phnum; ++i) {
-            if (info->dlpi_phdr[i].p_type == PT_DYNAMIC) {
-                dyn_phdr = &info->dlpi_phdr[i];
-                break;
-            }
-        }
-        if (!dyn_phdr) return 0;
-
-        const struct sst_dyn * dyn = (const struct sst_dyn *)(info->dlpi_addr + dyn_phdr->p_vaddr);
-        void (**init_array)(int, char **, char **) = nullptr;
-        std::size_t init_array_sz = 0;
-        for (; dyn->d_tag != DT_NULL; ++dyn) {
-            if (dyn->d_tag == DT_INIT_ARRAY)
-                init_array = (void (**)(int, char **, char **))(info->dlpi_addr + dyn->d_un.d_ptr);
-            else if (dyn->d_tag == DT_INIT_ARRAYSZ)
-                init_array_sz = dyn->d_un.d_val / sizeof(void *);
-        }
-        if (!init_array || !init_array_sz) return 0;
-
-        // Solaris 7 printf doesn't grok %zu — prints literal "zu".
-        // Cast to unsigned long and use %lu to match.
-        std::fprintf(stderr, "[sst-init] %s: walking %lu init_array entries\n",
-                     info->dlpi_name && *info->dlpi_name ? info->dlpi_name : "(self)",
-                     static_cast<unsigned long>(init_array_sz));
-        for (std::size_t i = 0; i < init_array_sz; ++i) {
-            if (init_array[i]) init_array[i](0, nullptr, nullptr);
-        }
-        return 0;
-    }
-
-    __attribute__((visibility("default")))
-    void sst_sol7_run_init_array(void) {
-        std::setvbuf(stderr, nullptr, _IONBF, 0);   // unbuffered so we see progress before any abort
-        std::fprintf(stderr, "[sst-init] DT_INIT entered\n");
-
-        // Phase 1: walk every loaded shared library's INIT_ARRAY.
-        // dl_iterate_phdr is provided by libsolcompat on Solaris 7.
-        dl_iterate_phdr(sst_sol7_visit_dso, nullptr);
-
-        // Phase 2: walk our own binary's INIT_ARRAY (the C++ ctors
-        // for our wxApp etc. live here, not in any DSO).
-        if (__init_array_start && __init_array_end) {
-            std::size_t n = __init_array_end - __init_array_start;
-            std::fprintf(stderr, "[sst-init] (main exe): walking %lu init_array entries\n",
-                         static_cast<unsigned long>(n));
-            for (void (**fn)(int, char **, char **) = __init_array_start;
-                 fn < __init_array_end; ++fn)
-            {
-                if (*fn) (*fn)(0, nullptr, nullptr);
-            }
-        }
-        std::fprintf(stderr, "[sst-init] DT_INIT done\n");
-    }
-}
+// Solaris startup compatibility is shared with the native core regressions.
+#include "../solaris/startup.h"
 
 // ─────────────────────────────────────────────────────────────────────
 // App
 // ─────────────────────────────────────────────────────────────────────
 
 class MushApp : public wxApp {
+    wxString m_startWorld;
 public:
+    void OnInitCmdLine(wxCmdLineParser &parser) override {
+        wxApp::OnInitCmdLine(parser);
+        parser.AddParam(wxT("world file"),wxCMD_LINE_VAL_STRING,wxCMD_LINE_PARAM_OPTIONAL);
+    }
+    bool OnCmdLineParsed(wxCmdLineParser &parser) override {
+        if(!wxApp::OnCmdLineParsed(parser))return false;
+        if(parser.GetParamCount())m_startWorld=parser.GetParam(0);
+        return true;
+    }
     bool OnInit() override {
         std::fprintf(stderr, "[wx] App::OnInit entered\n");
         if (!wxApp::OnInit()) {
@@ -992,6 +923,8 @@ public:
         std::fprintf(stderr, "[wx] MainFrame ctor returned; calling Show\n");
         f->Show(true);
         std::fprintf(stderr, "[wx] Show returned; entering event loop\n");
+
+        if(!m_startWorld.IsEmpty()&&!f->OpenWorld(m_startWorld)) {f->Destroy();return false;}
 
         // MUSHCLIENT_AUTOCONNECT=host:port — auto-connect at startup,
         // skipping the wxGetTextFromUser dialog. Useful for scripted

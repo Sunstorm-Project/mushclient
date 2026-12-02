@@ -26,7 +26,7 @@ pcre_extra * extra;
   program = pcre_compile(exp, options, &error, &erroroffset, NULL);
 
   if (!program)
-    ThrowErrorException("Failed: %s at offset %d", Translate (error), erroroffset);
+    ThrowErrorException("Failed: %s at offset %d", (LPCTSTR) Translate (error), erroroffset);
 
   // study it for speed purposes
   extra =  pcre_study(program, 0, &error);        

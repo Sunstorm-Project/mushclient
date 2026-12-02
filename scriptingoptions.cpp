@@ -524,6 +524,9 @@ long iResult = SetBaseOptionItem (iItem,
   if (!bDoSpecial)
     return eOK;
   
+#ifdef SPARC_SOLARIS7_PORT
+  return OnPortOptionChanged(iItem, false);
+#else
 // some special handling
 
   if (OptionsTable [iItem].iFlags & OPT_FIX_OUTPUT_BUFFER)
@@ -619,6 +622,7 @@ long iResult = SetBaseOptionItem (iItem,
     UpdateAllViews (NULL);  
 
 
+#endif
   return eOK;
 
   } // end of CMUSHclientDoc::SetOptionItem
@@ -861,6 +865,9 @@ long iResult = SetBaseAlphaOptionItem (iItem,
     return eOK;
 
 
+#ifdef SPARC_SOLARIS7_PORT
+  return OnPortOptionChanged(iItem, true);
+#else
 // any special tests here ...
 
   if (AlphaOptionsTable [iItem].iFlags & OPT_UPDATE_INPUT_FONT)
@@ -883,6 +890,7 @@ long iResult = SetBaseAlphaOptionItem (iItem,
   if (AlphaOptionsTable [iItem].iFlags & OPT_UPDATE_VIEWS)
     UpdateAllViews (NULL);  
 
+#endif
   return eOK;
 
   }  // end of CMUSHclientDoc:SetAlphaOptionItem 
