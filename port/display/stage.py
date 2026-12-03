@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Stage original ANSI, line/style and palette code; only platform includes change."""
+from pathlib import Path
+import re,sys
+root=Path(__file__).resolve().parents[2]
+out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+def read(name):return (root/name).read_text(encoding='latin1')
+def between(name,start,end):
+    s=read(name);assert s.count(start)==1,(name,start)
+    a=s.index(start);return s[a:s.index(end,a)]
+def unit(name):
+    s=read(name)
+    return re.sub(r'^#include[^\n]*\n','',s,flags=re.M)
+constants=between('stdafx.h','enum { BLACK = 0','\n',)
+constants+='\n'+ '\n'.join(re.findall(r'^#define ANSI_\w+[^\n]*',read('stdafx.h'),re.M))
+constants+='\n'+re.search(r'^#define MAX_CUSTOM[^\n]*',read('stdafx.h'),re.M).group(0)+'\n#define NEWSTYLE new CStyle\n#define DELETESTYLE(arg) delete arg\n'
+types=between('OtherTypes.h','class CAction : public CObject','//  CAlias')
+(out/'output_types.h').write_text('// Generated from original source; do not edit.\n#pragma once\n'+constants+'\nclass CMUSHclientDoc;\n'+types)
+# Import only the AddStyle overload used by ansi.cpp; preserve its ownership rules.
+s=read('doc.cpp');assert s.count('CStyle * CMUSHclientDoc::AddStyle (')==2
+start=s.index('CStyle * CMUSHclientDoc::AddStyle (',s.index('CStyle * CMUSHclientDoc::AddStyle (')+1)
+end=s.index('// end of CMUSHclientDoc::AddStyle',start)+len('// end of CMUSHclientDoc::AddStyle')
+chunks=[unit('ansi.cpp'),unit('Line.cpp'),
+ between('doc.cpp','void CMUSHclientDoc::GetStyleRGB (','bool CMUSHclientDoc::CheckConnected'),
+ between('doc.cpp','void CMUSHclientDoc::RememberStyle (','void CMUSHclientDoc::OnDebugWorldInput'),s[start:end],
+ between('mxp/mxputils.cpp','void CAction::AddRef (','void CMUSHclientDoc::CheckArgumentsUsed'),
+ between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours',
+ between('MUSHclient.cpp','void Generate256colours (void)\n','// file names might be:')]
+(out/'output_original.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n#include "Color.h"\nCOLORREF xterm_256_colours[256];\n'+'\n'.join(chunks))
+(out/'Color.h').write_bytes((root/'Color.h').read_bytes())
+(out/'output_color.cpp').write_text('#include "display_boundary.h"\n#include "Color.h"\n#include <cmath>\n'+unit('Color.cpp'))

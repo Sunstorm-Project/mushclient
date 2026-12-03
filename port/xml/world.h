@@ -80,6 +80,11 @@ void LoadMapDirections();
 class WorldOptions {
 public:
 #include "world_fields.h"
+    COLORREF m_normalcolour[8]{},m_boldcolour[8]{},m_customtext[MAX_CUSTOM]{},m_customback[MAX_CUSTOM]{};
+    CString m_strCustomColourName[MAX_CUSTOM];
+    UINT Load_Colours_XML(CXMLelement &,unsigned long);
+    void Load_One_Colour_XML(CXMLelement &,long,int,bool,unsigned long);
+    void Save_Colours_XML(CArchive &);
     std::vector<std::unique_ptr<NumericConfiguration>> m_NumericConfiguration;
     std::vector<std::unique_ptr<AlphaConfiguration>> m_AlphaConfiguration;
     std::vector<std::string> errors;

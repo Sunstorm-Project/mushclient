@@ -5,7 +5,8 @@
 // Instantiating the real CMUSHclientDoc drags in by-value CTrigger /
 // CAlias / CTimer / CPlugin maps, eight CFindInfo members, the doc
 // constructor in unported doc_construct.cpp, and ansi.cpp's reliance on
-// the CPaneLine/CStyle/CAction document model. The native document boundary is being ported separately.
+// the CLine/CStyle/CAction document model. The native boundary imports those
+// output types and their original ANSI/style methods separately.
 //
 // Instead, build-shell.sh stages telnet_phases.cpp into a build dir
 // alongside THIS file. GCC's `#include "doc.h"` quoted-form lookup
@@ -23,7 +24,8 @@
 //    bodies live in doc.cpp.
 //  • Callbacks the native shell uses for wire and output services.
 //
-// The shell renders the application bytes returned by FilterTelnet.
+// FilterTelnet can feed the original ANSI engine and transfer completed CLine
+// ownership to the native display sink. Its text return remains for protocol tests.
 
 #ifndef MUSHCLIENT_PORT_TELNET_DOC_H
 #define MUSHCLIENT_PORT_TELNET_DOC_H
@@ -32,6 +34,8 @@
 
 #include <string>
 #include <zlib.h>
+#include <functional>
+#include "../display/display_boundary.h"
 
 // stdafx.h is force-included by the build, so CString / CFont / Bytef /
 // LPCTSTR / etc. are already in scope. Don't re-include it here.
@@ -185,6 +189,23 @@ public:
 
     // Strip Telnet commands in place. Keep protocol state across socket reads.
     std::size_t FilterTelnet(char *data, std::size_t size);
+
+    // Optional native display sink; ANSI interpretation uses the original engine.
+    void EnableDisplay();
+    void DisplayByte(unsigned char c);
+    void FinishDisplayLine(bool hardReturn);
+    std::function<void(std::unique_ptr<CLine>)> onDisplayLine;
+    bool displayEnabled=false;
+    std::unique_ptr<CLine> currentLine;
+    CLine *m_pCurrentLine=nullptr;
+    CActionList m_ActionList;
+    unsigned short m_iFlags=0;
+    COLORREF m_iForeColour=WHITE,m_iBackColour=BLACK;
+    COLORREF m_normalcolour[8]{},m_boldcolour[8]{},m_customtext[16]{},m_customback[16]{};
+    bool m_bAlternativeInverse=false,m_bCustom16isDefaultColour=false;
+    CStyle *AddStyle(unsigned short,COLORREF,COLORREF,int,CAction *,CLine * = nullptr);
+    void RememberStyle(const CStyle *);
+    void GetStyleRGB(CStyle *,COLORREF &,COLORREF &) const;
 
     // ─── Phase methods (defined in telnet_phases.cpp) ────────────────
     void Phase_ESC                  (const unsigned char c);

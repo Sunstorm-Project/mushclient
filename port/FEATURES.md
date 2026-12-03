@@ -1,0 +1,37 @@
+# Solaris functionality audit
+
+Baseline: original MUSHclient source through upstream commit
+`0f3064d2ca58e24b38399a8a1ecd3e3253e1a4d9`. This is a working audit, not a
+claim of complete API coverage. A compiled function or loaded definition does
+not establish functional parity. The distribution package remains disabled.
+
+| Area | Original source | Native port state / remaining work |
+| --- | --- | --- |
+| World XML | `xml/`, `scriptingoptions.cpp` | Original parser/options, aliases/triggers/variables loaded. Original palette load/save tested. Includes, timers, macros, keypad and other sections remain. Whole-world Save disabled until lossless. |
+| Connections | `worldsock.cpp`, `doc.cpp` | Native nonblocking IPv4 TCP boundary works. TLS, proxies, compressed receive/inflate and complete connection lifecycle remain. MCCP explicitly declined. |
+| Telnet | `telnet_phases.cpp` | Original negotiation handlers active for supported options; NAWS/TTYPE tested. Plugin callbacks, full charset conversion and dynamic terminal geometry remain. |
+| Output and ANSI | `ansi.cpp`, `Line.cpp`, `doc.cpp`, `OtherTypes.h` | Original ANSI/style/line code active; packet-split regressions and native colour/style rendering checked. Original wrap/reflow, full display processing, text selection/search/copy, output fonts and notifications remain. |
+| MXP / Pueblo | `mxp/` | Parsing, entities, tags, hyperlinks, menus, action dispatch and rendering remain; current hooks do not implement MXP. |
+| Aliases / variables | `evaluate.cpp`, `scripting/methods/` | Original evaluator/sender/variables active; scripts explicitly unavailable. Plugin-context storage is not plugin loading. |
+| Triggers | `evaluate.cpp`, `doc.cpp` | Original definitions and matching tested. Incoming-line runtime dispatch, styling/omission, scripts and complete ordering remain. |
+| Timers | `timers.cpp`, `TimerWnd.cpp` | Original command queue timer works. World timers, schedules, persistence and scripted actions remain. |
+| Command input | `sendvw.cpp`, `doc.cpp` | Basic input/clipboard, stacking, aliases and speedwalk work. History, auto-say, macros, accelerators/keypad, completion and full editing behavior remain. |
+| Mapping | `mapping.cpp`, `lua/mapper.lua` | Original speedwalk direction/expansion/reversal active. Mapper recording/editor, databases and graphical mapper dependencies remain. |
+| Scripting | `scripting/`, `lua/` | Lua engine, world API bindings, callbacks, modules and platform adapters remain. Windows Active Scripting languages need an explicit compatibility solution; availability must not be silently equated with Lua. |
+| Plugins | `plugins.cpp`, `xml/`, `scripting/` | Loader, lifecycle, state, callbacks, inter-plugin calls, package resources and UI remain. Bundled XML files alone are not working plugins. |
+| MSP and audio | `plugins/msp.xml`, `scripting/methods/methods_sounds.cpp` | Bundled MSP is a VBScript trigger plugin calling `world.Sound`; it is not a separate native MSP engine. Plugin/script execution and sound playback remain. Native audio must preserve channel, loop, stop, volume, pan, file/memory and background-play contracts where supported. |
+| Graphics / miniwindows | `miniwindow.cpp`, `scripting/methods/methods_miniwindows.cpp` | Native rendering, image decoding, fonts, primitives, clipping, blending/filtering, hotspots, mouse events, positioning/layering and API bindings remain. Original pixel algorithms should be reused where portable. |
+| Logging | `doc.cpp`, `scripting/methods/methods_logging.cpp` | Complete plain/HTML/raw log lifecycle, timestamps/preambles and options remain; a file-write hook alone is not logging parity. |
+| Notepads / panes / infobar | `scripting/methods/methods_notepad.cpp`, `methods_panes.cpp`, `methods_infobar.cpp` | Basic native notepad append/replace/fresh adapters exist. Full editing/save/search APIs, secondary panes and infobar remain. |
+| Chat and UDP | `chatsock.cpp`, `chatlistensock.cpp`, `scripting/methods/methods_udp.cpp` | Chat protocol/listener, transfers, callbacks, configuration and UDP services remain. |
+| Utilities / data | `scripting/methods/methods_database.cpp`, `methods_arrays.cpp`, `methods_spellchecker.cpp`, `methods_utilities.cpp` | SQLite, arrays, spell checking, utility API/module coverage and native file/dialog adapters remain to be audited and connected. |
+| Desktop UI | original resource repository, native Motif shell | Original menu hierarchy active with unsupported actions disabled. Preferences/configuration editors, toolbars/icons, help, session/multiple-world management and other dialogs remain. |
+| Qualification | `port/tests/`, native build recipe | Focused host and Solaris/QEMU core tests exist. Full feature acceptance, packaging and physical SPARC testing remain. Physical machine testing requires the user's later authorization. |
+
+## Implementation order
+
+Continue connecting original output/style/receive behavior first, then trigger
+runtime and timers, then Lua/plugin integration. Audio/MSP and graphics stay
+explicit parity requirements; their engine and platform dependencies determine
+when they can be exercised end to end. This order is not permission to remove
+features or replace original document formats and engines.

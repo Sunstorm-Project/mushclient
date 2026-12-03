@@ -40,9 +40,12 @@ CMUSHclientDoc::CMUSHclientDoc() {
     // Wrap-column reasonable default; SendWindowSizes overrides on
     // first NAWS exchange.
     m_nWrapColumn = 80;
+    Generate256colours();
+    SetDefaultAnsiColours(m_normalcolour,m_boldcolour);
+    SetDefaultCustomColours(m_customtext,m_customback);
     // Decline MCCP for now — the native shell's read path doesn't run a
     // zlib inflate pump, so accepting MCCP would mean handing
-    // compressed bytes to AnsiParser as garbage. MUSHclient's
+    // compressed bytes to the display path as garbage. MUSHclient's
     // doc.cpp owns the inflate loop; we wire that in when
     // worldsock lands. Until then, m_bDisableCompression makes
     // Phase_WILL reply DONT COMPRESS / DONT COMPRESS2.
@@ -50,6 +53,7 @@ CMUSHclientDoc::CMUSHclientDoc() {
 }
 
 CMUSHclientDoc::~CMUSHclientDoc() {
+    currentLine.reset();
     if(m_bCompressInitOK)inflateEnd(&m_zCompress);
     std::free(m_CompressInput);
     std::free(m_CompressOutput);
@@ -65,7 +69,17 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
                     m_phase = HAVE_IAC;
                     continue;
                 }
+                if(displayEnabled&&c==27){m_phase=HAVE_ESC;continue;}
                 break;
+            case HAVE_ESC: Phase_ESC(c);continue;
+            case DOING_CODE:
+            case HAVE_FOREGROUND_256_START:case HAVE_FOREGROUND_256_FINISH:
+            case HAVE_BACKGROUND_256_START:case HAVE_BACKGROUND_256_FINISH:
+            case HAVE_FOREGROUND_24B_FINISH:case HAVE_FOREGROUND_24BR_FINISH:
+            case HAVE_FOREGROUND_24BG_FINISH:case HAVE_FOREGROUND_24BB_FINISH:
+            case HAVE_BACKGROUND_24B_FINISH:case HAVE_BACKGROUND_24BR_FINISH:
+            case HAVE_BACKGROUND_24BG_FINISH:case HAVE_BACKGROUND_24BB_FINISH:
+                Phase_ANSI(c);continue;
             case HAVE_IAC:
                 // doc.cpp treats doubled IAC as one literal byte. Phase_IAC
                 // can also return a newline for GA or EOR.
@@ -88,6 +102,7 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
         }
         m_cLastChar = static_cast<char>(c);
         data[written++] = m_cLastChar;
+        if(displayEnabled)DisplayByte(c);
     }
     return written;
 }
@@ -159,27 +174,41 @@ void CMUSHclientDoc::MXP_mode_change(int /*iNewMode*/) {
 }
 
 // ───────────────────────────────────────────────────────────────────────
-// ANSI interpretation — stubbed. The native shell's AnsiParser owns
-// rendering for now; these stubs just keep the call sites linkable.
-// ───────────────────────────────────────────────────────────────────────
-
-void CMUSHclientDoc::InterpretANSIcode(const int /*iCode*/) {
+// Display storage boundary. ANSI semantics, styles, palettes and line ownership
+// are upstream; incoming text accumulation and notification are native services.
+void CMUSHclientDoc::EnableDisplay() {
+    displayEnabled=true;
+    currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
+    m_pCurrentLine=currentLine.get();
+}
+void CMUSHclientDoc::FinishDisplayLine(bool hardReturn) {
+    m_pCurrentLine->hard_return=hardReturn;
+    RememberStyle(m_pCurrentLine->styleList.GetTail());
+    if(onDisplayLine)onDisplayLine(std::move(currentLine));
+    ++m_total_lines;
+    currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
+    m_pCurrentLine=currentLine.get();
+}
+void CMUSHclientDoc::DisplayByte(unsigned char c) {
+    if(c=='\r')return;
+    if(c=='\n'){FinishDisplayLine(true);return;}
+    // Keep original 16-bit style lengths within range until full upstream wrapping lands.
+    if(m_pCurrentLine->len>=32760)FinishDisplayLine(false);
+    if(m_pCurrentLine->len>=m_pCurrentLine->iMemoryAllocated){
+        int capacity=std::max(64,m_pCurrentLine->iMemoryAllocated*2);
+        std::unique_ptr<char[]> next(new char[capacity]);
+        std::memcpy(next.get(),m_pCurrentLine->text,m_pCurrentLine->len);
+        delete[] m_pCurrentLine->text;m_pCurrentLine->text=next.release();m_pCurrentLine->iMemoryAllocated=capacity;
+    }
+    m_pCurrentLine->text[m_pCurrentLine->len++]=c;
+    ++m_pCurrentLine->styleList.GetTail()->iLength;
+}
+void CMUSHclientDoc::AddToLine(LPCTSTR text,const int) {
+    if(displayEnabled&&text)while(*text)DisplayByte(static_cast<unsigned char>(*text++));
 }
 
-void CMUSHclientDoc::Interpret256ANSIcode(const int /*iCode*/) {
-}
-
 // ───────────────────────────────────────────────────────────────────────
-// AddToLine — telnet_phases.cpp's UTF-8 paths emit through this. We
-// don't have a CPaneLine to append to; just no-op so UTF-8 sequences
-// drop out without breaking the link.
-// ───────────────────────────────────────────────────────────────────────
-
-void CMUSHclientDoc::AddToLine(LPCTSTR /*lpszText*/, const int /*flags*/) {
-}
-
-// ───────────────────────────────────────────────────────────────────────
-// Disconnect signal. main.cpp registers itself via SetMainFrame; we
+// Disconnect signal. main.cpp registers itself via SetDisconnectCb; we
 // route through that.
 // ───────────────────────────────────────────────────────────────────────
 

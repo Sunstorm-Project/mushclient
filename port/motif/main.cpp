@@ -42,7 +42,7 @@
 #include <vector>
 #include "../telnet/doc.h"
 #include "../xml/world.h"
-#include "../display/ansi_view.h"
+
 #include "../solaris/startup.h"
 #include "world_menu.h"
 
@@ -121,19 +121,21 @@ void prompt(Widget parent,const string &title,const string &initial,std::functio
     XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);
     XtAddCallback(dialog,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){delete static_cast<Prompt*>(p);},p);styleDialog(dialog,title);XtManageChild(dialog);
 }
+struct DisplaySpan {string text;COLORREF fg=RGB(192,192,192),bg=RGB(0,0,0);unsigned short flags=0;};
 class Client;
 struct Binding {Client *app;int command;};
 struct Notepad {Client *app;string key;Widget editor;};
 class Client {
 public:
     XtAppContext context=nullptr;Widget shell=nullptr,form=nullptr,menuBar=nullptr,paned=nullptr,input=nullptr,draw=nullptr,bar=nullptr,status=nullptr;
-    Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr;unsigned long colours[8]{};
+    Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr,italic=nullptr,boldItalic=nullptr;
     std::map<int,std::vector<Widget>> menuItems;std::vector<std::unique_ptr<Binding>> bindings;
     std::map<string,Widget> notepads;
     std::unique_ptr<mushworld::WorldOptions> world;
     std::unique_ptr<CXMLparser> tree;
     std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
-    AnsiParser parser;std::vector<std::vector<AnsiSpan>> lines;std::vector<AnsiSpan> pending;
+    std::vector<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
+    std::map<COLORREF,unsigned long> colourCache;std::vector<unsigned long> allocatedColours;
     int top=0,previousCount=0,visibleRows=1,lineHeight=16,ascent=12;
     int fd=-1;bool connecting=false,running=true,fullscreen=false;unsigned long generation=0;
     XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0;int queueRate=0;
@@ -141,7 +143,8 @@ public:
 
     mushworld::WorldOptions &document(){if(!world){world.reset(new mushworld::WorldOptions);bind();}return *world;}
     ~Client(){disconnect();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
-        if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);}
+        if(!allocatedColours.empty())XFreeColors(display,DefaultColormapOfScreen(XtScreen(shell)),allocatedColours.data(),allocatedColours.size(),0);
+        if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
     void initialize(int &argc,char **argv) {
         XtSetLanguageProc(NULL,NULL,NULL);
         shell=XtVaAppInitialize(&context,const_cast<char*>("MUSHclient"),NULL,0,&argc,argv,NULL,
@@ -154,11 +157,11 @@ public:
         XtVaSetValues(shell,XmNdeleteResponse,XmDO_NOTHING,NULL);
         normal=loadFont("-dt-interface user-medium-r-normal-s*-*-*-*-*-*-*-*-*");
         bold=loadFont("-dt-interface user-bold-r-normal-s*-*-*-*-*-*-*-*-*");
+        italic=loadFont("-dt-interface user-medium-i-normal-s*-*-*-*-*-*-*-*-*");
+        boldItalic=loadFont("-dt-interface user-bold-i-normal-s*-*-*-*-*-*-*-*-*");
         if(!normal)normal=loadFont("fixed");if(!bold)bold=loadFont("fixed");
         if(normal){XFontSetExtents *e=XExtentsOfFontSet(normal);lineHeight=std::max(1,int(e->max_logical_extent.height));ascent=-e->max_logical_extent.y;}
         gc=XCreateGC(display,XtWindow(draw),0,NULL);
-        const char *names[]={"gray50","red","green","yellow","blue","magenta","cyan","white"};
-        for(int i=0;i<8;++i){XColor actual,exact;colours[i]=XAllocNamedColor(display,DefaultColormapOfScreen(XtScreen(draw)),names[i],&actual,&exact)?actual.pixel:WhitePixelOfScreen(XtScreen(draw));}
         resize();refreshMenus();XmProcessTraversal(input,XmTRAVERSE_CURRENT);
     }
     XFontSet loadFont(const char *name){char **missing=nullptr,*def=nullptr;int count=0;XFontSet fs=XCreateFontSet(display,const_cast<char*>(name),&missing,&count,&def);if(missing)XFreeStringList(missing);return fs;}
@@ -208,10 +211,38 @@ public:
     void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
     void changed(){bool follow=top+visibleRows>=previousCount;if(lines.size()>5000){int drop=int(lines.size())-5000;lines.erase(lines.begin(),lines.begin()+drop);top=std::max(0,top-drop);}if(follow)top=std::max(0,total()-visibleRows);previousCount=total();updateScroll();redraw();setLabel(fields[1],std::to_string(lines.size()));}
-    void append(string text){if(text.size()>=2&&text.substr(text.size()-2)=="\r\n")text.resize(text.size()-2);size_t begin=0,pos;do{pos=text.find('\n',begin);string line=text.substr(begin,pos==string::npos?pos:pos-begin);if(!line.empty()&&line.back()=='\r')line.pop_back();lines.push_back({AnsiSpan{line,7,false}});begin=pos+1;}while(pos!=string::npos&&begin<text.size());changed();}
+    void append(string text){if(text.size()>=2&&text.substr(text.size()-2)=="\r\n")text.resize(text.size()-2);size_t begin=0,pos;do{pos=text.find('\n',begin);string line=text.substr(begin,pos==string::npos?pos:pos-begin);if(!line.empty()&&line.back()=='\r')line.pop_back();std::unique_ptr<CLine> entry(new CLine(lines.size(),line.size()+1,COLOUR_RGB,RGB(192,192,192),RGB(0,0,0),false));
+            std::memcpy(entry->text,line.data(),line.size());entry->len=line.size();entry->styleList.GetTail()->iLength=line.size();entry->hard_return=true;lines.push_back(std::move(entry));begin=pos+1;}while(pos!=string::npos&&begin<text.size());changed();}
+    unsigned long pixel(COLORREF colour){
+        auto found=colourCache.find(colour);if(found!=colourCache.end())return found->second;
+        Colormap map=DefaultColormapOfScreen(XtScreen(draw));
+        XColor value{};value.red=GetRValue(colour)*257;value.green=GetGValue(colour)*257;value.blue=GetBValue(colour)*257;
+        if(colourCache.size()<512&&XAllocColor(display,map,&value))allocatedColours.push_back(value.pixel);
+        else {
+            int count=DisplayCells(display,DefaultScreen(display));std::vector<XColor> cells(count);
+            for(int i=0;i<count;++i)cells[i].pixel=i;XQueryColors(display,map,cells.data(),count);
+            unsigned long long best=~0ULL;
+            for(const auto &cell:cells){long long r=long(value.red)-cell.red,g=long(value.green)-cell.green,b=long(value.blue)-cell.blue;
+                unsigned long long distance=r*r+g*g+b*b;if(distance<best){best=distance;value.pixel=cell.pixel;}}
+        }
+        // Retain only a bounded lookup table; allocated colours are owned until exit.
+        if(colourCache.size()<512)colourCache[colour]=value.pixel;return value.pixel;
+    }
+    std::vector<DisplaySpan> spans(const CLine &line){
+        std::vector<DisplaySpan> result;int offset=0;
+        for(POSITION pos=line.styleList.GetHeadPosition();pos;){CStyle *style=line.styleList.GetNext(pos);
+            COLORREF fg,bg;telnet->GetStyleRGB(style,fg,bg);
+            if(style->iLength)result.push_back({string(line.text+offset,style->iLength),fg,bg,style->iFlags});
+            offset+=style->iLength;
+        }return result;
+    }
     void paint(){if(!gc||!normal||!XtIsRealized(draw))return;Window window=XtWindow(draw);XClearWindow(display,window);
-        for(int row=0;row<visibleRows;++row){int index=top+row;const std::vector<AnsiSpan> *spans=index<int(lines.size())?&lines[index]:(index==int(lines.size())?&pending:nullptr);if(!spans)break;int x=2,y=row*lineHeight+ascent;
-            for(const auto &span:*spans){string text=encoding(span.text,"UTF-8",nl_langinfo(CODESET));XSetForeground(display,gc,colours[std::max(0,std::min(7,span.fg))]);XFontSet font=span.bold?bold:normal;XmbDrawString(display,window,font,gc,x,y,text.data(),text.size());x+=XmbTextEscapement(font,text.data(),text.size());}}
+        for(int row=0;row<visibleRows;++row){int index=top+row;std::vector<DisplaySpan> rendered;if(index<int(lines.size()))rendered=spans(*lines[index]);const std::vector<DisplaySpan> *runs=index<int(lines.size())?&rendered:(index==int(lines.size())?&pending:nullptr);if(!runs)break;int x=2,y=row*lineHeight+ascent;
+            for(const auto &span:*runs){string text=encoding(span.text,"UTF-8",nl_langinfo(CODESET));XSetForeground(display,gc,pixel(span.fg));XSetBackground(display,gc,pixel(span.bg));XFontSet font=(span.flags&HILITE)?bold:normal;if(span.flags&BLINK){XFontSet slanted=(span.flags&HILITE)?boldItalic:italic;if(slanted)font=slanted;}
+                XmbDrawImageString(display,window,font,gc,x,y,text.data(),text.size());int width=XmbTextEscapement(font,text.data(),text.size());
+                if(span.flags&UNDERLINE)XDrawLine(display,window,gc,x,y+1,x+width,y+1);
+                if(span.flags&STRIKEOUT)XDrawLine(display,window,gc,x,y-ascent/3,x+width,y-ascent/3);
+                x+=width;}}
     }
     void setQueueRate(int rate){if(queueWatch){XtRemoveTimeOut(queueWatch);queueWatch=0;}queueRate=rate;if(rate>0)queueWatch=XtAppAddTimeOut(context,rate,queueTick,this);}
     static void queueTick(XtPointer p,XtIntervalId*){auto *a=static_cast<Client*>(p);a->queueWatch=0;if(a->world)a->world->queueTimer.OnTimer(0);if(a->queueRate>0)a->queueWatch=XtAppAddTimeOut(a->context,a->queueRate,queueTick,a);}
@@ -251,7 +282,7 @@ public:
     bool open(const string &path){try{std::unique_ptr<mushworld::WorldOptions> next(new mushworld::WorldOptions);std::unique_ptr<CXMLparser> xml(new CXMLparser);CFile file(path.c_str(),CFile::modeRead);xml->BuildStructure(&file);
             CXMLelement *parent=FindNode(xml->m_xmlRoot,"muclient");if(!parent)parent=&xml->m_xmlRoot;
             if(FindNode(*parent,"plugin"))ThrowErrorException("Plugin not expected here. Use a world file.");
-            next->Load_General_XML(*parent,0);next->Load_Triggers_XML(*parent,0,0);next->Load_Aliases_XML(*parent,0,0);next->Load_Variables_XML(*parent,0,0);
+            next->Load_General_XML(*parent,0);next->Load_Triggers_XML(*parent,0,0);next->Load_Aliases_XML(*parent,0,0);next->Load_Variables_XML(*parent,0,0);next->Load_Colours_XML(*parent,0);
             disconnect();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world=std::move(next);tree=std::move(xml);worldPath=path;bind();
             address=world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
             append("World loaded: "+path);for(const auto &error:world->errors)append(error);for(const auto &n:world->importNotes)append(n.second);
@@ -271,8 +302,12 @@ public:
         hostent *resolved=gethostbyname(host.c_str());if(!resolved||resolved->h_addrtype!=AF_INET){message(shell,"Cannot resolve host.");return;}
         sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(number);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
         disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;
-        parser=AnsiParser{};pending.clear();redraw();
+        pending.clear();redraw();
         telnet.reset(new CMUSHclientDoc);telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
+        telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
+        std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
+        std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
+        telnet->EnableDisplay();telnet->onDisplayLine=[this](std::unique_ptr<CLine> line){lines.push_back(std::move(line));};
         telnet->SetWireWriter([](void *p,const char *data,int size){static_cast<Client*>(p)->wire(data,size);},this);telnet->SetDisconnectCb([](void *p){static_cast<Client*>(p)->disconnect();},this);
         append("Connecting to "+endpoint+"...");int rc=::connect(fd,reinterpret_cast<sockaddr*>(&peer),sizeof peer);if(rc==0)connected();else if(errno==EINPROGRESS||errno==EWOULDBLOCK){connecting=true;watchWrite();connectWatch=XtAppAddTimeOut(context,10000,[](XtPointer p,XtIntervalId*){
             auto *a=static_cast<Client*>(p);a->connectWatch=0;if(a->connecting){a->disconnect();message(a->shell,"Connection timed out.");}
@@ -285,8 +320,8 @@ public:
     void flush(){if(fd<0||connecting)return;while(outputOffset<output.size()){ssize_t n=::send(fd,output.data()+outputOffset,output.size()-outputOffset,0);if(n>0)outputOffset+=n;else if(n<0&&errno==EINTR)continue;else if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)){watchWrite();return;}else{append("--- socket write failed ---");disconnect();return;}}
         output.clear();outputOffset=0;if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}}
     static void readReady(XtPointer p,int*,XtInputId*){static_cast<Client*>(p)->receive();}
-    void receive(){unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){size_t n=telnet->FilterTelnet(data,count);if(epoch!=generation)return;parser.Feed(data,n,[this](std::vector<AnsiSpan> &&line){lines.push_back(std::move(line));});got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=parser.Pending();changed();}disconnect();return;}}
-        if(got){pending=parser.Pending();changed();}}
+    void receive(){unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){telnet->FilterTelnet(data,count);if(epoch!=generation)return;got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=spans(*telnet->m_pCurrentLine);changed();}disconnect();return;}}
+        if(got){pending=spans(*telnet->m_pCurrentLine);changed();}}
     void sendInput(){string local=getText(input),command=encoding(local,nl_langinfo(CODESET),"UTF-8");try{auto &d=document();d.m_bNoEcho=telnet->m_bNoEcho;d.m_bOmitFromCommandHistory=false;d.m_iExecutionDepth=0;CString text(command.c_str());d.Execute(d.m_bTranslateBackslashSequences?FixupEscapeSequences(text):text);}catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}setText(input,"");XmProcessTraversal(input,XmTRAVERSE_CURRENT);refreshMenus();}
     bool canPaste(){if(!XtIsRealized(shell))return false;unsigned long size=0;return XmClipboardInquireLength(display,XtWindow(shell),const_cast<char*>("STRING"),&size)==XmClipboardSuccess&&size>0;}
     void refreshMenus(){using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;

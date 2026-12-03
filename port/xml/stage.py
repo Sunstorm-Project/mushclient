@@ -44,7 +44,7 @@ for name in field_names:
     fields.append(f'    {matches[0]} {name}{{}};\n')
 (out/'world_fields.h').write_text('// Generated from original doc.h; do not edit.\n'+''.join(fields))
 constants=between('doc.h','#define OPT_CUSTOM_COLOUR','// for Lua tables mainly')
-needed={'eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE','MAC_QUIT','eKeypad_0','SEND_NOW'}
+needed={'BLACK','eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE','MAC_QUIT','eKeypad_0','SEND_NOW'}
 for source in ['OtherTypes.h','doc.h','stdafx.h']:
     for enum in re.findall(r'enum\s*\{[^}]*\}\s*;',read(source)):
         if any(re.search(r'\b'+name+r'\b',enum) for name in needed):constants+='\n'+enum
@@ -106,10 +106,16 @@ chunks += [
  between('doc.cpp','long CMUSHclientDoc::CheckObjectName (','void CMUSHclientDoc::OnConnectDisconnect'),
  between('doc.cpp','int CompareTrigger (','// CTime:Format only allows'),
 ]
+chunks += [
+ between('xml/xml_load_world.cpp','// colour groups','UINT CMUSHclientDoc::Load_Keypad_XML'),
+ between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Colours_XML','// end of  CMUSHclientDoc::Save_Colours_XML')+'// end of  CMUSHclientDoc::Save_Colours_XML',
+ between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours',
+]
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);
  for(unsigned i=0;AlphaOptionsTable[i].pName;++i) m_AlphaConfiguration.emplace_back(new AlphaConfiguration);
+ SetDefaultAnsiColours(m_normalcolour,m_boldcolour);SetDefaultCustomColours(m_customtext,m_customback);
  setupstrings();LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''

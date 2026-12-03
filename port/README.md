@@ -9,8 +9,10 @@ Telnet, trigger, alias, or script engines.
 * `port/motif/main.cpp`: direct Xt/Motif windows, drawing and input, plus
   nonblocking POSIX sockets registered with Xt input callbacks.
 * `port/telnet/`: toolkit-independent boundary for the original Telnet handler.
-* `port/display/ansi_view.h`: temporary bring-up renderer, awaiting the original
-  line/style model.
+* `port/display/stage.py`: stages the original ANSI interpreter, `CLine`/`CStyle`
+  types, style ownership/colour resolution, colour conversion and palettes.
+  `display_boundary.h` supplies native timing/container services. The temporary
+  standalone ANSI parser has been removed.
 * `port/resources/`: pinned original world-menu resource and its build-time native menu
   translator. Menu captions, ordering, submenus and command names come from
   the upstream resource repository; unavailable actions remain disabled.
@@ -28,7 +30,8 @@ Telnet, trigger, alias, or script engines.
   sources. No substitute pattern engine is used.
 * `port/xml/world.h`: native document and notification boundary. The general
   world loader still performs the original validation, defaults handling,
-  password encoding, comments and duplicate-world-ID handling.
+  password encoding, comments and duplicate-world-ID handling. Original colour
+  table load/save routines preserve ANSI, bold and custom palettes.
 * `port/solaris/`: constructor/ELF and validation-runtime compatibility.
 
 The two Windows option-notification tails in `scriptingoptions.cpp` use a native
@@ -214,10 +217,13 @@ Next original components to connect:
 
 * Original command-view behavior: history, auto-say, macro/keypad integration
   and complete input notifications, plus script dispatch adapters.
-* Original line/style/ANSI model, replacing the bring-up renderer's limited
-  parser rather than adding another interpretation layer.
+* Complete original display/receive processing, wrapping/reflow, selection,
+  search, output-font handling and trigger integration around the now-active
+  original ANSI/line/style model.
 * Timers, macros, includes and complete document serialization.
 * Existing Lua/plugin engine and native adapters for its platform services.
+* Audio/MSP, miniwindows/graphics, MXP, chat and the remaining scripting APIs.
+  See [the source-based functionality audit](FEATURES.md) for their dependencies.
 * Original compressed receive path, logging, complete input/history behavior,
   and remaining native dialogs.
 
@@ -232,3 +238,25 @@ The branch includes upstream master through `0f3064d2ca58e24b38399a8a1ecd3e3253e
 The direct Motif shell cross-builds as a Solaris 7 SPARC executable. The six
 original-core regressions pass in the isolated Solaris guest. Native desktop
 checks and remaining original-engine integration are separate acceptance gates.
+
+
+## Original output checkpoint
+
+The native output buffer owns original `CLine` objects and their `CStyle` lists.
+The original `Phase_ESC`/`Phase_ANSI`, `ansi.cpp`, `GetStyleRGB`, `RememberStyle`
+and `AddStyle` overload handle incoming style changes. Native drawing resolves
+those styles and paints foreground/background, underline and strikeout. Italic
+flags select an italic font when available; the current CDE fallback can remain
+upright. Palette allocation is bounded and falls back to the nearest available
+colormap entry on an exhausted 8-bit display.
+
+Host and Solaris Telnet regressions exercise every two-packet split of an ANSI
+stream containing bold/reset, 256-colour, 24-bit RGB, background and inverse,
+including style carryover to the next line. The Solaris world regression checks
+original palette import and serialization roundtrip. All six target regressions
+passed. A private loopback ANSI fixture was visually checked under Solaris 7/CDE
+for these colours, backgrounds, underline, strikeout, carryover and pending prompt.
+
+Text accumulation/notifications remain a native boundary with a safety split for
+very long lines; original wrapping, complete display processing, trigger execution,
+MXP actions, selection/search and full font handling are not claimed complete.

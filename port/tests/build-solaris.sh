@@ -9,15 +9,16 @@ stage=/opt/output/test-staged
 bin=/opt/output/test-binaries
 mkdir -p "$stage" "$bin"
 python3 "$root/port/xml/stage.py" "$stage"
+python3 "$root/port/display/stage.py" "$stage"
 cp "$root/telnet_phases.cpp" "$stage/"
 cp "$root/port/telnet/doc.h" "$stage/"
 flags=(--sysroot="$SYSROOT" -std=c++17 -DNDEBUG -DSPARC_SOLARIS7_PORT -Wno-write-strings -Wno-invalid-offsetof
-       -I"$root/port" -I"$root/port/telnet" -I"$root/port/xml" -I"$stage" -I"$root" -I"$SYSROOT/opt/sst/include")
+       -I"$root/port" -I"$root/port/display" -I"$root/port/telnet" -I"$root/port/xml" -I"$stage" -I"$root" -I"$SYSROOT/opt/sst/include")
 libs=(-L"$SYSROOT/opt/sst/lib" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lz)
 startup="$root/port/solaris/startup.cpp"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
 libs=(/opt/output/pcre/libmush-pcre.a "${libs[@]}")
-"$CXX" "${flags[@]}" "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$root/port/tests/telnet.cpp" "$startup" "${libs[@]}" -o "$bin/telnet-test"
+"$CXX" "${flags[@]}" "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$stage/output_original.cpp" "$stage/output_color.cpp" "$root/port/tests/telnet.cpp" "$startup" "${libs[@]}" -o "$bin/telnet-test" -lrt
 xml=("$stage/xmlparse.cpp" "$stage/helpers.cpp" "$root/port/xml/platform.cpp")
 "$CXX" "${flags[@]}" "${xml[@]}" "$root/port/tests/xml.cpp" "$startup" "${libs[@]}" -o "$bin/xml-test"
 "$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$root/port/tests/world.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/world-test"
