@@ -40,7 +40,15 @@ Telnet, trigger, alias, or script engines.
   and LPeg 1.0.0 libraries are built from the repository sources and registered
   before sandbox and world scripts run. `stage-modules.py` adapts include paths
   and Microsoft's 64-bit integer/conversion spellings; bit operations retain
-  their original 64-bit operands within the 32-bit process. `stage.py` imports the original
+  their original 64-bit operands within the 32-bit process. The original
+  `lua_compress.c` utility module supplies compression, base64, hex, splitting
+  and SHA-0/MD5/SHA-256. Its bundled hash sources use fixed 32-bit words and
+  target byte order. `utils.readdir` uses native directory enumeration and
+  large-file metadata on Solaris, retaining the filename-keyed table and
+  nil/error contract. Creation time, archive and system attributes have no
+  portable Solaris equivalent and are omitted. Native filenames are case
+  sensitive; the original all-files `*.*` spelling also matches extensionless
+  names. `stage.py` imports the original
   protected-call/traceback helpers and original `ParseLua`, dotted function
   lookup, both `ExecuteLua` overloads, and close routines. Native code supplies
   state lifetime and error notification. Callback marshaling is tested with
@@ -109,6 +117,7 @@ those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 ./test-binaries/time-test
 ./test-binaries/timer-test /tmp/mush-timer-test.mcl
 ./test-binaries/lua-test
+./test-binaries/utils-test
 ./test-binaries/script-test
 ```
 
@@ -154,6 +163,10 @@ original standard-library overrides.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.
+The utility regression covers hash vectors, binary compression at four levels,
+base64 wrapping/roundtrips, hex validation, split limits and directory metadata,
+wildcards and errors. On Solaris SPARC the same hash check fails with the
+original forced little-endian setting and passes with native byte order.
 
 For a native app/socket smoke test, `port/tests/lua-fixture.mcl` and
 `lua-fixture.lua` use only a credential-free guest-loopback peer. The canonical

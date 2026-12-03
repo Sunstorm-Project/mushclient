@@ -18,10 +18,12 @@ flags=(--sysroot="$SYSROOT" -std=c++17 -DNDEBUG -DSPARC_SOLARIS7_PORT -Wno-write
 libs=(-L"$SYSROOT/opt/sst/lib" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lz)
 startup="$root/port/solaris/startup.cpp"
 "$CC" --sysroot="$SYSROOT" "$root/port/tests/lua-fixture-server.c" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lsocket -lnsl -o "$bin/lua-fixture-server"
-CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" sh "$root/port/lua/build-lua.sh" /opt/output/lua
+CC="$CC" AR="$AR" CPPFLAGS="-I$SYSROOT/opt/sst/include" CFLAGS="$COMMON_CFLAGS" sh "$root/port/lua/build-lua.sh" /opt/output/lua
 python3 "$root/port/lua/stage.py" "$stage"
 "$CXX" "${flags[@]}" "$stage/lua_calls.cpp" "$root/port/tests/lua.cpp" \
     /opt/output/lua/libmush-lua.a -lm -ldl -o "$bin/lua-test"
+"$CXX" "${flags[@]}" "$stage/lua_calls.cpp" "$root/port/tests/utils.cpp" \
+    /opt/output/lua/libmush-lua.a "${libs[@]}" -lm -ldl -o "$bin/utils-test"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
 libs=(/opt/output/pcre/libmush-pcre.a "${libs[@]}")
 "$CXX" "${flags[@]}" "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_original.cpp" "$stage/output_color.cpp" "$root/port/tests/telnet.cpp" "$startup" "${libs[@]}" -o "$bin/telnet-test" -lrt -liconv

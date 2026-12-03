@@ -25,7 +25,9 @@ int main(){
     CScriptEngine engine(world);
     require(!engine.CreateScriptEngine(),"standalone Lua engine creation");
     require(!engine.Parse(
-        "assert(require('bit')==bit and require('rex')==rex and require('lpeg')==lpeg); "
+        "assert(require('bit')==bit and require('rex')==rex and require('lpeg')==lpeg and require('utils')==utils); "
+        "assert(utils.hash('abc')=='0164b8a914cd2a5e74c4f7ff082c4d97f1edf880'); "
+        "assert(utils.decompress(utils.compress('torch'))=='torch'); "
         "assert(bit.band(255,170,15)==10 and bit.bor(1,2,4)==7 and bit.xor(255,15)==240); "
         "assert(bit.shl(1,40)==1099511627776 and bit.shr(1099511627776,40)==1); "
         "assert(bit.ashr(-8,2)==-2 and bit.mod(17,5)==2); "

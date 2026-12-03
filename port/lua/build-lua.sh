@@ -17,7 +17,7 @@ else
     actual=$(shasum -a 256 "$archive" | cut -d ' ' -f 1)
 fi
 [ "$actual" = "$expected" ] || { echo 'Lua source checksum mismatch' >&2; exit 1; }
-rm -rf "$output/lua-5.1.4" "$output/objects"
+rm -rf "$output/lua-5.1.4" "$output/objects" "$output/modules"
 tar -xzf "$archive" -C "$output"
 source_dir="$output/lua-5.1.4/src"
 # Preserve upstream MUSHclient's compatibility flags, stack bound and integer
@@ -27,13 +27,13 @@ mkdir -p "$output/objects"
 for source in "$source_dir"/*.c; do
     case "$(basename "$source")" in lua.c|luac.c|print.c) continue;; esac
     object="$output/objects/$(basename "$source" .c).o"
-    ${CC:-cc} ${CFLAGS:--O2} -DSPARC_SOLARIS7_PORT -DLUA_USE_POSIX \
+    ${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:--O2} -DSPARC_SOLARIS7_PORT -DLUA_USE_POSIX \
         -DLUA_USE_DLOPEN -c "$source" -o "$object"
 done
 python3 "$root/port/lua/stage-modules.py" "$output/modules"
 for source in "$output/modules"/*.c; do
     object="$output/objects/module-$(basename "$source" .c).o"
-    ${CC:-cc} ${CFLAGS:--O2} -std=gnu99 -DSPARC_SOLARIS7_PORT \
+    ${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:--O2} -std=gnu99 -DSPARC_SOLARIS7_PORT -D_LARGEFILE64_SOURCE \
         -I"$source_dir" -I"$root/pcre" -c "$source" -o "$object"
 done
 rm -f "$output/libmush-lua.a"

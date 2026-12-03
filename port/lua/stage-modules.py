@@ -8,6 +8,8 @@ root = Path(__file__).resolve().parents[2]
 output = Path(sys.argv[1])
 output.mkdir(parents=True, exist_ok=True)
 sources = [root / 'scripting/bits.c', root / 'scripting/lrexlib.c']
+sources += [root / ('scripting/' + name) for name in
+            ('lua_compress.c', 'shs.c', 'shs.h', 'md5.c', 'md5.h', 'sha256.c', 'sha256.h')]
 sources += sorted((root / 'scripting/lpeg').glob('*.[ch]'))
 for source in sources:
     text = source.read_text()
@@ -15,6 +17,24 @@ for source in sources:
     text = re.sub(r'#include "[^"\n]*\\(lua\.h|lauxlib\.h)"',
                   lambda match: '#include "' + match[1] + '"', text)
     text = text.replace('"..\\pcre\\pcre.h"', '"pcre.h"')
+    if source.name == 'lua_compress.c':
+        text = text.replace('"..\\zlib\\zlib.h"', '<zlib.h>')
+        text = text.replace('#include <io.h>', '#include <stdio.h>')
+        text = text.replace('d_stream.next_out - buf', '(char *) d_stream.next_out - buf')
+        start = text.index('static int getdirectory (lua_State *L)')
+        end = text.index('// split routine suggested', start)
+        text = text[:start] + (root / 'port/lua/directory.c').read_text() + '\n' + text[end:]
+    if source.name in ('shs.c', 'shs.h', 'md5.h', 'sha256.h'):
+        # Windows unsigned long is 32 bits even on an LP64 build host.
+        text = text.replace('unsigned long int', 'uint32_t').replace('unsigned long', 'uint32_t')
+        text = '#include <stdint.h>\n' + text
+    if source.name == 'shs.c':
+        text = text.replace('#include "..\\forcelib.h"', '// Windows library-forcing directive omitted:')
+        text = text.replace('LITTLE_ENDIAN', 'MUSH_SHS_LITTLE_ENDIAN')
+    if source.name == 'shs.h':
+        text = text.replace('#define LITTLE_ENDIAN', '''#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define MUSH_SHS_LITTLE_ENDIAN
+#endif''')
     if source.name == 'bits.c':
         text = text.replace('__int64', 'long long')
         # The original conversion routine uses Microsoft's CRT spelling.

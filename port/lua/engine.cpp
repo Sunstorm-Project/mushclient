@@ -2,6 +2,7 @@
 extern "C" {
 int luaopen_rex(lua_State *);
 int luaopen_bits(lua_State *);
+int luaopen_compress(lua_State *);
 int luaopen_lpeg(lua_State *);
 }
 namespace mushworld {
@@ -21,6 +22,7 @@ bool CScriptEngine::CreateScriptEngine() {
     CallLuaCFunction(L,RegisterNativeLuaRoutines);
     CallLuaCFunction(L,luaopen_rex);
     CallLuaCFunction(L,luaopen_bits);
+    CallLuaCFunction(L,luaopen_compress);
     CallLuaCFunction(L,luaopen_lpeg);
     lua_settop(L,0);
     CallLuaCFunction(L,DisableDLLs);
