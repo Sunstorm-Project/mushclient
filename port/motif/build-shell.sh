@@ -23,7 +23,7 @@ for unit in "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$root/port/m
  "$CXX" "${flags[@]}" -include "$root/port/stdafx.h" -c "$unit" -o "$obj"
  objects+=("$obj")
 done
-for unit in "$core/output_original.cpp" "$core/output_color.cpp" "$core/xmlparse.cpp" "$core/helpers.cpp" "$core/world_options.cpp" "$core/world_helpers.cpp" "$root/port/xml/platform.cpp" "$root/port/xml/world.cpp" "$core/upstream_regexp.cpp" "$root/port/core/regexp.cpp" "$root/port/solaris/startup.cpp"; do
+for unit in "$core/output_model.cpp" "$core/output_palette.cpp" "$core/output_pane.cpp" "$core/output_original.cpp" "$core/output_color.cpp" "$core/xmlparse.cpp" "$core/helpers.cpp" "$core/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$core/world_helpers.cpp" "$root/port/xml/platform.cpp" "$root/port/xml/world.cpp" "$core/upstream_regexp.cpp" "$root/port/core/regexp.cpp" "$root/port/solaris/startup.cpp"; do
  obj="/opt/output/native-core-$(basename "$unit" .cpp).o"
  "$CXX" "${flags[@]}" -c "$unit" -o "$obj"; objects+=("$obj")
 done

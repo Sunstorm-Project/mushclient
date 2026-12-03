@@ -20,14 +20,17 @@ types=between('OtherTypes.h','class CAction : public CObject','//  CAlias')
 s=read('doc.cpp');assert s.count('CStyle * CMUSHclientDoc::AddStyle (')==2
 start=s.index('CStyle * CMUSHclientDoc::AddStyle (',s.index('CStyle * CMUSHclientDoc::AddStyle (')+1)
 end=s.index('// end of CMUSHclientDoc::AddStyle',start)+len('// end of CMUSHclientDoc::AddStyle')
-chunks=[unit('ansi.cpp'),unit('Line.cpp'),
+chunks=[unit('ansi.cpp'),
  between('doc.cpp','void CMUSHclientDoc::StartNewLine_KeepPreviousStyle (','// called from DisplayMsg to actually add'),
  between('doc.cpp','void CMUSHclientDoc::AddToLine (','// called when starting a new line to get colours right'),
  between('doc.cpp','void CMUSHclientDoc::GetStyleRGB (','bool CMUSHclientDoc::CheckConnected'),
  between('doc.cpp','void CMUSHclientDoc::RememberStyle (','void CMUSHclientDoc::OnDebugWorldInput'),s[start:end],
- between('mxp/mxputils.cpp','void CAction::AddRef (','void CMUSHclientDoc::CheckArgumentsUsed'),
- between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours',
- between('MUSHclient.cpp','void Generate256colours (void)\n','// file names might be:')]
-(out/'output_original.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n#include "Color.h"\nCOLORREF xterm_256_colours[256];\n'+'\n'.join(chunks))
+]
+(out/'output_original.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n#include "Color.h"\n'+'\n'.join(chunks))
 (out/'Color.h').write_bytes((root/'Color.h').read_bytes())
 (out/'output_color.cpp').write_text('#include "display_boundary.h"\n#include "Color.h"\n#include <cmath>\n'+unit('Color.cpp'))
+
+(out/'output_model.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n'+unit('Line.cpp')+between('mxp/mxputils.cpp','void CAction::AddRef (','void CMUSHclientDoc::CheckArgumentsUsed'))
+(out/'output_palette.cpp').write_text('#include "display_boundary.h"\nCOLORREF xterm_256_colours[256];\n'+between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours\n'+between('MUSHclient.cpp','void Generate256colours (void)\n','// file names might be:'))
+(out/'output_pane.h').write_text(read('paneline.h'))
+(out/'output_pane.cpp').write_text('#include "display_boundary.h"\n#include "output_pane.h"\n'+unit('paneline.cpp'))

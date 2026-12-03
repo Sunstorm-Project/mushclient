@@ -13,7 +13,7 @@ not establish functional parity. The distribution package remains disabled.
 | Output and ANSI | `ansi.cpp`, `Line.cpp`, `doc.cpp`, `OtherTypes.h` | Original ANSI/style/line and AddToLine wrapping active; packet-split regressions and native colour/style/word-wrap rendering checked. Reflow, full display processing, text selection/search/copy, output fonts and notifications remain. |
 | MXP / Pueblo | `mxp/` | Parsing, entities, tags, hyperlinks, menus, action dispatch and rendering remain; current hooks do not implement MXP. |
 | Aliases / variables | `evaluate.cpp`, `scripting/methods/` | Original evaluator/sender/variables active; scripts explicitly unavailable. Plugin-context storage is not plugin loading. |
-| Triggers | `evaluate.cpp`, `doc.cpp` | Original definitions and matching tested. Incoming-line runtime dispatch, styling/omission, scripts and complete ordering remain. |
+| Triggers | `evaluate.cpp`, `ProcessPreviousLine.cpp`, `doc.cpp` | Original sequence dispatcher active: actions, colour/style matching, restyling, omission/replacement, multiline, keep-evaluating and one-shot cleanup tested. Native plugin-context ordering tested; scripts/audio and full receive/plugin callbacks remain. |
 | Timers | `timers.cpp`, `TimerWnd.cpp` | Original command queue timer works. World timers, schedules, persistence and scripted actions remain. |
 | Command input | `sendvw.cpp`, `doc.cpp` | Basic input/clipboard, stacking, aliases and speedwalk work. History, auto-say, macros, accelerators/keypad, completion and full editing behavior remain. |
 | Mapping | `mapping.cpp`, `lua/mapper.lua` | Original speedwalk direction/expansion/reversal active. Mapper recording/editor, databases and graphical mapper dependencies remain. |

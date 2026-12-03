@@ -1,6 +1,8 @@
 // Native document boundary for upstream world option routines.
 #pragma once
 #include "platform.h"
+#include "../display/display_boundary.h"
+#include "output_pane.h"
 #include <functional>
 #include <vector>
 #include <deque>
@@ -47,13 +49,22 @@ struct PluginImportContext {
     CString m_strLanguage="lua";
     CAliasMap m_AliasMap;CAliasArray m_AliasArray;CAliasRevMap m_AliasRevMap;
     CVariableMap m_VariableMap;
+    CTriggerMap m_TriggerMap;CTriggerArray m_TriggerArray;CTriggerRevMap m_TriggerRevMap;
     NativeScriptEngine *m_ScriptEngine=nullptr;
-    ~PluginImportContext(){DELETE_MAP(m_AliasMap,CAlias);DELETE_MAP(m_VariableMap,CVariable);}
+    ~PluginImportContext(){DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);DELETE_MAP(m_VariableMap,CVariable);}
 };
 using CPlugin=PluginImportContext;
 using PluginListIterator=std::list<CPlugin*>::iterator;
 #include "alias_context.h"
-struct NativeCurrentLine {unsigned char flags=0;};
+#include "script_context.h"
+struct ParagraphTriggers {
+    CPaneLine styled;
+    CString text,response,extraOutput;
+    CTriggerList scripts;
+    ScriptItemMap deferred;
+    OneShotItemMap oneShots;
+    bool omit=false,noLog=false,changedColour=false;
+};
 std::string tolower(const std::string &);
 using ::tolower;
 void SortVariables(CVariableMap &,CVariableArray &);
@@ -115,7 +126,8 @@ public:
     void DoSendMsg(const CString &,bool,bool);
     std::list<CPlugin*> m_PluginList;
     PluginImportContext *m_CurrentPlugin=nullptr;
-    NativeCurrentLine *m_pCurrentLine=nullptr;
+    CLine *m_pCurrentLine=nullptr;
+    CLineList m_LineList;
     long m_iAliasesEvaluatedCount=0,m_iAliasesMatchedCount=0,m_iAliasesMatchedThisSessionCount=0;
     bool m_bOmitFromCommandHistory=false,m_bDisconnectOK=false,m_bVariablesChanged=false;
     bool m_bPluginProcessingCommand=false,m_bInSendToScript=false;
@@ -151,7 +163,22 @@ public:
     std::function<bool(CString &,bool)> onClipboard;
     bool GetClipboardContents(CString &text,bool utf8){return onClipboard?onClipboard(text,utf8):false;}
     CString GetLanguage(){return m_CurrentPlugin?m_CurrentPlugin->m_strLanguage:m_strLanguage;}
-    long m_iTriggersEvaluatedCount=0;
+    long m_iTriggersEvaluatedCount=0,m_iTriggersMatchedCount=0,m_iTriggersMatchedThisSessionCount=0,m_newlines_received=0,m_iUTF8ErrorCount=0;
+    int m_iStopTriggerEvaluation=eKeepEvaluatingTriggers,m_iCurrentActionSource=eUnknownActionSource;
+    bool m_bLineOmittedFromOutput=false;
+    void *m_pActiveCommandView=nullptr,*m_pActiveOutputView=nullptr;
+    std::function<void(const CString &,bool)> onClipboardWrite;
+    std::function<bool(const CString &)> onSound;
+    std::function<void(CTrigger *,const CString &,CPaneLine &)> onTriggerScript;
+    void putontoclipboard(const char *text,bool utf8){if(onClipboardWrite)onClipboardWrite(CString(text),utf8);else ColourNote("white","red","Clipboard write service is unavailable.");}
+    bool PlaySoundFile(const CString &path){if(onSound)return onSound(path);ColourNote("white","red","Sound playback is unavailable.");return false;}
+    void GetStyleRGB(CStyle *,COLORREF &,COLORREF &) const;
+    bool FindStyle(const CLine *,int,int &,CStyle *&,POSITION &) const;
+    void ProcessOneTriggerSequence(CString &,CPaneLine &,CString &,POSITION,bool &,bool &,bool &,CTriggerList &,CString &,ScriptItemMap &,OneShotItemMap &);
+    void ExecuteTriggerScript(CTrigger *trigger,CString text,CPaneLine &styled){if(onTriggerScript)onTriggerScript(trigger,text,styled);else ColourNote("white","red","Trigger script cannot execute because scripting is not available in this build.");}
+    std::unique_ptr<ParagraphTriggers> BeginParagraph(CLineList &);
+    void FinishParagraph(ParagraphTriggers &);
+
     std::deque<std::string> m_sRecentLines;
     CTrigger *EvaluateTrigger(const CString &,CString &,int &,int &,int &);
     CString FixSendText(CString,int,const t_regexp *,const char *,bool,bool,bool,bool,bool,bool,const char *);
@@ -165,9 +192,9 @@ public:
     CAliasMap m_AliasMap;
     CAliasArray m_AliasArray;
     CAliasRevMap m_AliasRevMap;
-    CTriggerMap &GetTriggerMap(){return m_TriggerMap;}
-    CTriggerArray &GetTriggerArray(){return m_TriggerArray;}
-    CTriggerRevMap &GetTriggerRevMap(){return m_TriggerRevMap;}
+    CTriggerMap &GetTriggerMap(){return m_CurrentPlugin?m_CurrentPlugin->m_TriggerMap:m_TriggerMap;}
+    CTriggerArray &GetTriggerArray(){return m_CurrentPlugin?m_CurrentPlugin->m_TriggerArray:m_TriggerArray;}
+    CTriggerRevMap &GetTriggerRevMap(){return m_CurrentPlugin?m_CurrentPlugin->m_TriggerRevMap:m_TriggerRevMap;}
 
 
 

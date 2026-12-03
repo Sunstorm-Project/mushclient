@@ -70,6 +70,11 @@ public:
             if(tail==n)tail=previous;delete n;--count;return;
         }
     }
+    POSITION InsertAfter(POSITION pos,const T &value) {
+        if(!pos){AddHead(value);return head;}
+        Node *previous=const_cast<Node*>(static_cast<const Node*>(pos));Node *n=new Node(value);
+        n->next=previous->next;previous->next=n;if(tail==previous)tail=n;++count;return n;
+    }
     T GetHead() const {return head->value;}
     POSITION GetTailPosition() const {return tail;}
     void AddHead(const T &value) {

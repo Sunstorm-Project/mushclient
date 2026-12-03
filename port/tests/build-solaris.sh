@@ -18,15 +18,16 @@ libs=(-L"$SYSROOT/opt/sst/lib" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/
 startup="$root/port/solaris/startup.cpp"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
 libs=(/opt/output/pcre/libmush-pcre.a "${libs[@]}")
-"$CXX" "${flags[@]}" "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$stage/output_original.cpp" "$stage/output_color.cpp" "$root/port/tests/telnet.cpp" "$startup" "${libs[@]}" -o "$bin/telnet-test" -lrt -liconv
+"$CXX" "${flags[@]}" "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_original.cpp" "$stage/output_color.cpp" "$root/port/tests/telnet.cpp" "$startup" "${libs[@]}" -o "$bin/telnet-test" -lrt -liconv
 xml=("$stage/xmlparse.cpp" "$stage/helpers.cpp" "$root/port/xml/platform.cpp")
 "$CXX" "${flags[@]}" "${xml[@]}" "$root/port/tests/xml.cpp" "$startup" "${libs[@]}" -o "$bin/xml-test"
-"$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$root/port/tests/world.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/world-test"
+"$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" "$root/port/tests/world.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/world-test"
+"$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" "$root/port/tests/trigger.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/trigger-test"
 python3 "$root/port/core/stage-regexp.py" "$stage"
 "$CXX" "${flags[@]}" -Wno-register -I"$root/port/core" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" \
     "${xml[@]}" "$root/port/tests/regexp.cpp" "$startup" /opt/output/pcre/libmush-pcre.a "${libs[@]}" -lrt -o "$bin/regexp-test"
-"$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$root/port/tests/send.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/send-test"
-"$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$root/port/tests/command.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/command-test"
+"$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" "$root/port/tests/send.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/send-test"
+"$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" "$root/port/tests/command.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/command-test"
 for artifact in "$bin/"*-test; do
     file "$artifact"
     "$CROSS_PREFIX/bin/$TARGET-readelf" -h -d "$artifact" > "$artifact.elf.txt"

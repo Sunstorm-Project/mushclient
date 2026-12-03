@@ -1,0 +1,49 @@
+// Native paragraph storage and notification boundary around the original trigger code.
+#include "world.h"
+namespace mushworld {
+std::unique_ptr<ParagraphTriggers> WorldOptions::BeginParagraph(CLineList &paragraph) {
+    auto result=std::make_unique<ParagraphTriggers>();
+    if(paragraph.IsEmpty())return result;
+    if(!m_LineList.IsEmpty())throw std::runtime_error("Recursive paragraph processing is not ready");
+    struct Restore {
+        WorldOptions &doc;CPlugin *plugin;CLine *line;
+        ~Restore(){doc.m_LineList.RemoveAll();doc.m_CurrentPlugin=plugin;doc.m_pCurrentLine=line;}
+    } restore{*this,m_CurrentPlugin,m_pCurrentLine};
+    for(POSITION node=paragraph.GetHeadPosition();node;)m_LineList.AddTail(paragraph.GetNext(node));
+    m_pCurrentLine=m_LineList.GetTail();
+    POSITION pos,prevpos=m_LineList.GetHeadPosition();int flags=0,iLineCount=0;
+    CString &strCurrentLine=result->text;CPaneLine &StyledLine=result->styled;
+#include "trigger_assemble.inc"
+    if(flags&(NOTE_OR_COMMAND|HORIZ_RULE))return result;
+    bool bNoLog=!m_bLogOutput,bChangedColour=false;
+    m_bLineOmittedFromOutput=false;
+#include "trigger_dispatch.inc"
+    result->omit=m_bLineOmittedFromOutput;result->noLog=bNoLog;result->changedColour=bChangedColour;
+    result->response=strResponse;result->extraOutput=strExtraOutput;
+    for(POSITION node=triggerList.GetHeadPosition();node;)result->scripts.AddTail(triggerList.GetNext(node));
+    result->deferred.swap(mapDeferredScripts);result->oneShots.swap(mapOneShotItems);
+    if(!bNoLog)for(POSITION node=paragraph.GetHeadPosition();node;)paragraph.GetNext(node)->flags|=LOG_LINE;
+    return result;
+}
+void WorldOptions::FinishParagraph(ParagraphTriggers &result) {
+    struct Restore {
+        WorldOptions &doc;CPlugin *plugin;bool inScript;
+        ~Restore(){doc.m_CurrentPlugin=plugin;doc.m_bInSendToScript=inScript;}
+    } restore{*this,m_CurrentPlugin,m_bInSendToScript};
+    CString &strExtraOutput=result.extraOutput,&strCurrentLine=result.text;
+    CPaneLine &StyledLine=result.styled;CTriggerList &triggerList=result.scripts;
+    OneShotItemMap &mapOneShotItems=result.oneShots;
+    POSITION pos;CTrigger *trigger_item;
+    if(!strExtraOutput.IsEmpty())DisplayMsg(strExtraOutput,strExtraOutput.GetLength(),COMMENT);
+    m_bInSendToScript=false;
+    for(const auto &deferred:result.deferred){
+        int depth=m_iExecutionDepth;m_iExecutionDepth=0;
+        m_iCurrentActionSource=eTriggerFired;m_CurrentPlugin=deferred.pWhichPlugin;
+        SendTo(eSendToScriptAfterOmit,deferred.sScriptText.c_str(),false,false,deferred.sScriptSource.c_str(),"",strExtraOutput);
+        m_iCurrentActionSource=eUnknownActionSource;m_iExecutionDepth=depth;
+    }
+#include "trigger_named_scripts.inc"
+    m_bInSendToScript=true;
+#include "trigger_one_shots.inc"
+}
+}

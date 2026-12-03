@@ -60,7 +60,7 @@ sysroot, native Solaris Motif/X11 headers and staged C++/iconv/zlib dependencies
 
 The source mount must identify this focused checkout and should be read-only.
 Use an isolated `/opt/output`. The outputs are `mushclient` and
-`test-binaries/{telnet,xml,world,regexp,send,command}-test`. Cross-compilation does not execute
+`test-binaries/{telnet,xml,world,regexp,send,command,trigger}-test`. Cross-compilation does not execute
 those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 
 ```
@@ -70,9 +70,10 @@ those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 ./test-binaries/regexp-test
 ./test-binaries/send-test
 ./test-binaries/command-test /tmp/mush-command-test.mcl
+./test-binaries/trigger-test /tmp/mush-trigger-test.mcl
 ```
 
-The XML, world and command `.mcl` arguments are disposable scratch filenames, not existing worlds.
+The XML, world, command and trigger `.mcl` arguments are disposable scratch filenames, not existing worlds.
 They are overwritten by the regressions.
 
 Host checks:
@@ -195,8 +196,8 @@ reproduced the previous leak before the fix.
 
 The regressions exercise original alias/trigger/variable load-save roundtrips,
 wildcard captures, variable/name/clipboard expansion, and trigger evaluation.
-Alias command execution is active. Trigger line execution, timers, script engines
-and plugin loading remain unavailable; the UI states that limitation. Native
+Alias command execution and native incoming trigger actions are active. Timers,
+script engines and plugin loading remain unavailable; the UI states that limitation. Native
 plugin storage contexts let the unchanged evaluator preserve plugin ordering and
 map selection, but do not constitute a plugin loader or scripting engine.
 Unavailable scripts report that they cannot execute.
@@ -270,12 +271,23 @@ Host and Solaris tests check every packet split of word-wrap, indentation,
 fixed-width, colour-boundary and two-/three-/four-byte UTF-8 cases. All six Solaris
 regressions passed. CDE checks covered the existing PennMUSH world's loaded wrap
 settings and a separate 40-column word-wrap fixture with coloured backgrounds.
-Complete display processing, reflow, trigger execution, MXP actions,
+Complete display processing, reflow, MXP actions,
 selection/search and full font handling are not claimed complete.
 
-The next trigger integration source is `ProcessPreviousLine.cpp`, especially
-`ProcessPreviousLine` and `ProcessOneTriggerSequence`. It must preserve paragraph
-assembly across soft wraps, colour/style matches, original dispatch and omission,
-keep-evaluating behavior, script deferral and one-shot cleanup. Calling only the
-already-imported matcher does not provide that behavior. Native display echo and
-notes also need their original line classifications retained in this pipeline.
+The trigger runtime imports the original `ProcessOneTriggerSequence` and the
+paragraph-assembly, plugin-ordering, named-script lookup and one-shot cleanup
+ranges from `ProcessPreviousLine.cpp`. `port/xml/trigger_boundary.cpp` supplies
+native paragraph lifetime and output notification services around those ranges.
+The native client removes omitted paragraphs before displaying replacement notes
+and invoking deferred callbacks. Echo and note lines retain their classifications
+and do not feed incoming triggers.
+
+The Solaris trigger regression checks wildcard variable/clipboard actions,
+keep-evaluating order, omission, one-shot deletion, colour filtering, style-run
+splits, multiline matches, plugin/world ordering and plugin-context isolation.
+A CDE fixture verified omission/replacement of a wrapped paragraph, restyling,
+and pasting a trigger-captured wildcard from the Motif clipboard.
+
+Trigger scripts, audio, Lua deferred-style metadata and recursive simulated-input
+processing remain dependent on the pending script/audio/full-receive integration.
+Native plugin storage contexts are tested; a plugin loader is still required.

@@ -44,19 +44,21 @@ for name in field_names:
     fields.append(f'    {matches[0]} {name}{{}};\n')
 (out/'world_fields.h').write_text('// Generated from original doc.h; do not edit.\n'+''.join(fields))
 constants=between('doc.h','#define OPT_CUSTOM_COLOUR','// for Lua tables mainly')
-needed={'BLACK','eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE','MAC_QUIT','eKeypad_0','SEND_NOW'}
+needed={'eUnknownActionSource','eKeepEvaluatingTriggers','eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE','MAC_QUIT','eKeypad_0','SEND_NOW'}
 for source in ['OtherTypes.h','doc.h','stdafx.h']:
     for enum in re.findall(r'enum\s*\{[^}]*\}\s*;',read(source)):
         if any(re.search(r'\b'+name+r'\b',enum) for name in needed):constants+='\n'+enum
-    for name in ['DEFAULT_ALIAS_SEQUENCE','DEFAULT_TRIGGER_SEQUENCE','DEFAULT_CHAT_PORT','MAX_CUSTOM','MAX_LINE_WIDTH','NOSOUNDLIT','PLUGIN_UNIQUE_ID_LENGTH','LOAD_INCLUDE','ENDLINE','MAX_RECENT_LINES','SAMECOLOUR','HILITE','UNDERLINE','BLINK','INVERSE','MAX_EXECUTION_DEPTH','ALIASES_USE_UTF8','COMMAND_QUEUE_TIMER_ID','QUEUE_WITH_ECHO','QUEUE_WITHOUT_ECHO','IMMEDIATE_WITH_ECHO','IMMEDIATE_WITHOUT_ECHO']:
+    for name in ['DEFAULT_ALIAS_SEQUENCE','DEFAULT_TRIGGER_SEQUENCE','DEFAULT_CHAT_PORT','MAX_CUSTOM','MAX_LINE_WIDTH','NOSOUNDLIT','PLUGIN_UNIQUE_ID_LENGTH','LOAD_INCLUDE','ENDLINE','MAX_RECENT_LINES','SAMECOLOUR','HILITE','UNDERLINE','BLINK','INVERSE','MAX_EXECUTION_DEPTH','ALIASES_USE_UTF8','COMMAND_QUEUE_TIMER_ID','QUEUE_WITH_ECHO','QUEUE_WITHOUT_ECHO','IMMEDIATE_WITH_ECHO','IMMEDIATE_WITHOUT_ECHO','NO_COLOUR','OTHER_CUSTOM']:
         for define in re.findall(r'^#define\s+'+name+r'\b[^\n]*',read(source),re.M):constants+='\n'+define
 constants+='\n'+re.search(r'const int VERSION\s*=\s*\d+;',read('doc.h')).group(0)+'\n#define DEFAULT_CHARSET 1\n#define FW_DONTCARE 0\n#define ENDLINE "\\r\\n"\n'
-constants+='\n'+between('OtherTypes.h','const int COMMENT =','class CLine')
+constants+='\n'+''.join('using ::'+name+';\n' for name in re.findall(r'const int (\w+)\s*=',between('OtherTypes.h','const int COMMENT =','class CLine')))
+constants+='\n'+''.join('using ::'+name+';\n' for name in ['BLACK','RED','GREEN','YELLOW','BLUE','MAGENTA','CYAN','WHITE'])
 for define in re.findall(r'^#define\s+XML_\w+[^\n]*',read('doc.h'),re.M):constants+='\n'+define
 for define in re.findall(r'^#define\s+TRIGGER_MATCH_\w+[^\n]*',read('OtherTypes.h'),re.M):constants+='\n'+define
 (out/'world_constants.h').write_text('#pragma once\n'+constants+'\n#include "scripting/errors.h"\n')
 automation_types=between('OtherTypes.h','class CAlias : public CObject','//  CTimer')
 (out/'automation_types.h').write_text('// Original alias, trigger and variable data model.\n'+automation_types+between('OtherTypes.h','class CVariable : public CObject','//  CMud')+between('OtherTypes.h','// for storing map directions, and inverses of them','/*'))
+(out/'script_context.h').write_text(between('doc.h','class ScriptItem \n','class OneShotItem \n'))
 (out/'alias_context.h').write_text(between('doc.h','class OneShotItem \n','// option get/set stuff'))
 (out/'alias_maps.h').write_text(between('doc.h','  CAliasMap & GetAliasMap (void)','  CTimerMap & GetTimerMap (void)')+between('doc.h','  CVariableMap & GetVariableMap (void)','  CScriptEngine * GetScriptEngine (void)'))
 chunks=[options,
@@ -107,6 +109,9 @@ chunks += [
  between('doc.cpp','int CompareTrigger (','// CTime:Format only allows'),
 ]
 chunks += [
+ between('ProcessPreviousLine.cpp','static inline unsigned short get_foreground','// shared stuff for logging'),
+ between('ProcessPreviousLine.cpp','void CMUSHclientDoc::ProcessOneTriggerSequence (','// end of CMUSHclientDoc::ProcessOneTriggerSequence')+'// end of CMUSHclientDoc::ProcessOneTriggerSequence',
+ between('doc.cpp','bool CMUSHclientDoc::FindStyle (','bool CMUSHclientDoc::CheckConnected'),
  between('xml/xml_load_world.cpp','// colour groups','UINT CMUSHclientDoc::Load_Keypad_XML'),
  between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Colours_XML','// end of  CMUSHclientDoc::Save_Colours_XML')+'// end of  CMUSHclientDoc::Save_Colours_XML',
  between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours',
@@ -115,7 +120,7 @@ constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);
  for(unsigned i=0;AlphaOptionsTable[i].pName;++i) m_AlphaConfiguration.emplace_back(new AlphaConfiguration);
- SetDefaultAnsiColours(m_normalcolour,m_boldcolour);SetDefaultCustomColours(m_customtext,m_customback);
+ ::Generate256colours();SetDefaultAnsiColours(m_normalcolour,m_boldcolour);SetDefaultCustomColours(m_customtext,m_customback);
  setupstrings();LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''
@@ -129,3 +134,14 @@ extra=['',
 a=read('Utilities.cpp');start=a.index('CString FixHTMLString (');end=a.index('// end of FixHTMLMultilineString',start)
 extra[0]=a[start:end+len('// end of FixHTMLMultilineString')]
 (out/'world_helpers.cpp').write_text('#include "world.h"\nnamespace mushworld {\n'+'\n'.join(extra)+'\n}\n'+read('Replace.cpp').replace('#include "stdafx.h"',''))
+
+# Original trigger sequence, paragraph assembly and plugin ordering. Native code
+# owns storage/notifications; it does not substitute a second trigger matcher.
+assembly=between('ProcessPreviousLine.cpp','\n  // prevpos now points to the first line from the previous batch of lines','// *this* line ends with a hard break')
+dispatch=between('ProcessPreviousLine.cpp','  m_sRecentLines.push_back','// if we have changed the colour of this trigger')
+named=between('ProcessPreviousLine.cpp','  m_CurrentPlugin = NULL;\n    \n  bool bFoundIt;','  m_bInSendToScript = true;')
+cleanup=between('ProcessPreviousLine.cpp','  int iDeletedCount = 0;','// go back to current plugin')
+(out/'trigger_assemble.inc').write_text(assembly)
+(out/'trigger_dispatch.inc').write_text(dispatch)
+(out/'trigger_named_scripts.inc').write_text(named)
+(out/'trigger_one_shots.inc').write_text(cleanup)

@@ -211,8 +211,8 @@ public:
     void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
     void changed(){bool follow=top+visibleRows>=previousCount;if(lines.size()>5000){int drop=int(lines.size())-5000;lines.erase(lines.begin(),lines.begin()+drop);top=std::max(0,top-drop);}if(follow)top=std::max(0,total()-visibleRows);previousCount=total();updateScroll();redraw();setLabel(fields[1],std::to_string(lines.size()));}
-    void append(string text){if(text.size()>=2&&text.substr(text.size()-2)=="\r\n")text.resize(text.size()-2);size_t begin=0,pos;do{pos=text.find('\n',begin);string line=text.substr(begin,pos==string::npos?pos:pos-begin);if(!line.empty()&&line.back()=='\r')line.pop_back();std::unique_ptr<CLine> entry(new CLine(lines.size(),line.size()+1,COLOUR_RGB,RGB(192,192,192),RGB(0,0,0),false));
-            std::memcpy(entry->text,line.data(),line.size());entry->len=line.size();entry->styleList.GetTail()->iLength=line.size();entry->hard_return=true;lines.push_back(std::move(entry));begin=pos+1;}while(pos!=string::npos&&begin<text.size());changed();}
+    void append(string text,int flags=COMMENT){if(text.size()>=2&&text.substr(text.size()-2)=="\r\n")text.resize(text.size()-2);size_t begin=0,pos;do{pos=text.find('\n',begin);string line=text.substr(begin,pos==string::npos?pos:pos-begin);if(!line.empty()&&line.back()=='\r')line.pop_back();std::unique_ptr<CLine> entry(new CLine(lines.size(),line.size()+1,COLOUR_RGB,RGB(192,192,192),RGB(0,0,0),false));
+            std::memcpy(entry->text,line.data(),line.size());entry->len=line.size();entry->styleList.GetTail()->iLength=line.size();entry->hard_return=true;entry->flags=flags;lines.push_back(std::move(entry));begin=pos+1;}while(pos!=string::npos&&begin<text.size());changed();}
     unsigned long pixel(COLORREF colour){
         auto found=colourCache.find(colour);if(found!=colourCache.end())return found->second;
         Colormap map=DefaultColormapOfScreen(XtScreen(draw));
@@ -236,6 +236,23 @@ public:
             offset+=style->iLength;
         }return result;
     }
+    void acceptLine(std::unique_ptr<CLine> line){
+        bool hard=line->hard_return;unsigned flags=line->flags;lines.push_back(std::move(line));
+        if(!hard||!world||(flags&(NOTE_OR_COMMAND|HORIZ_RULE)))return;
+        size_t end=lines.size(),begin=end-1;
+        while(begin&& !lines[begin-1]->hard_return&&lines[begin-1]->flags==flags)--begin;
+        CLineList paragraph;std::set<CLine*> members;
+        for(size_t i=begin;i<end;++i){paragraph.AddTail(lines[i].get());members.insert(lines[i].get());}
+        try {
+            auto result=world->BeginParagraph(paragraph);
+            if(result->omit){
+                lines.erase(std::remove_if(lines.begin(),lines.end(),[&](const std::unique_ptr<CLine>& item){return members.count(item.get())!=0;}),lines.end());
+                if(top>=int(begin))top=std::max(0,top-int(end-begin));
+            }
+            world->FinishParagraph(*result);
+        }catch(CException *error){message(shell,error->what());error->Delete();}
+        catch(const std::exception &error){message(shell,error.what());}
+    }
     void paint(){if(!gc||!normal||!XtIsRealized(draw))return;Window window=XtWindow(draw);XClearWindow(display,window);
         for(int row=0;row<visibleRows;++row){int index=top+row;std::vector<DisplaySpan> rendered;if(index<int(lines.size()))rendered=spans(*lines[index]);const std::vector<DisplaySpan> *runs=index<int(lines.size())?&rendered:(index==int(lines.size())?&pending:nullptr);if(!runs)break;int x=2,y=row*lineHeight+ascent;
             for(const auto &span:*runs){string text=encoding(span.text,"UTF-8",nl_langinfo(CODESET));XSetForeground(display,gc,pixel(span.fg));XSetBackground(display,gc,pixel(span.bg));XFontSet font=(span.flags&HILITE)?bold:normal;if(span.flags&BLINK){XFontSet slanted=(span.flags&HILITE)?boldItalic:italic;if(slanted)font=slanted;}
@@ -257,9 +274,19 @@ public:
                 if(utf8&&strcmp(format,"UTF8_STRING"))value=encoding(value,nl_langinfo(CODESET),"UTF-8");text=value.c_str();ok=true;break;}}
         XmClipboardEndRetrieve(display,window);return ok;
     }
+    bool writeClipboard(const CString &text,bool utf8){
+        string local=utf8?encoding(text.str(),"UTF-8",nl_langinfo(CODESET)):text.str();
+        Window window=XtWindow(shell);XmString description=label("MUSHclient");long item=0,data=0;
+        int status=XmClipboardStartCopy(display,window,description,XtLastTimestampProcessed(display),shell,NULL,&item);XmStringFree(description);
+        if(status!=XmClipboardSuccess)return false;
+        status=XmClipboardCopy(display,window,item,const_cast<char*>("STRING"),const_cast<char*>(local.c_str()),local.size()+1,0,&data);
+        if(status!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}
+        if(XmClipboardEndCopy(display,window,item)!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}return true;
+    }
     void bind(){auto &d=*world;
-        d.onPacket=[this](const string &s){wire(s.data(),s.size());};d.onDisplay=[this](const string &s,int){append(s);};
+        d.onPacket=[this](const string &s){wire(s.data(),s.size());};d.onDisplay=[this](const string &s,int flags){append(s,flags);};
         d.onClipboard=[this](CString &s,bool utf8){return clipboard(s,utf8);};
+        d.onClipboardWrite=[this](const CString &s,bool utf8){if(!writeClipboard(s,utf8))message(shell,"The clipboard is busy. The trigger could not copy its text.");};
         d.onCommandBuffer=[this](const CString &s){if(getText(input).empty())setText(input,encoding(s.str(),"UTF-8",nl_langinfo(CODESET)));};
         d.onStatus=[this](const CString &s){setLabel(fields[0],s.str());};
         d.onNotepad=[this](const CString &title,const CString &text,bool replace,bool fresh){note(title.str(),text.str(),replace,fresh);};
@@ -286,7 +313,7 @@ public:
             disconnect();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world=std::move(next);tree=std::move(xml);worldPath=path;bind();
             address=world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
             append("World loaded: "+path);for(const auto &error:world->errors)append(error);for(const auto &n:world->importNotes)append(n.second);
-            append("Aliases are active. Triggers, timers, scripting and plugins are not active yet.");refreshMenus();return true;
+            append("Aliases and trigger actions are active. Timers, scripting and plugins are not active yet.");refreshMenus();return true;
         }catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}return false;
     }
     void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);XmString pattern=label("*.mcl");XtVaSetValues(dialog,XmNpattern,pattern,NULL);XmStringFree(pattern);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
@@ -308,7 +335,7 @@ public:
         telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
         std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
         std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
-        telnet->EnableDisplay();telnet->onDisplayLine=[this](std::unique_ptr<CLine> line){lines.push_back(std::move(line));};
+        telnet->EnableDisplay();telnet->onDisplayLine=[this](std::unique_ptr<CLine> line){acceptLine(std::move(line));};
         telnet->SetWireWriter([](void *p,const char *data,int size){static_cast<Client*>(p)->wire(data,size);},this);telnet->SetDisconnectCb([](void *p){static_cast<Client*>(p)->disconnect();},this);
         append("Connecting to "+endpoint+"...");int rc=::connect(fd,reinterpret_cast<sockaddr*>(&peer),sizeof peer);if(rc==0)connected();else if(errno==EINPROGRESS||errno==EWOULDBLOCK){connecting=true;watchWrite();connectWatch=XtAppAddTimeOut(context,10000,[](XtPointer p,XtIntervalId*){
             auto *a=static_cast<Client*>(p);a->connectWatch=0;if(a->connecting){a->disconnect();message(a->shell,"Connection timed out.");}
@@ -338,7 +365,7 @@ public:
     void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
-        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases and command stacking are active.\nTriggers, timers, scripting and plugins remain in progress.");break;
+        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers and command stacking are active.\nTimers, scripting and plugins remain in progress.");break;
         case ID_FILE_CLOSE:disconnect();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);break;
         case ID_CONNECTION_CONNECT:if(!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect();break;
         case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:XmTextCopy(input,time);break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
