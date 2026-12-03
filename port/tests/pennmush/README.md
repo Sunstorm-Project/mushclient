@@ -53,3 +53,44 @@ run `verify.py PRIVATE_WORK_DIRECTORY --shutdown`, wait for the container to
 exit, start it, restore `--restart unless-stopped`, and run the verification
 again. `@shutdown` without changing the policy will cause Docker to restart the
 server automatically.
+
+## Signal Gallery
+
+From the atrium, go **north**. Look at the **signal prism**, **relay clock**,
+and **signal chart**. Type `read chart` for the controls.
+
+| Player command | What to observe |
+| --- | --- |
+| `scan prism` | A line with ruby, emerald and sapphire in three ANSI colours. The client can match both the words and their style runs. |
+| `tune prism emerald` | The prism answers with the chosen resonance. Ruby and sapphire work too. |
+| `wind relay` | An immediate acknowledgement followed by a separately queued server pulse. |
+| `strike chime` | A fixed MSP cue for `chime.wav`. The gallery Lua plugin plays the supplied waveform when it receives this exact cue. Compatibility with the bundled VBScript MSP plugin is a separate test. |
+| `trace route` | A text map of the two rooms. On a client with miniwindows the gallery plugin also draws the route. |
+| `read beacon` | A bold beacon in Pueblo output and readable plain text in a text session. |
+| `south`, then `north` | Round-trip movement between the existing rooms. |
+
+Keep `gallery.mcl`, `gallery-plugin.xml` and `chime.wav` together. Open the world
+in MUSHclient and connect using the local test player. The supplied world uses
+the QEMU guest's host gateway at `10.0.2.2:4201`. For a host-side client use
+`127.0.0.1:4201`. In the gallery, type **gallery run**. The alias scans the prism,
+the Lua trigger checks its three colours and sends a tuning command using a
+wildcard, a client timer winds the relay, and the server's delayed pulse
+completes the run. The plugin reports the result in the output window and its
+`gallery_result` variable. The other player commands can be exercised individually.
+
+Install the stations into the existing seeded database using the same private
+work directory. The installer records the three object IDs on the gallery and
+reuses them on subsequent runs. It requests a database dump and creates a
+separate private probe player so the walkthrough can move without moving
+SolarisTest.
+
+```sh
+python3 port/tests/pennmush/gallery.py /absolute/private/pennmush-work --install
+python3 port/tests/pennmush/gallery.py /absolute/private/pennmush-work
+```
+
+The Python walkthrough checks the live server responses. The Solaris client
+workflow additionally exercises client rendering, plugin callbacks, timers and
+playback. MXP negotiation, compressed stream boundaries, TLS, proxies, chat and
+UDP need their own protocol peers. The PennMUSH room does not simulate those
+network services.

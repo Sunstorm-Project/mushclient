@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <plugin name="Signal_Gallery" language="Lua" id="250000000000000000000002"
+         purpose="Exercise the Solaris Signal Gallery" author="Sunstorm Project" version="1.0">
+  <description>In the Solaris Test Gallery, type gallery run. The prism sends coloured output, a trigger tunes the prism, a client timer winds the relay, and the server sends a delayed pulse.</description>
+ </plugin>
+ <aliases><alias name="gallery_run" match="gallery run" enabled="y" script="start_run"/></aliases>
+ <triggers>
+  <trigger name="spectrum" match="Spectrum: * / * / *" enabled="y" script="spectrum"/>
+  <trigger name="resonance" match="Resonance: *" enabled="y" script="resonance"/>
+  <trigger name="pulse" match="Relay pulse: one." enabled="y" script="pulse"/>
+  <trigger name="chime" match="The brass chime rings. !!SOUND(chime.wav)" enabled="y" script="ring"/>
+  <trigger name="chart" match="Signal route: Atrium --north--&gt; Gallery --south--&gt; Atrium" enabled="y" script="map_route"/>
+ </triggers>
+ <script><![CDATA[
+local phase
+function start_run()
+  phase='spectrum'
+  SetVariable('gallery_result','running')
+  Send('scan prism')
+end
+function spectrum(name,line,wildcards,styles)
+  if phase~='spectrum' then return end
+  if wildcards[1]~='Ruby' or wildcards[2]~='Emerald' or wildcards[3]~='Sapphire' then return end
+  local colours={}
+  for _,run in ipairs(styles) do
+    if run.text=='Ruby' or run.text=='Emerald' or run.text=='Sapphire' then colours[run.textcolour]=true end
+  end
+  local n=0
+  for _ in pairs(colours) do n=n+1 end
+  if n~=3 then Note('Signal Gallery: expected three distinct prism colours.'); return end
+  phase='resonance'
+  Send('tune prism '..wildcards[2]:lower())
+end
+function resonance(name,line,wildcards)
+  if phase~='resonance' or wildcards[1]~='emerald' then return end
+  phase='pulse'
+  if DoAfter(1,'wind relay')~=0 then Note('Signal Gallery: could not schedule relay.'); end
+end
+function pulse()
+  if phase~='pulse' then return end
+  phase=nil
+  SetVariable('gallery_result','passed')
+  Note('Signal Gallery passed: prism colours, wildcard, tuning, client timer and server pulse.')
+end
+function ring()
+  local path=GetPluginInfo(GetPluginID(),20)..'chime.wav'
+  local result=PlaySound(10,path,false)
+  SetVariable('gallery_sound',result==0 and 'played' or tostring(result))
+end
+function map_route()
+  if type(WindowCreate)~='function' then
+    SetVariable('gallery_map','unavailable')
+    Note('The text route is above. This client does not yet provide miniwindows.')
+    return
+  end
+  local win=GetPluginID()..'_route'
+  assert(WindowCreate(win,0,0,220,68,8,0,0x242424)==0)
+  assert(WindowFont(win,'labels','Courier',9)==0)
+  assert(WindowLine(win,42,24,173,24,0xbbbbbb,0,2)==0)
+  for _,room in ipairs{{42,'Atrium'},{173,'Gallery'}} do
+    assert(WindowRectOp(win,2,room[1]-6,18,room[1]+6,30,0x66ccff)==0)
+    WindowText(win,'labels',room[2],room[1]-25,36,0,0,0xffffff)
+  end
+  assert(WindowShow(win,true)==0)
+  SetVariable('gallery_map','drawn')
+end
+]]></script>
+</muclient>
