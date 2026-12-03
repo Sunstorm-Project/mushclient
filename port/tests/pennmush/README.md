@@ -65,7 +65,7 @@ and **signal chart**. Type `read chart` for the controls.
 | `tune prism emerald` | The prism answers with the chosen resonance. Ruby and sapphire work too. |
 | `wind relay` | An immediate acknowledgement followed by a separately queued server pulse. |
 | `strike chime` | A fixed MSP cue for `chime.wav`. The gallery Lua plugin plays the supplied waveform when it receives this exact cue. Compatibility with the bundled VBScript MSP plugin is a separate test. |
-| `trace route` | A text map of the two rooms. On a client with miniwindows the gallery plugin also draws the route. |
+| `trace route` | A text map of the two rooms. On a client with miniwindows the gallery plugin draws the route and labels your room. Walk south and north to see the marker move. |
 | `read beacon` | A bold beacon in Pueblo output and readable plain text in a text session. |
 | `south`, then `north` | Round-trip movement between the existing rooms. |
 

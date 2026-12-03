@@ -10,10 +10,11 @@
   <trigger name="resonance" match="Resonance: *" enabled="y" script="resonance"/>
   <trigger name="pulse" match="Relay pulse: one." enabled="y" script="pulse"/>
   <trigger name="chime" match="The brass chime rings. !!SOUND(chime.wav)" enabled="y" script="ring"/>
+  <trigger name="room" match="^Solaris Test (Atrium|Gallery)(?: *\(#[0-9]+[^)]*\))?$" regexp="y" enabled="y" script="room_seen"/>
   <trigger name="chart" match="Signal route: Atrium --north--&gt; Gallery --south--&gt; Atrium" enabled="y" script="map_route"/>
  </triggers>
  <script><![CDATA[
-local phase
+local phase, current_room, chart_visible
 function start_run()
   phase='spectrum'
   SetVariable('gallery_result','running')
@@ -48,7 +49,7 @@ function ring()
   local result=PlaySound(10,path,false)
   SetVariable('gallery_sound',result==0 and 'played' or tostring(result))
 end
-function map_route()
+local function draw_route()
   if type(WindowCreate)~='function' then
     SetVariable('gallery_map','unavailable')
     Note('The text route is above. This client does not yet provide miniwindows.')
@@ -70,6 +71,10 @@ function map_route()
   line(86,103,90,96)
   for _,room in ipairs{{25,'Gallery'},{109,'Atrium'}} do
     assert(WindowRectOp(win,miniwin.rect_fill,74,room[1]-5,91,room[1]+6,0x66ccff)==ok)
+    if room[2]==current_room then
+      assert(WindowRectOp(win,miniwin.rect_frame,72,room[1]-7,93,room[1]+8,0xffffff)==ok)
+      WindowText(win,'labels','You',98,room[1]-7,0,0,0xffffff)
+    end
     local width=WindowTextWidth(win,'labels',room[2])
     local y=room[1]==25 and 3 or 116
     WindowText(win,'labels',room[2],82-math.floor(width/2),y,0,0,0xffffff)
@@ -78,6 +83,23 @@ function map_route()
   WindowText(win,'labels','south',96,67,0,0,0xffffff)
   assert(WindowShow(win,true)==0)
   SetVariable('gallery_map','drawn')
+  SetVariable('gallery_room',current_room)
+end
+function room_seen(name,line,wildcards)
+  current_room=wildcards[1]
+  if chart_visible then draw_route() end
+end
+function map_route()
+  -- Only the chart object in the Gallery emits this response.
+  current_room='Gallery'
+  chart_visible=true
+  draw_route()
+end
+function OnPluginDisconnect()
+  if chart_visible and type(WindowShow)=='function' then WindowShow(GetPluginID()..'_route',false) end
+  current_room=nil
+  chart_visible=false
+  DeleteVariable('gallery_room')
 end
 ]]></script>
 </muclient>
