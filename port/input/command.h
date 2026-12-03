@@ -1,0 +1,45 @@
+// Native edit-control boundary for original CSendView command behavior.
+#pragma once
+struct CommandEditor {
+    CString text;int first=0,last=0,caret=0;
+    std::function<void(CommandEditor &)> onRead;
+    std::function<void(const CommandEditor &)> onWrite;
+    void Read(){if(onRead)onRead(*this);}
+    void Write(){if(onWrite)onWrite(*this);}
+    void GetWindowText(CString &value){Read();value=text;}
+    void GetSel(int &a,int &b){Read();a=first;b=last;}
+    void SetWindowText(LPCTSTR value){text=value;first=last=caret=0;Write();}
+    void SetSel(int a,int b,BOOL=TRUE){Read();int length=text.GetLength();
+        if(a<0){first=last=caret;Write();return;}
+        a=std::min(a,length);b=b<0?length:std::min(b,length);
+        first=std::min(a,b);last=std::max(a,b);caret=b;Write();}
+    void ReplaceSel(LPCTSTR value,BOOL=TRUE){Read();CString insert=value;
+        text=text.Left(first)+insert+text.Mid(last);first=last=caret=first+insert.GetLength();Write();}
+};
+inline CString GetText(CommandEditor &editor){CString text;editor.GetWindowText(text);return text;}
+class NativeCommandView {
+    WorldOptions *document;
+public:
+    #include "command_status.h"
+    explicit NativeCommandView(WorldOptions *doc):document(doc){}
+    WorldOptions *GetDocument(){return document;}
+    CommandEditor editor;
+    CommandEditor &GetEditCtrl(){return editor;}
+    int GetWindowTextLength(){return GetText(editor).GetLength();}
+    CStringList m_msgList;
+    CString m_last_command,m_strPartialCommand;
+    long m_inputcount=0;POSITION m_HistoryPosition=nullptr;
+    int m_iHistoryStatus=eAtBottom;bool m_bChanged=false;
+    struct {POSITION m_pFindPosition=nullptr;long m_nCurrentLine=0;BOOL m_bAgain=FALSE;} m_HistoryFindInfo;
+    std::function<bool(const CString &)> onConfirm;
+    std::function<void()> onLayout,onWrap,onUnpause;
+    bool ConfirmReplace(const CString &text){return onConfirm&&onConfirm(text);}
+    void OnChange(){m_bChanged=true;if(onLayout)onLayout();NotifyPluginCommandChanged();if(onWrap)onWrap();}
+    void NotifyPluginCommandChanged();
+    void AddToCommandHistory(const CString &);
+    void SetCommand(LPCTSTR);
+    void SendCommand(const CString,BOOL,BOOL=TRUE);
+    bool CheckTyping(WorldOptions *,CString);
+    void OnKeysNextcommand();void OnKeysPrevcommand();
+    void OnAltDownarrow();void OnAltUparrow();
+};

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <world defaults="y" name="Original Input Runtime Test" id="444444444444444444444444"/>
+ <include name="$WORLDDIR/input-fixture.xml" plugin="y"/>
+</muclient>

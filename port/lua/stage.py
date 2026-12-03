@@ -82,7 +82,9 @@ names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'DatabaseColumnText', 'DatabaseColumnValue', 'DatabaseColumnType',
          'DatabaseTotalChanges', 'DatabaseChanges', 'DatabaseLastInsertRowid',
          'DatabaseList', 'DatabaseInfo', 'DatabaseExec', 'DatabaseColumnNames',
-         'DatabaseColumnValues', 'DatabaseGetField', 'DatabaseReset']
+         'DatabaseColumnValues', 'DatabaseGetField', 'DatabaseReset',
+         'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
+         'SelectCommand', 'SetCommandSelection', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
 wrappers = []
 entries = []
 for name in names:

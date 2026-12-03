@@ -418,21 +418,43 @@ alias emitted its note without a network packet. Native clipboard expansion
 sent `clipboard copper` after cutting `copper` from the command widget. All wire
 commands included the original CRLF terminator.
 
+The native input now uses the original `CSendView::SendCommand`, history and
+recall bodies through `NativeCommandView`. This preserves auto-say, original
+history text, duplicate/pruning rules, negotiated no-echo suppression,
+auto-repeat and typing-replacement confirmation. Up/Down and Alt+Up/Down call
+the original sequential/partial recall routines. The original command/history
+Lua wrappers and plugin command-changed notifications share the actual Motif
+text widget. The edit boundary converts Motif locale-character positions to
+original string byte offsets and preserves the active caret for reverse
+selections. Input wrapping/layout, completion, macros and keypad remain pending.
+
+`port/tests/input-api.h` runs with the script regression. The native runtime
+fixture `port/tests/input-fixture.mcl` includes `input-fixture.xml`; set
+`MUSHCLIENT_TEST_MARKER_DIR` to a fresh writable diagnostic directory. It checks
+forward/reverse selection, caret, replacement and history APIs on the actual
+widget, and records subsequent command changes for key-driven recall checks.
+`port/tests/xkey.c` sends diagnostic keys only to an explicitly supplied window
+ID. In Solaris 7 SPARC QEMU under CDE, widget API checks, sequential recall,
+partial recall and normal close all passed. These functional checks do not
+establish current screenshot/rendering acceptance. All fourteen core suites
+passed with this integration. The native shell uses `NDEBUG`, matching the
+release-mode core tests and avoiding original debug TRACE of typed prefixes.
+
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.
 
 Next original components to connect:
 
-* Original command-view behavior: history, auto-say, macro/keypad integration
-  and complete input notifications, plus script dispatch adapters.
+* Remaining command-view behavior: macro/keypad integration, completion,
+  input layout and full editing behavior.
 * Complete original display/receive processing, reflow, selection,
   search, output-font handling and trigger integration around the now-active
   original ANSI/line/style model.
-* Macros, includes and complete document serialization.
+* Macro execution and complete lossless document-save acceptance.
 * Existing Lua/plugin engine and native adapters for its platform services.
 * Audio/MSP, miniwindows/graphics, MXP, chat and the remaining scripting APIs.
   See [the source-based functionality audit](FEATURES.md) for their dependencies.
-* Original compressed receive path, logging, complete input/history behavior,
+* Original compressed receive path, logging, remaining input behavior,
   and remaining native dialogs.
 
 This is a development port, not feature parity. No distribution recipe is

@@ -86,6 +86,7 @@ public:
 };
 #include "plugin_dispatch.h"
 class WorldOptions;
+#include "../input/command.h"
 // Native storage/ownership boundary for the original evaluator and plugin
 // dispatcher. XML plugin loading is a separate integration step.
 struct PluginImportContext {
@@ -263,7 +264,7 @@ public:
     bool InvokeLuaTimer(CTimer *,const CString &);
     NativeScriptEngine *GetScriptEngine(){return m_CurrentPlugin?m_CurrentPlugin->m_ScriptEngine:m_ScriptEngine;}
     std::function<bool(CAlias *,const CString &)> onAliasScript;
-    std::function<void(const CString &)> onCommandBuffer,onStatus;
+    std::function<void(const CString &)> onStatus;
     std::function<void(const CString &,const CString &,bool,bool)> onNotepad;
     std::function<void(const CString &)> onTrace;
     std::function<void()> onNeedConnection;
@@ -310,6 +311,13 @@ public:
     #include "array_methods.h"
     NativeDatabaseMap m_Databases;
     #include "database_methods.h"
+    NativeCommandView commandView{this};
+    NativeStringVariant GetCommandList(long);
+    CString PushCommand();CString GetCommand();CString PasteCommand(LPCTSTR);
+    void SelectCommand();void DeleteCommandHistory();long SetCommand(LPCTSTR);
+    long SetCommandSelection(long,long);
+    void AddToCommandHistory(LPCTSTR);long SendPush(LPCTSTR);
+    long SendSpecial(LPCTSTR,BOOL,BOOL,BOOL,BOOL);
     void SetUpVariantString(NativeStringVariant &value,const CString &text){
         VariantClear(&value);value.vt=VT_BSTR;value.bstrVal=text;
     }

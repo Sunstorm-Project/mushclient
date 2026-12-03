@@ -212,6 +212,34 @@ for name in database_names:
 database_methods=database_methods.replace('strResult.AllocSysString()','strResult').replace('"%I64d"','"%lld"').replace('strResult = p;', 'strResult = reinterpret_cast<const char *>(p);')
 database_methods=database_methods.replace('v = strResult;', 'SetUpVariantString(v,strResult);').replace('v.ChangeType (VT_NULL);','VariantClear(&v);v.vt=VT_NULL;').replace('v = iResult;', 'SetUpVariantLong(v,iResult);').replace('v = fResult;', 'SetUpVariantDouble(v,fResult);')
 chunks += ['#define BSTR CString\n#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+database_methods+'\n#undef COleVariant\n#undef COleSafeArray\n#undef BSTR\n']
+# Preserve command/history bodies; replace only MFC view enumeration with the
+# native document's input view, and route UI confirmation/unpause to adapters.
+status=read('sendvw.h');status=status[status.index('enum  {'):status.index('class CSendView')]
+(out/'command_status.h').write_text('// Original sendvw.h history status.\n'+status)
+command_methods=between('scripting/methods/methods_commands.cpp','VARIANT CMUSHclientDoc::GetCommandList(', 'long CMUSHclientDoc::Execute(')
+command_methods+=between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::SetCommandSelection(', '}  // end of CMUSHclientDoc::SetCommandSelection')+'}  // end of CMUSHclientDoc::SetCommandSelection\n'
+command_methods+=between('scripting/methods/methods_sending.cpp','void CMUSHclientDoc::AddToCommandHistory (','long CMUSHclientDoc::LogSend(')
+view_start=r'for\(POSITION pos = GetFirstViewPosition\(\); pos != NULL; \)\s*\{.*?CSendView\* pmyView = \(CSendView\*\)pView;'
+command_methods,count=re.subn(view_start,'for (NativeCommandView *pmyView=&commandView; pmyView; pmyView=nullptr) {',command_methods,flags=re.S)
+assert count==9,count
+command_methods,count=re.subn(r'\}\s*// end of being a CSendView\s*\}\s*// end of loop through views','}',command_methods)
+assert count==9,count
+command_methods=command_methods.replace('MIN (Count, pmyView->m_msgList.GetCount ())','std::min<long>(Count,pmyView->m_msgList.GetCount())')
+command_methods=command_methods.replace('strCommand.AllocSysString()','strCommand').replace('strResult.AllocSysString()','strResult')
+view_methods=between('sendvw.cpp','void CSendView::OnKeysNextcommand()', 'void CSendView::OnTestEnd()')
+view_methods+=between('sendvw.cpp','void CSendView::SetCommand (','void CSendView::SendMacro (')
+unpause=between('sendvw.cpp','  if (pDoc->m_bUnpauseOnSend && m_topview->m_freeze)','  }  // end of CSendView::SendCommand')
+assert view_methods.count(unpause)==1
+view_methods=view_methods.replace(unpause,'  if (pDoc->m_bUnpauseOnSend && onUnpause)onUnpause();\n\n')
+view_methods+=between('sendvw.cpp','bool CSendView::CheckTyping (','void CSendView::DoFind (')
+confirm='if (::UMessageBox (strMsg, MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2)\n        == IDCANCEL)'
+assert view_methods.count(confirm)==1
+view_methods=view_methods.replace(confirm,'if (!ConfirmReplace(strMsg))')
+view_methods+=between('sendvw.cpp','void CSendView::OnAltDownarrow()', 'void CSendView::OnEditSelectAll()')
+view_methods+=between('sendvw.cpp','void CSendView::AddToCommandHistory (','void CSendView::OnRepeatLastWord()')
+view_methods+=between('sendvw.cpp','void CSendView::NotifyPluginCommandChanged ()','  }  // end of CSendView::NotifyPluginCommandChanged')+'  }  // end of CSendView::NotifyPluginCommandChanged'
+view_methods=view_methods.replace('CSendView::','NativeCommandView::').replace('ASSERT_VALID(pDoc);','assert(pDoc);')
+chunks += ['#include <cassert>\n#define BSTR CString\n#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+command_methods+'\n'+view_methods+'\n#undef COleVariant\n#undef COleSafeArray\n#undef BSTR\n']
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);

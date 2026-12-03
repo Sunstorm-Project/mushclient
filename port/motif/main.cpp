@@ -23,6 +23,7 @@
 #include <Xm/CutPaste.h>
 #include <X11/Shell.h>
 #include <X11/Xatom.h>
+#include <X11/keysym.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -34,6 +35,7 @@
 #include <langinfo.h>
 #include <iconv.h>
 #include <algorithm>
+#include <cwchar>
 #include <clocale>
 #include <functional>
 #include <map>
@@ -64,6 +66,19 @@ string encoding(const string &s,const char *from,const char *to) {
         size_t rc=iconv(converter,&in,&left,&p,&room);result.append(out,p-out);
         if(rc==(size_t)-1&&errno!=E2BIG){result+='?';++in;--left;}}
     iconv_close(converter);return result;
+}
+// XmText positions count locale characters; original command strings use bytes.
+size_t localBytePosition(const string &text,size_t characters){
+    std::mbstate_t state{};size_t offset=0;
+    while(offset<text.size()&&characters--){size_t n=std::mbrlen(text.data()+offset,text.size()-offset,&state);
+        if(n==size_t(-1)||n==size_t(-2)||n==0){state={};n=1;}offset+=n;}
+    return offset;
+}
+XmTextPosition localCharacterCount(const string &text){
+    std::mbstate_t state{};size_t offset=0;XmTextPosition count=0;
+    while(offset<text.size()){size_t n=std::mbrlen(text.data()+offset,text.size()-offset,&state);
+        if(n==size_t(-1)||n==size_t(-2)||n==0){state={};n=1;}offset+=n;++count;}
+    return count;
 }
 struct Theme {XmFontList explicitFont=nullptr,systemFont=nullptr;};
 void inheritFont(Widget w,bool user=false) {
@@ -140,7 +155,7 @@ public:
     std::vector<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
     std::map<COLORREF,unsigned long> colourCache;std::vector<unsigned long> allocatedColours;
     int top=0,previousCount=0,visibleRows=1,lineHeight=16,ascent=12;
-    int fd=-1;bool connecting=false,running=true,fullscreen=false;unsigned long generation=0;
+    int fd=-1;bool connecting=false,running=true,fullscreen=false,inputWrite=false;unsigned long generation=0;
     XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0,timerWatch=0;int queueRate=0;
     XtIntervalId scriptWatch=0;bool watchingScript=false;CTime lastScriptNotice;
     string output;size_t outputOffset=0;string address,worldPath;XWindowAttributes savedGeometry{};
@@ -211,7 +226,17 @@ public:
         },this);
         XtAddCallback(bar,XmNvalueChangedCallback,scroll,this);XtAddCallback(bar,XmNdragCallback,scroll,this);
         XtAddCallback(input,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->sendInput();},this);
-        XtAddCallback(input,XmNvalueChangedCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->refreshMenus();},this);
+        XtAddCallback(input,XmNvalueChangedCallback,[](Widget,XtPointer p,XtPointer){auto *a=static_cast<Client*>(p);if(!a->inputWrite&&a->world)a->world->commandView.OnChange();a->refreshMenus();},this);
+        XtAddEventHandler(input,KeyPressMask,False,[](Widget,XtPointer p,XEvent *event,Boolean *dispatch){
+            auto *a=static_cast<Client*>(p);if(!a->world||event->type!=KeyPress)return;
+            KeySym key=XLookupKeysym(&event->xkey,0);unsigned state=event->xkey.state;
+            if((key==XK_Up||key==XK_Down)&&!(state&(ControlMask|ShiftMask))){
+                auto &view=a->world->commandView;
+                if(key==XK_Up){if(state&Mod1Mask)view.OnAltUparrow();else view.OnKeysPrevcommand();}
+                else{if(state&Mod1Mask)view.OnAltDownarrow();else view.OnKeysNextcommand();}
+                *dispatch=False;a->refreshMenus();
+            }
+        },this);
     }
     static void scroll(Widget,XtPointer p,XtPointer data){auto *a=static_cast<Client*>(p);a->top=static_cast<XmScrollBarCallbackStruct*>(data)->value;a->redraw();}
     int total()const{return int(lines.size())+(!pending.empty());}
@@ -321,10 +346,11 @@ public:
         telnet->m_iNoteTextColour=d.m_iNoteTextColour;telnet->m_iNoteColourFore=d.m_iNoteColourFore;telnet->m_iNoteColourBack=d.m_iNoteColourBack;
         telnet->m_echo_colour=d.m_echo_colour;telnet->m_bKeepCommandsOnSameLine=d.m_bKeepCommandsOnSameLine;
     }
-    bool confirmScriptReload(const CString &text){
+    bool confirmQuestion(const CString &text,bool defaultCancel=false){
         struct Decision {bool done=false,yes=false;Widget dialog=nullptr;};
         auto decision=std::make_shared<Decision>();
         decision->dialog=question(shell,text.str(),[decision]{decision->yes=true;decision->done=true;},[decision]{decision->done=true;},true);
+        if(defaultCancel)XtVaSetValues(decision->dialog,XmNdefaultButton,XmMessageBoxGetChild(decision->dialog,XmDIALOG_CANCEL_BUTTON),NULL);
         XtAddCallback(decision->dialog,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){auto *d=static_cast<Decision*>(p);d->done=true;d->dialog=nullptr;},decision.get());
         while(!decision->done&&running)XtAppProcessEvent(context,XtIMAll);
         if(decision->dialog)XtDestroyWidget(decision->dialog);
@@ -356,7 +382,7 @@ public:
         telnet->onPluginNumberText=[this](const string &name,long argument,const string &text,bool yes,bool no){return world->SendToAllPluginCallbacks(name,argument,text,yes,no);};
         mushworld::BindLuaCallbacks(d);
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
-        d.onConfirmScriptReload=[this](const CString &text){return confirmScriptReload(text);};
+        d.onConfirmScriptReload=[this](const CString &text){return confirmQuestion(text);};
         d.onScriptError=[this](const CString &text){if(world)world->ColourNote("white","red",text);};
         d.onFlushOutstandingNotes=[this]{prepareOutput();syncNoteState();telnet->OutputOutstandingLines();};
         d.onPacket=[this](const string &s){wire(s.data(),s.size());};
@@ -365,7 +391,28 @@ public:
         d.onNewLineColour=[this](int flags){prepareOutput();syncNoteState();telnet->SetNewLineColour(flags);};
         d.onClipboard=[this](CString &s,bool utf8){return clipboard(s,utf8);};
         d.onClipboardWrite=[this](const CString &s,bool utf8){if(!writeClipboard(s,utf8))message(shell,"The clipboard is busy. The trigger could not copy its text.");};
-        d.onCommandBuffer=[this](const CString &s){if(getText(input).empty())setText(input,encoding(s.str(),"UTF-8",nl_langinfo(CODESET)));};
+        d.commandView.editor.onRead=[this](mushworld::CommandEditor &edit){
+            string local=getText(input);XmTextPosition first,last;
+            if(!XmTextGetSelectionPosition(input,&first,&last))first=last=XmTextGetInsertionPosition(input);
+            edit.text=encoding(local,nl_langinfo(CODESET),"UTF-8").c_str();
+            edit.first=encoding(local.substr(0,localBytePosition(local,first)),nl_langinfo(CODESET),"UTF-8").size();
+            edit.last=encoding(local.substr(0,localBytePosition(local,last)),nl_langinfo(CODESET),"UTF-8").size();
+            edit.caret=encoding(local.substr(0,localBytePosition(local,XmTextGetInsertionPosition(input))),nl_langinfo(CODESET),"UTF-8").size();
+        };
+        d.commandView.editor.onWrite=[this](const mushworld::CommandEditor &edit){
+            bool previous=inputWrite;inputWrite=true;string local=encoding(edit.text.str(),"UTF-8",nl_langinfo(CODESET));
+            if(getText(input)!=local)setText(input,local);
+            XmTextPosition first=localCharacterCount(encoding(edit.text.Left(edit.first).str(),"UTF-8",nl_langinfo(CODESET)));
+            XmTextPosition last=localCharacterCount(encoding(edit.text.Left(edit.last).str(),"UTF-8",nl_langinfo(CODESET)));
+            Time time=XtLastTimestampProcessed(display);
+            if(first!=last)XmTextSetSelection(input,first,last,time);else XmTextClearSelection(input,time);
+            XmTextPosition caret=localCharacterCount(encoding(edit.text.Left(edit.caret).str(),"UTF-8",nl_langinfo(CODESET)));
+            XmTextSetInsertionPosition(input,caret);inputWrite=previous;refreshMenus();
+        };
+        d.commandView.onConfirm=[this](const CString &text){return confirmQuestion(text,true);};
+        d.commandView.onLayout=[this]{refreshMenus();};
+        d.commandView.onUnpause=[this]{if(top+visibleRows<total()){top=std::max(0,total()-visibleRows);updateScroll();redraw();}};
+        d.commandView.editor.Write();
         d.onStatus=[this](const CString &s){setLabel(fields[0],s.str());};
         d.onNotepad=[this](const CString &title,const CString &text,bool replace,bool fresh){note(title.str(),text.str(),replace,fresh);};
         d.onReconnect=[this]{if(!address.empty())connectTo(address);};
@@ -434,7 +481,10 @@ public:
     static void readReady(XtPointer p,int*,XtInputId*){static_cast<Client*>(p)->receive();}
     void receive(){unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){if(world)world->m_iNoteStyle=NORMAL;telnet->FilterTelnet(data,count);if(epoch!=generation)return;got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=spans(*telnet->m_pCurrentLine);changed();}disconnect();return;}}
         if(got){pending=spans(*telnet->m_pCurrentLine);changed();}}
-    void sendInput(){string local=getText(input),command=encoding(local,nl_langinfo(CODESET),"UTF-8");try{auto &d=document();d.m_bNoEcho=telnet->m_bNoEcho;d.m_bOmitFromCommandHistory=false;d.m_iExecutionDepth=0;CString text(command.c_str());d.Execute(d.m_bTranslateBackslashSequences?FixupEscapeSequences(text):text);}catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}setText(input,"");XmProcessTraversal(input,XmTRAVERSE_CURRENT);refreshMenus();}
+    void sendInput(){string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
+        try{auto &d=document();d.m_bNoEcho=telnet->m_bNoEcho;d.commandView.SendCommand(command.c_str(),FALSE,TRUE);}
+        catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}
+        XmProcessTraversal(input,XmTRAVERSE_CURRENT);refreshMenus();}
     bool canPaste(){if(!XtIsRealized(shell))return false;unsigned long size=0;return XmClipboardInquireLength(display,XtWindow(shell),const_cast<char*>("STRING"),&size)==XmClipboardSuccess&&size>0;}
     void refreshMenus(){using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;
         for(const auto &pair:menuItems){bool enabled=false;int id=pair.first;
@@ -442,6 +492,7 @@ public:
             case ID_FILE_CLOSE:enabled=!worldPath.empty()||fd>=0;break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
             case ID_EDIT_CUT:case ID_EDIT_COPY:enabled=selection;break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
+            case ID_KEYS_NEXTCOMMAND:case ID_KEYS_PREVCOMMAND:enabled=world&&!world->commandView.m_msgList.IsEmpty();break;
             case ID_GAME_RESETALLTIMERS:enabled=world&&!world->m_TimerMap.IsEmpty();break;
             case ID_INPUT_DISCARDQUEUEDCOMMANDS:enabled=world&&!world->m_QueuedCommandsList.IsEmpty();break;case ID_DISPLAY_CLEAR_OUTPUT:enabled=!lines.empty();break;}
             for(Widget item:pair.second){XtSetSensitive(item,enabled);if(id==ID_VIEW_STATUS_BAR)XmToggleButtonSetState(item,status&&XtIsManaged(status),False);if(id==ID_VIEW_FULLSCREENMODE)XmToggleButtonSetState(item,fullscreen,False);if(id==ID_DISPLAY_NOCOMMANDECHO)XmToggleButtonSetState(item,world&&!world->m_display_my_input,False);}}
@@ -452,8 +503,9 @@ public:
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
         switch(id){case ID_FILE_OPEN:openDialog();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugin management UI is in progress.");break;
-        case ID_FILE_CLOSE:closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);break;
+        case ID_FILE_CLOSE:closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);break;
         case ID_CONNECTION_CONNECT:if(!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect(true);break;
+        case ID_KEYS_NEXTCOMMAND:document().commandView.OnKeysNextcommand();break;case ID_KEYS_PREVCOMMAND:document().commandView.OnKeysPrevcommand();break;
         case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:XmTextCopy(input,time);break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;

@@ -19,6 +19,7 @@ CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" sh "$root/port/core/build-sqlite.sh" /
 libs=(/opt/output/sqlite/libmush-sqlite.a -lpthread -ldl -lm -L"$SYSROOT/opt/sst/lib" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lz)
 startup="$root/port/solaris/startup.cpp"
 "$CC" --sysroot="$SYSROOT" "$root/port/tests/lua-fixture-server.c" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lsocket -lnsl -o "$bin/lua-fixture-server"
+"$CC" $COMMON_CFLAGS -std=gnu99 "$root/port/tests/xkey.c" -L"$SYSROOT/usr/openwin/lib" -Wl,--disable-new-dtags,-rpath,/usr/openwin/lib -lX11 -o "$bin/xkey"
 CC="$CC" AR="$AR" CPPFLAGS="-I$SYSROOT/opt/sst/include" CFLAGS="$COMMON_CFLAGS" sh "$root/port/lua/build-lua.sh" /opt/output/lua
 python3 "$root/port/lua/stage.py" "$stage"
 "$CXX" "${flags[@]}" "$stage/lua_calls.cpp" "$root/port/tests/lua.cpp" \

@@ -18,7 +18,7 @@ cp "$root/telnet_phases.cpp" "$stage/"
 cp "$root/port/telnet/doc.h" "$stage/"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" sh "$root/port/core/build-sqlite.sh" /opt/output/sqlite
-flags=(--sysroot="$SYSROOT" -std=c++17 -DSPARC_SOLARIS7_PORT -Wno-write-strings -Wno-invalid-offsetof -Wno-register
+flags=(--sysroot="$SYSROOT" -std=c++17 -DNDEBUG -DSPARC_SOLARIS7_PORT -Wno-write-strings -Wno-invalid-offsetof -Wno-register
  -I"$root/port/lua" -I"$root/port" -I"$root/port/display" -I"$root/port/time" -I"$root/port/telnet" -I"$root/port/xml" -I"$root/port/core" -I"$core" -I"$root" -I"$SYSROOT/opt/sst/include" -I"$SYSROOT/usr/dt/include")
 # The Telnet boundary expects the small MFC value/string umbrella, not MFC UI.
 objects=()

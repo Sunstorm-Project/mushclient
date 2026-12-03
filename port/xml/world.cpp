@@ -51,10 +51,7 @@ bool WorldOptions::PortAliasScript(CAlias *alias,const CString &input) {
     CheckScriptingAvailable("Alias",alias->dispid,alias->strProcedure);
     return false;
 }
-void WorldOptions::PortCommandBuffer(const CString &text) {
-    if(onCommandBuffer)onCommandBuffer(text);
-    else ColourNote("white","red","The command input service is not attached.");
-}
+void WorldOptions::PortCommandBuffer(const CString &text) {SetCommand(text);}
 void WorldOptions::PortNotepad(const CString &title,const CString &text,bool replace,bool fresh) {
     if(onNotepad)onNotepad(title,text,replace,fresh);
     else ColourNote("white","red","The notepad service is not attached.");

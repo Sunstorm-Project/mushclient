@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <plugin name="Original_Input_Fixture" id="333333333333333333333333" language="Lua"/>
+ <script><![CDATA[
+local folder=assert(os.getenv('MUSHCLIENT_TEST_MARKER_DIR'))
+local checking=true
+local function write(name,text)
+  local file=assert(io.open(folder..'/'..name,'wb'));file:write(text or 'ok');file:close()
+end
+function OnPluginCommandChanged()
+  if checking then return end
+  write('input',GetCommand())
+  write('history',table.concat(GetCommandList(0) or {},'\n'))
+end
+function verify_native_input()
+  local ok,err=pcall(function()
+    assert(SetCommand('look north')==0 and GetCommand()=='look north')
+    assert(SetCommandSelection(1,4)==0 and PasteCommand('go')=='look')
+    assert(GetCommand()=='go north')
+    SelectCommand();assert(PasteCommand('')=='go north' and GetCommand()=='')
+    assert(SetCommand('abcdef')==0 and SetCommandSelection(6,2)==0)
+    assert(SetCommandSelection(0,0)==0 and PasteCommand('X')=='')
+    assert(GetCommand()=='abXcdef')
+    SelectCommand();PasteCommand('')
+    DeleteCommandHistory()
+    for _,command in ipairs{'take torch','go north','take lamp'} do
+      assert(SetCommand(command)==0 and PushCommand()==command and GetCommand()=='')
+    end
+    checking=false;OnPluginCommandChanged();write('ready')
+  end)
+  if not ok then write('error',err) end
+end
+function OnPluginInstall()
+  assert(SetOption('confirm_before_replacing_typing',false)==0)
+  assert(SetOption('alt_arrow_recalls_partial',true)==0)
+  assert(SetOption('arrow_recalls_partial',false)==0)
+  assert(SetOption('arrow_keys_wrap',false)==0 and SetOption('auto_repeat',false)==0)
+  assert(AddTimer('verify_input',0,0,1,'',timer_flag.Enabled+timer_flag.OneShot+timer_flag.ActiveWhenClosed,'verify_native_input')==0)
+end
+function OnPluginClose() write('closed') end
+ ]]></script>
+</muclient>

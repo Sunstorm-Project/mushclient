@@ -48,7 +48,7 @@ public:
 using CMapStringToString=CTypedPtrMap<CMapStringToPtr,CString,CString>;
 
 template<class Base, class T> class CTypedPtrList {
-    struct Node { T value; Node *next=nullptr; explicit Node(const T &v):value(v){} };
+    struct Node { T value; Node *next=nullptr,*prev=nullptr; explicit Node(const T &v):value(v){} };
     Node *head=nullptr, *tail=nullptr;
     unsigned count=0;
 public:
@@ -59,26 +59,27 @@ public:
     bool IsEmpty() const { return !head; }
     unsigned GetCount() const { return count; }
     void AddTail(const T &value) {
-        Node *n=new Node(value); if(tail) tail->next=n; else head=n; tail=n; ++count;
+        Node *n=new Node(value);n->prev=tail;if(tail) tail->next=n; else head=n; tail=n; ++count;
     }
-    T RemoveHead() { Node *n=head; T v=n->value; head=n->next; if(!head)tail=nullptr; delete n; --count; return v; }
+    T RemoveHead() { Node *n=head; T v=n->value; head=n->next; if(head)head->prev=nullptr;else tail=nullptr; delete n; --count; return v; }
     void RemoveAll() { while(head) RemoveHead(); }
     void Remove(const T &value) {
         Node *previous=nullptr;
         for(Node *n=head;n;previous=n,n=n->next) if(n->value==value) {
             if(previous)previous->next=n->next;else head=n->next;
+            if(n->next)n->next->prev=previous;
             if(tail==n)tail=previous;delete n;--count;return;
         }
     }
     POSITION InsertAfter(POSITION pos,const T &value) {
         if(!pos){AddHead(value);return head;}
         Node *previous=const_cast<Node*>(static_cast<const Node*>(pos));Node *n=new Node(value);
-        n->next=previous->next;previous->next=n;if(tail==previous)tail=n;++count;return n;
+        n->next=previous->next;n->prev=previous;if(n->next)n->next->prev=n;previous->next=n;if(tail==previous)tail=n;++count;return n;
     }
     T GetHead() const {return head->value;}
     POSITION GetTailPosition() const {return tail;}
     void AddHead(const T &value) {
-        Node *n=new Node(value);n->next=head;head=n;if(!tail)tail=n;++count;
+        Node *n=new Node(value);n->next=head;if(head)head->prev=n;head=n;if(!tail)tail=n;++count;
     }
     T GetTail() const {return tail->value;}
     T RemoveTail() {T value=tail->value;RemoveAt(tail);return value;}
@@ -90,11 +91,14 @@ public:
         Node *previous=nullptr;
         for(Node *n=head;n;previous=n,n=n->next)if(n==pos){
             if(previous)previous->next=n->next;else head=n->next;
+            if(n->next)n->next->prev=previous;
             if(tail==n)tail=previous;delete n;--count;return;
         }
     }
     POSITION GetHeadPosition() const { return head; }
     T GetNext(POSITION &pos) const { const Node *n=static_cast<const Node*>(pos); pos=n->next; return n->value; }
+    T GetPrev(POSITION &pos) const { const Node *n=static_cast<const Node*>(pos);pos=n->prev;return n->value; }
+    T GetAt(POSITION pos) const {return static_cast<const Node*>(pos)->value;}
 };
 using CStringList=CTypedPtrList<CPtrList,CString>;
 class CPtrArray {};
