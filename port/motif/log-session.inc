@@ -1,5 +1,5 @@
 // Native controls for CLogDlg and the save-file picker in OnFileLogsession.
-bool logDialogAccepted(Widget dialog) {
+bool dialogAccepted(Widget dialog) {
     int result=0;
     auto ok=[](Widget,XtPointer data,XtPointer){*static_cast<int*>(data)=1;};
     auto cancel=[](Widget,XtPointer data,XtPointer){*static_cast<int*>(data)=-1;};
@@ -9,7 +9,10 @@ bool logDialogAccepted(Widget dialog) {
     XtAddCallback(dialog,XmNcancelCallback,cancel,&result);
     XtAddCallback(dialog,XmNunmapCallback,cancel,&result);
     XtManageChild(dialog);
-    while(!result && running) XtAppProcessEvent(context,XtIMAll);
+    while(!result && running){
+        XtAppProcessEvent(context,XtIMAll);
+        if(updateMapper)updateMapper();
+    }
     XtRemoveCallback(dialog,XmNokCallback,ok,&result);
     XtRemoveCallback(dialog,XmNcancelCallback,cancel,&result);
     XtRemoveCallback(dialog,XmNunmapCallback,cancel,&result);
@@ -52,7 +55,7 @@ void logSession() {
         Widget header=toggle("worldName","Write world name to log file",writeName);
         styleDialog(dialog,"Log game session");
         while(true){
-            if(!logDialogAccepted(dialog)){XtDestroyWidget(dialog);return;}
+            if(!dialogAccepted(dialog)){XtDestroyWidget(dialog);return;}
             string value=getText(number);char *end=nullptr;
             long n=strtol(value.c_str(),&end,10);
             if(end==value.c_str()||*end||n<0||n>500000){
@@ -79,7 +82,7 @@ void logSession() {
     styleDialog(picker,"Log file name");
     string path;
     while(true){
-        if(!logDialogAccepted(picker)){XtDestroyWidget(picker);return;}
+        if(!dialogAccepted(picker)){XtDestroyWidget(picker);return;}
         path=getText(filename);
         if(path.empty()||path.back()=='/')continue;
         auto name=path.substr(path.find_last_of('/')+1);

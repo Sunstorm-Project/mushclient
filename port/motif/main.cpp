@@ -49,6 +49,9 @@
 
 #include "../solaris/startup.h"
 #include "../audio/player.h"
+namespace mapperFlags {
+#include "../../flags.h"
+}
 #include "world_menu.h"
 #include "input_keys.h"
 
@@ -411,7 +414,7 @@ public:
         catch(CException *e){message(shell,e->what());e->Delete();}
         catch(const std::exception &e){message(shell,e.what());}
     }
-    void closeScriptWorld(){if(pluginBox)XtDestroyWidget(pluginBox);watchScript(false);if(world)runWorldHandler(world->m_dispidWorldClose,world->m_strWorldClose,"world close","closing world");}
+    void closeScriptWorld(){lastMapAction.clear();lastMapReverse.clear();if(pluginBox)XtDestroyWidget(pluginBox);watchScript(false);if(world)runWorldHandler(world->m_dispidWorldClose,world->m_strWorldClose,"world close","closing world");}
     void bindSound(mushworld::WorldOptions &d){
         if(!d.soundBuffers)d.soundBuffers=frameSound.createBank();
         d.onSound=[this](const CString &filename){
@@ -565,6 +568,7 @@ public:
         }catch(CException *e){string text=e->what();if(next)for(const auto &error:next->errors)text+="\n"+error;message(shell,text);e->Delete();}catch(const std::exception &e){message(shell,e.what());}return false;
     }
     #include "log-session.inc"
+    #include "mapper.inc"
     #include "save-world.inc"
     #include "plugins.inc"
     void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);XmString pattern=label("*.mcl");XtVaSetValues(dialog,XmNpattern,pattern,NULL);XmStringFree(pattern);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
@@ -609,14 +613,15 @@ public:
     void refreshMenus(){using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;
         for(const auto &pair:menuItems){bool enabled=false;int id=pair.first;
             switch(id){case ID_FILE_OPEN:case ID_APP_EXIT:case ID_APP_ABOUT:case ID_CONNECTION_QUICK_CONNECT:case ID_KEYS_ACTIVATECOMMANDVIEW:case ID_VIEW_STATUS_BAR:case ID_VIEW_FULLSCREENMODE:case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:case ID_WINDOW_MAXIMIZE:case ID_WINDOW_RESTORE:case ID_TEST_START:case ID_TEST_END:case ID_TEST_PAGEUP:case ID_TEST_PAGEDOWN:case ID_TEST_LINEUP:case ID_TEST_LINEDOWN:case ID_DISPLAY_NOCOMMANDECHO:enabled=true;break;
-            case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=!worldPath.empty()||fd>=0;break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
+            case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
+            case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=!worldPath.empty()||fd>=0;break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
             case ID_EDIT_CUT:case ID_EDIT_COPY:enabled=selection;break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
             case ID_KEYS_NEXTCOMMAND:case ID_KEYS_PREVCOMMAND:enabled=world&&!world->commandView.m_msgList.IsEmpty();break;
             case ID_GAME_RESETALLTIMERS:enabled=world&&!world->m_TimerMap.IsEmpty();break;
             case ID_INPUT_DISCARDQUEUEDCOMMANDS:enabled=world&&!world->m_QueuedCommandsList.IsEmpty();break;case ID_DISPLAY_CLEAR_OUTPUT:enabled=!lines.empty();break;}
-            for(Widget item:pair.second){XtSetSensitive(item,enabled);if(id==ID_FILE_LOGSESSION)XmToggleButtonSetState(item,world&&world->IsLogOpen(),False);if(id==ID_VIEW_STATUS_BAR)XmToggleButtonSetState(item,status&&XtIsManaged(status),False);if(id==ID_VIEW_FULLSCREENMODE)XmToggleButtonSetState(item,fullscreen,False);if(id==ID_DISPLAY_NOCOMMANDECHO)XmToggleButtonSetState(item,world&&!world->m_display_my_input,False);}}
+            for(Widget item:pair.second){XtSetSensitive(item,enabled);if(id==ID_GAME_MAPPER)XmToggleButtonSetState(item,world&&world->m_bMapping,False);if(id==ID_FILE_LOGSESSION)XmToggleButtonSetState(item,world&&world->IsLogOpen(),False);if(id==ID_VIEW_STATUS_BAR)XmToggleButtonSetState(item,status&&XtIsManaged(status),False);if(id==ID_VIEW_FULLSCREENMODE)XmToggleButtonSetState(item,fullscreen,False);if(id==ID_DISPLAY_NOCOMMANDECHO)XmToggleButtonSetState(item,world&&!world->m_display_my_input,False);}}
     }
     void scrollBy(int delta){top+=delta;updateScroll();redraw();}
     void showStatus(){if(XtIsManaged(status)){XtUnmanageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_FORM,NULL);}else{XtManageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,NULL);}}
@@ -626,6 +631,9 @@ public:
         switch(id){case ID_FILE_OPEN:openDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:requestWorldClose([this]{running=false;});break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
         case ID_FILE_CLOSE:requestWorldClose([this]{closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
         case ID_CONNECTION_CONNECT:if(!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect(true);break;
+        case ID_GAME_MAPPER:if(world)mapperDialog();break;
+        case ID_GAME_DOMAPPERSPECIAL:if(world&&world->m_bMapping)mapperSpecial(shell);break;
+        case ID_GAME_DOMAPPERCOMMENT:if(world&&world->m_bMapping)mapperComment();break;
         case ID_REPEAT_LAST_WORD:document().commandView.OnRepeatLastWord();break;
         case ID_KEYS_NEXTCOMMAND:document().commandView.OnKeysNextcommand();break;case ID_KEYS_PREVCOMMAND:document().commandView.OnKeysPrevcommand();break;
         case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:XmTextCopy(input,time);break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
