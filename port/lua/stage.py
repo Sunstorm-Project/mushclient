@@ -53,7 +53,7 @@ import re
 methods = (root / 'scripting/lua_methods.cpp').read_text()
 names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
-         'GetWorld', 'GetWorldById']
+         'GetWorld', 'GetWorldById', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption']
 wrappers = []
 entries = []
 for name in names:
@@ -68,6 +68,12 @@ bindings = [
     span('scripting/lua_methods.cpp', 'LUALIB_API void *isudata', '// helper function for pushing results'),
     span('scripting/lua_methods.cpp', 'string concatArgs (', '//----- My checking routines'),
     span('scripting/lua_methods.cpp', 'LUALIB_API int my_argerror', '//----------------------------------------\n//  world.Accelerator'),
+    # Native owned-text storage replaces COM allocation. Preserve the original
+    # Lua conversion arms used by these string-valued document methods.
+    'int pushVariant(lua_State *L, NativeStringVariant &v) { switch(v.vt) {\n' +
+    span('scripting/lua_methods.cpp', '    case VT_BSTR:', '    case VT_I2:') +
+    span('scripting/lua_methods.cpp', '    default:\n      lua_pushnil (L);', '  } // end of pushVariant') +
+    '  } // end of pushVariant',
     *wrappers,
     'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{NULL,NULL}};',
     span('scripting/lua_methods.cpp', 'int world2string (', 'static flags_pair miniwindow_flags []'),
@@ -79,7 +85,7 @@ register += '\n  return 0;\n}\n'
 register = register.replace('  MakeFlagsTable (L, "miniwin", miniwindow_flags);', '')
 (out / 'lua_bindings_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n'
-    '#define CMUSHclientDoc WorldOptions\n'
+    '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n'
     '#define DOCUMENT_STATE "mushclient.document"\n#define WORLD_LIBRARY "world"\n'
     '#define Translate_NoOp(s) s\n'
     'typedef struct { const char *key; int val; } flags_pair;\n'

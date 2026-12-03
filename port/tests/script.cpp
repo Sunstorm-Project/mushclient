@@ -22,12 +22,18 @@ int main(){
         "assert(Send('closed')==error_code.eWorldClosed); "
         "assert(SetVariable('Torch','lit')==error_code.eOK); "
         "assert(GetVariableList().torch=='lit'); "
+        "assert(GetVariable('TORCH')=='lit'); assert(GetVariable('missing')==nil); "
+        "assert(GetVariable('bad name')==nil); "
+        "assert(SetVariable('empty','')==error_code.eOK and GetVariable('empty')==''); "
+        "local text=string.char(195,169); SetVariable('unicode',text); assert(GetVariable('unicode')==text); "
         "assert(SetVariable('bad name','x')==error_code.eInvalidObjectLabel); "
         "assert(DeleteVariable('torch')==error_code.eOK); "
         "assert(DeleteVariable('torch')==error_code.eVariableNotFound); "
         "assert(SetOption('enable_triggers',false)==error_code.eOK); "
         "assert(GetOption('enable_triggers')==0); "
         "assert(SetOption('enable_triggers',true)==error_code.eOK); "
+        "assert(SetAlphaOption('notes','Lua notes')==error_code.eOK); "
+        "assert(GetAlphaOption('notes')=='Lua notes' and GetAlphaOption('not_an_option')==nil); "
         "assert(GetWorld('SCRIPT TEST WORLD'):SetVariable('self','yes')==error_code.eOK)",
         "World bindings"),"original option, variable and world-userdata wrappers");
     std::string wire;world.onPacket=[&](const std::string &text){wire+=text;};
@@ -74,6 +80,11 @@ int main(){
     require(!engine.ExecuteLua(dispatch,"callbacks.zero",eDontChangeAction,"plugin","test",
         numbers,strings,count,nullptr,nullptr,nullptr,&result)&&!result,"numeric zero means false");
     PluginImportContext plugin;world.m_CurrentPlugin=&plugin;
+    require(!engine.Parse("assert(SetVariable('context','plugin')==error_code.eOK); "
+        "assert(GetVariable('context')=='plugin' and GetVariable('unicode')==nil); "
+        "assert(GetAlphaOption('password')==nil); "
+        "assert(SetAlphaOption('name','forbidden')==error_code.ePluginCannotSetOption)",
+        "Plugin variable/options"),"original plugin storage and option restrictions");
     require(!engine.ExecuteLua(dispatch,"callbacks.yes",eDontChangeAction,"plugin","test",
         numbers,strings,count,nullptr,nullptr,nullptr,&result)&&result,"boolean true result");
     require(plugin.m_iScriptTimeTaken>0,"plugin-context script timing");world.m_CurrentPlugin=nullptr;

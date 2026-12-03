@@ -1,6 +1,7 @@
 // Native document boundary for upstream world option routines.
 #pragma once
 #include "platform.h"
+#include "script_value.h"
 #include "../display/display_boundary.h"
 #include "output_pane.h"
 #include "../time/time_boundary.h"
@@ -164,6 +165,10 @@ public:
     void WriteToLog(const char *text,int size=-1){if(m_logfile)std::fwrite(text,1,size<0?std::strlen(text):size,m_logfile);}
     long SetVariable(LPCTSTR,LPCTSTR);
     long DeleteVariable(LPCTSTR);
+    NativeStringVariant GetVariable(LPCTSTR);
+    void SetUpVariantString(NativeStringVariant &value,const CString &text){
+        VariantClear(&value);value.vt=VT_BSTR;value.bstrVal=text;
+    }
     long Send(LPCTSTR);
     long SendImmediate(LPCTSTR);
     long SendNoEcho(LPCTSTR);
@@ -263,6 +268,9 @@ public:
     long GetOptionIndex(LPCTSTR);
     long GetOption(LPCTSTR);
     long SetOption(LPCTSTR,long);
+    long GetAlphaOptionIndex(LPCTSTR);
+    NativeStringVariant GetAlphaOption(LPCTSTR);
+    long SetAlphaOption(LPCTSTR,LPCTSTR);
     CString GetAlphaOptionItem(int);
     void SetDefaults(bool);
     void SetAlphaDefaults(bool);

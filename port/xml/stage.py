@@ -63,8 +63,8 @@ automation_types=between('OtherTypes.h','class CAlias : public CObject','//  CTi
 (out/'alias_context.h').write_text(between('doc.h','class OneShotItem \n','// option get/set stuff'))
 (out/'alias_maps.h').write_text(between('doc.h','  CAliasMap & GetAliasMap (void)','  CTimerMap & GetTimerMap (void)')+between('doc.h','  CVariableMap & GetVariableMap (void)','  CScriptEngine * GetScriptEngine (void)'))
 chunks=[options,
- between('scriptingoptions.cpp','long FindBaseOption (','long FindBaseAlphaOption ('),
- between('scriptingoptions.cpp','long CMUSHclientDoc::GetOptionIndex (','long CMUSHclientDoc::GetAlphaOptionIndex ('),
+ between('scriptingoptions.cpp','long FindBaseOption (','long CMUSHclientDoc::SetOption('),
+ between('scriptingoptions.cpp','long CMUSHclientDoc::GetOptionIndex (','VARIANT CMUSHclientDoc::GetOptionList()'),
  between('scriptingoptions.cpp','long CMUSHclientDoc::SetOption(','long SetBaseAlphaOptionItem ('),
  between('xml/xml_load_world.cpp','#define DEFAULTS_LIT','#ifdef _DEBUG'),
  between('xml/xml_load_world.cpp','long GetDateAndVersion (','#define TIMER_TEST'),
@@ -89,6 +89,8 @@ chunks += [
  between('evaluate.cpp','bool CMUSHclientDoc::ProcessOneAliasSequence (','// ==============================================================================='),
  between('doc.cpp','void CMUSHclientDoc::SendTo (','bool CMUSHclientDoc::LookupHostName ('),
  between('scripting/methods/methods_variables.cpp','long CMUSHclientDoc::SetVariable(','// world.GetVariable ('),
+ between('scripting/methods/methods_variables.cpp','VARIANT CMUSHclientDoc::GetVariable(','// world.GetVariableList'),
+ between('scriptingoptions.cpp','long CMUSHclientDoc::SetAlphaOption(', '// end of CMUSHclientDoc::SetAlphaOption')+'// end of CMUSHclientDoc::SetAlphaOption',
  between('scripting/methods/methods_variables.cpp','long CMUSHclientDoc::DeleteVariable(', '} // end of DeleteVariable')+'} // end of DeleteVariable',
  between('scripting/methods/methods_sending.cpp','long CMUSHclientDoc::Send(', 'void CMUSHclientDoc::AddToCommandHistory'),
  between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::Execute(','long CMUSHclientDoc::DoCommand('),
@@ -145,7 +147,7 @@ WorldOptions::WorldOptions() {
  setupstrings();LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''
-(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nstatic CString strFileName;\n#define CMUSHclientDoc WorldOptions\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
+(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nstatic CString strFileName;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
 extra=['',
        between('Utilities.cpp','static char base64code[64]','// takes a base64 character'),
        between('Utilities.cpp','// to wrap at column 76','CString ColourToName ('),
