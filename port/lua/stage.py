@@ -60,7 +60,10 @@ names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'NoteStyle', 'GetNoteStyle', 'GetPluginID', 'GetPluginName',
          'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',
          'UnloadPlugin', 'EnablePlugin', 'PluginSupports', 'IsPluginInstalled',
-         'SaveState', 'BroadcastPlugin', 'CallPlugin', 'GetPluginList', 'GetPluginInfo']
+         'SaveState', 'BroadcastPlugin', 'CallPlugin', 'GetPluginList', 'GetPluginInfo',
+         'AddAlias', 'DeleteAlias', 'EnableAlias', 'GetAlias', 'GetAliasList',
+         'IsAlias', 'GetAliasInfo', 'DeleteTemporaryAliases', 'EnableAliasGroup',
+         'DeleteAliasGroup', 'GetAliasOption', 'SetAliasOption', 'GetAliasWildcard']
 wrappers = []
 entries = []
 for name in names:
@@ -121,7 +124,6 @@ assert entry_points.count(dialog) == 1
 entry_points = entry_points.replace(dialog,
     '  if(onScriptError)onScriptError(strErrorMessage);\n'
     '  else ColourNote("white","red",strErrorMessage);\n\n')
-lookup = span('scripting/scripting.cpp', 'DISPID CMUSHclientDoc::GetProcedureDispid (', 'bool CMUSHclientDoc::ExecuteScript (')
 alias = span('evaluate.cpp', '  if (CheckScriptingAvailable ("Alias"', '    // prepare for the arguments, so far,')
 trigger = span('doc.cpp', 'void CMUSHclientDoc::ExecuteTriggerScript (', 'long i = 1;')
 trigger = trigger.replace('ExecuteTriggerScript', 'InvokeLuaTrigger')
@@ -129,7 +131,7 @@ timer = span('timers.cpp', '    if (!timer_item->strProcedure.IsEmpty ())', '   
 timer = timer.replace('         continue;', '         return true;')
 (out / 'lua_callbacks_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n#define CMUSHclientDoc WorldOptions\n' +
-    entry_points + lookup +
+    entry_points +
     '\nbool WorldOptions::InvokeLuaAlias(CAlias *alias_item,const CString strCurrentLine) {\n' +
     alias + '\n    }\n  return false;\n}\n' + trigger + '\n}\n' +
     '\nbool WorldOptions::InvokeLuaTimer(CTimer *timer_item,const CString &strTimerName) {\n' +

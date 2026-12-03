@@ -274,6 +274,13 @@ public:
     void WriteToLog(const char *text,int size=-1){if(m_logfile)std::fwrite(text,1,size<0?std::strlen(text):size,m_logfile);}
     long SetVariable(LPCTSTR,LPCTSTR);
     long DeleteVariable(LPCTSTR);
+    long AddAlias(LPCTSTR,LPCTSTR,LPCTSTR,long,LPCTSTR);
+    long DeleteAlias(LPCTSTR);long EnableAlias(LPCTSTR,BOOL);long IsAlias(LPCTSTR);
+    long GetAlias(LPCTSTR,NativeStringVariant *,NativeStringVariant *,NativeStringVariant *,NativeStringVariant *,NativeStringVariant *);
+    NativeStringVariant GetAliasList();NativeStringVariant GetAliasInfo(LPCTSTR,short);
+    NativeStringVariant GetAliasOption(LPCTSTR,LPCTSTR);NativeStringVariant GetAliasWildcard(LPCTSTR,LPCTSTR);
+    long SetAliasOption(LPCTSTR,LPCTSTR,LPCTSTR);
+    long DeleteTemporaryAliases();long EnableAliasGroup(LPCTSTR,BOOL);long DeleteAliasGroup(LPCTSTR);
     NativeStringVariant GetVariable(LPCTSTR);
     void SetUpVariantString(NativeStringVariant &value,const CString &text){
         VariantClear(&value);value.vt=VT_BSTR;value.bstrVal=text;

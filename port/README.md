@@ -209,6 +209,13 @@ Target tests cover every field, empty lists, scriptless plugins and nested-call
 caller identity. Other management APIs, a state-folder chooser/preferences
 and the plugin manager UI remain pending. Missing/unwritable state directories
 report failure.
+The complete original alias management API and Lua wrappers are connected:
+add/replace/delete, enable, list/get/info, options, wildcard access, groups and
+temporary cleanup. Original flag values and script-routine lookup are shared
+with the existing evaluator. Target tests create and execute aliases through
+Lua, checking named/wildcard captures, failed regexp replacement, generated
+names, one-shot cleanup, callback deletion guards and plugin-map isolation.
+Configuration editors and trigger/timer management APIs remain separate work.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.

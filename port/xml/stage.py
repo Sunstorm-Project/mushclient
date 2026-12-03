@@ -158,6 +158,13 @@ chunks += [
  between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Colours_XML','// end of  CMUSHclientDoc::Save_Colours_XML')+'// end of  CMUSHclientDoc::Save_Colours_XML',
  between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours',
 ]
+# Original typed result helpers and complete alias management API. The native
+# epoch-date boundary avoids roundtripping timestamps through OLE civil dates.
+variant_helpers=between('doc.cpp','void CMUSHclientDoc::SetUpVariantShort (','long CMUSHclientDoc::CheckObjectName (')
+variant_helpers=variant_helpers.replace('const COleDateTime iContents','const CTime iContents').replace('tVariant.date = iContents;', 'tVariant.date = iContents.GetTime ();')
+alias_methods=read('scripting/methods/methods_aliases.cpp').split('#define AO(arg)',1)[1]
+alias_methods=('#define AO(arg)'+alias_methods).replace('COleDateTime (alias_item->','CTime (alias_item->')
+chunks += [read('flags.h'),variant_helpers,between('scripting/scripting.cpp','DISPID CMUSHclientDoc::GetProcedureDispid (','bool CMUSHclientDoc::ExecuteScript ('),'#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n#define FAR\n'+alias_methods+'\n#undef FAR\n#undef COleVariant\n#undef COleSafeArray\n']
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);
