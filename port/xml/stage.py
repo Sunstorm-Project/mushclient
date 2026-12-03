@@ -278,6 +278,10 @@ session=session.replace('  CString filename;','')
 session='CString WorldOptions::SuggestedLogName() {\n'+session+'return suggested_name;\n}\n'
 retro=between('doc.cpp','// no preamble or other crap for a raw log file','} // end of CMUSHclientDoc::OnFileLogsession')
 session+='void WorldOptions::WriteSessionHeader(CLineList &m_LineList,int iLines,bool bAppendToLogFile,bool bWriteWorldName,CString strPreamble) {\n'+retro+'}\n'
+entity_methods=between('scripting/methods/methods_xml.cpp','BSTR CMUSHclientDoc::GetEntity(','long CMUSHclientDoc::ImportXML(')
+entity_methods+=between('scripting/methods/methods_xml.cpp','void CMUSHclientDoc::SetEntity(','// reset MXP')
+assert entity_methods.count('strResult.AllocSysString()')==2
+chunks.append(entity_methods.replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('strResult.AllocSysString()','strResult'))
 sound=between('scripting/methods/methods_sounds.cpp','long CMUSHclientDoc::Sound(','// start playing sound')
 sound+=between('doc.cpp','bool CMUSHclientDoc::PlaySoundFile (','void CMUSHclientDoc::OnDisplayStopsoundplaying()')
 assert sound.count('return Frame.PlaySoundFile (strSound);')==1

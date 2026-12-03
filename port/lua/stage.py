@@ -83,6 +83,7 @@ names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'DatabaseTotalChanges', 'DatabaseChanges', 'DatabaseLastInsertRowid',
          'DatabaseList', 'DatabaseInfo', 'DatabaseExec', 'DatabaseColumnNames',
          'DatabaseColumnValues', 'DatabaseGetField', 'DatabaseReset',
+         'GetEntity', 'SetEntity', 'GetXMLEntity',
          'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
          'SelectCommand', 'SetCommandSelection', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']

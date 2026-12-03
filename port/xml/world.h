@@ -336,6 +336,10 @@ public:
     long SendNoEcho(LPCTSTR);
     long Execute(LPCTSTR);
     void SendTo(unsigned short,CString,bool,bool,CString,CString,CString &);
+    CMapStringToString m_CustomEntityMap;
+    CString GetEntity(LPCTSTR);
+    void SetEntity(LPCTSTR,LPCTSTR);
+    CString GetXMLEntity(LPCTSTR);
     CVariableMap m_VariableMap;
     #include "alias_maps.h"
     std::function<bool(CString &,bool)> onClipboard;

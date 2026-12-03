@@ -151,6 +151,18 @@ int main(){
         "assert(#words==2 and words[1]=='torch' and words[2]=='lantern'); "
         "assert(lpeg.match(grammar,'torch,42')==nil and lpeg.version()=='1.0.0')",
         "Bundled Lua modules"),"original bit, PCRE rex and LPeg modules");
+    require(!engine.Parse(R"lua(
+        assert(GetEntity('Test')=='')
+        SetEntity('Test','value')
+        assert(GetEntity('Test')=='value' and GetEntity('test')=='')
+        SetEntity('amp','custom')
+        assert(GetEntity('amp')=='custom' and GetXMLEntity('amp')=='&')
+        assert(GetXMLEntity('Test')=='' and GetXMLEntity('#65')=='A')
+        assert(GetXMLEntity('#x41')=='A' and GetXMLEntity('#9')=='\t')
+        assert(GetXMLEntity('#256')=='' and GetXMLEntity('#10')=='')
+        SetEntity('Test')
+        assert(GetEntity('Test')=='')
+    )lua","Original entity APIs"),"custom world entities and independent XML parser lookup");
     require(!engine.Parse("check(error_code.eOK); local ok,err=pcall(os.exit,0); "
         "assert(not ok and err:find('not implemented in MUSHclient')); "
         "ok,err=pcall(io.popen,'unused'); assert(not ok and err:find('not implemented in MUSHclient'))",
@@ -194,6 +206,8 @@ int main(){
     {
         WorldOptions other;other.m_mush_name="Other script world";
         require(!engine.Parse("held=GetWorld('Other script world'); assert(tostring(held)=='world'); "
+            "assert(held:GetEntity('amp')==''); held:SetEntity('amp','other'); "
+            "assert(held:GetEntity('amp')=='other' and GetEntity('amp')=='custom'); "
             "assert(held:SetVariable('cross','yes')==error_code.eOK)","Cross-world bindings"),"original cross-world userdata dispatch");
         CVariable *value=nullptr;
         require(other.GetVariableMap().Lookup("cross",value)&&value->strContents=="yes","cross-world variable target");
