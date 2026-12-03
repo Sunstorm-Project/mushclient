@@ -232,6 +232,12 @@ void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
         opening->styleList.RemoveAt(markerPos);
         delete pStyle;
         if(onMxpCloseTag)onMxpCloseTag(saved.strName,strText);
+        if(!saved.marker->m_strVariable.IsEmpty()){
+            CString name="mxp_"+saved.marker->m_strVariable;
+            if(onMxpVariable)onMxpVariable(name,strText);
+            customEntities->SetAt(name,strText);
+            SendToAllPluginCallbacks("OnPluginMXPsetEntity",TFormat("%s=%s",(LPCTSTR)name,(LPCTSTR)strText),false);
+        }
     }else if(retainedMxpLines){
         MXP_error(DBG_WARNING,wrnMXP_OpenTagNotInOutputBuffer,
                   TFormat("Opening MXP tag <%s> not found in output buffer",(LPCTSTR)saved.strName));
@@ -253,7 +259,7 @@ static bool handlesMxpAction(int action){
     case MXP_ACTION_COLOR:case MXP_ACTION_HIGH:case MXP_ACTION_FONT:
     case MXP_ACTION_H1:case MXP_ACTION_H2:case MXP_ACTION_H3:case MXP_ACTION_H4:
     case MXP_ACTION_H5:case MXP_ACTION_H6:case MXP_ACTION_BR:case MXP_ACTION_RESET:
-    case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
+    case MXP_ACTION_VAR:case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
     default:return false;
     }
 }
@@ -289,13 +295,14 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
     }
     if(!handlesMxpAction(tag->iAction)){MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,name);return;}
     COLORREF colour1,colour2;GetStyleRGB(pStyle,colour1,colour2);
-    CString strArgument;
+    CString strArgument,strVariable;
     auto SetColour=[this](const CString &colour,COLORREF &value){
         return resolveMxpColour?resolveMxpColour(colour,value):!colour.IsEmpty();
     };
     switch(tag->iAction){
 #include "mxp_format_effects.inc"
     }
+    if(!strVariable.IsEmpty())m_ActiveTagList.GetTail()->marker->m_strVariable=strVariable;
     RememberStyle(m_pCurrentLine->styleList.GetTail());
 }
 void CMUSHclientDoc::MXP_Off(bool completely){

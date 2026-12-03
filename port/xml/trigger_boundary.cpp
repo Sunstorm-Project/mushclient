@@ -1,6 +1,24 @@
 // Native paragraph storage and notification boundary around the original trigger code.
 #include "world.h"
 namespace mushworld {
+void WorldOptions::CheckMappingFailure(const CString &line){
+    if(!m_bMapping||m_strMappingFailure.IsEmpty()||m_strMapList.IsEmpty())return;
+    if(m_bMapFailureRegexp){
+        if(!mappingFailure||mappingPattern!=m_strMappingFailure||mappingPatternUtf8!=bool(m_bUTF_8)){
+            try{
+                mappingFailure.reset(regcomp(m_strMappingFailure,m_bUTF_8?PCRE_UTF8:0));
+                mappingPattern=m_strMappingFailure;mappingPatternUtf8=m_bUTF_8;
+            }catch(CException *e){
+                PortMessageBox(TFormat("Error \"%s\" processing mapping failure regular expression \"%s\"",e->what(),(LPCTSTR)m_strMappingFailure));
+                e->Delete();m_bMapFailureRegexp=false;mappingFailure.reset();return;
+            }
+        }
+        if(!mushregexp::regexec(mappingFailure.get(),line))return;
+    }else if(line!=m_strMappingFailure)return;
+    m_strMapList.RemoveTail();
+    DrawMappingStatusLine();
+}
+
 std::unique_ptr<ParagraphTriggers> WorldOptions::BeginParagraph(CLineList &paragraph) {
     auto result=std::make_unique<ParagraphTriggers>();
     if(paragraph.IsEmpty())return result;
@@ -15,6 +33,7 @@ std::unique_ptr<ParagraphTriggers> WorldOptions::BeginParagraph(CLineList &parag
     CString &strCurrentLine=result->text;CPaneLine &StyledLine=result->styled;
 #include "trigger_assemble.inc"
     if(flags&(NOTE_OR_COMMAND|HORIZ_RULE))return result;
+    CheckMappingFailure(strCurrentLine);
     bool bNoLog=!m_bLogOutput,bChangedColour=false;
     m_bLineOmittedFromOutput=false;
 #include "trigger_dispatch.inc"

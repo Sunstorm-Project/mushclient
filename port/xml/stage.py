@@ -332,7 +332,13 @@ long WorldOptions::GetSoundStatus(short buffer){
   return soundBuffers->status(buffer-1);
 }
 """
-chunks += [logging,colour,session,sound]
+mapper=between('Mapping.cpp','void CMUSHclientDoc::AddToMap (','void CMUSHclientDoc::OnGameDomapperspecial')
+mapper=mapper.replace('  str.MakeLower ();','  if(onMap)onMap(str.str());\n  str.MakeLower ();')
+mapper+='#define OUTPUT_PREVIOUS_ONE'+read('Mapping.cpp').split('#define OUTPUT_PREVIOUS_ONE',1)[1]
+mapper=mapper.replace('Frame.SetStatusMessageNow','PortStatusMessage')
+mapper+=read('scripting/methods/methods_mapping.cpp').split('//    GetMappingString',1)[1].replace('_tcspbrk','strpbrk')
+store_var=between('mxp/mxpClose.cpp','    CVariable * variable_item;', '    // call script if required')
+chunks += [mapper,'void CMUSHclientDoc::StoreMxpVariable(const CString &strVariable,const CString &strText){\n'+store_var+'}\n',logging,colour,session,sound]
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);

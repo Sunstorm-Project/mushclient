@@ -318,7 +318,7 @@ public:
     void MXP_CloseOpenTags();
     void MXP_CloseAllTags();
     std::function<void(long,CLineList &)> retainedMxpLines;
-    std::function<void(const CString &,const CString &)> onMxpCloseTag;
+    std::function<void(const CString &,const CString &)> onMxpCloseTag,onMxpVariable;
     void RestoreMxpStyle(const CActiveTag &);
     bool BuildArgumentList(CArgumentList &,CString);
     void OpenMxpFormat(CString,bool);

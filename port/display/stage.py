@@ -117,6 +117,8 @@ support=support.replace('(pElement->iFlags & TAG_NOT_IMP) == 0','handlesMxpActio
 support=support.replace('!App.m_ElementMap.Lookup (strTag, pElement)', '!(pElement = findMxpTag(strTag)) || !handlesMxpAction(pElement->iAction)')
 support=support.replace('pElement->strName','pElement->pName').replace('pElement->strArgs','pElement->pArgs')
 support=support.replace('questionlist.GetCount () > 2','questionlist.IsEmpty () || questionlist.GetCount () > 2')
+var_action=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_VAR:', '          break;  // end of MXP_ACTION_VAR')+'          break;\n'
+effects+=var_action.replace('App.m_EntityMap.Lookup','globalEntities && globalEntities->Lookup')
 effects+=support
 mxp_version=re.search(r'^#define MXP_VERSION .*',read('mxp/mxpOpenAtomic.cpp'),re.M).group()
 effects=effects.replace('MUSHCLIENT_VERSION','VERSION_STRING').replace('CFormat (','TFormat (')

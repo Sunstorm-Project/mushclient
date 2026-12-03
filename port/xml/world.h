@@ -198,7 +198,24 @@ public:
     void SendPacket(const char *data,int size){if(onPacket)onPacket(std::string(data,size));}
     void DisplayMsg(const char *data,int size,int flags){if(onDisplay)onDisplay(std::string(data,size),flags);}
     void LogCommand(const char *);
-    void AddToMap(const char *text){if(onMap)onMap(text);}
+    CStringList m_strMapList;
+    bool m_bRemoveMapReverses=true,m_bShowingMapperStatus=false;
+    CString mappingPattern;
+    bool mappingPatternUtf8=false;
+    std::unique_ptr<t_regexp> mappingFailure;
+    void AddToMap(CString);
+    void CheckMappingFailure(const CString &);
+    void DrawMappingStatusLine();
+    CString CalculateSpeedWalkString(bool omitComments=false);
+    long AddToMapper(LPCTSTR,LPCTSTR);
+    long AddMapperComment(LPCTSTR);
+    long GetMappingCount();
+    NativeStringVariant GetMappingItem(long);
+    NativeStringVariant GetMappingString();
+    long DeleteLastMapItem();
+    long DeleteAllMapItems();
+    void EnableMapping(BOOL);
+    void StoreMxpVariable(const CString &,const CString &);
     void ShowQueuedCommands(){if(onQueueChanged)onQueueChanged(m_QueuedCommandsList.GetCount());}
     bool LoggingInput(){return m_log_input;}
     CString DoEvaluateSpeedwalk(LPCTSTR);

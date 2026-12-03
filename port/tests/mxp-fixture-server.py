@@ -34,6 +34,11 @@ def main():
             for enclosed in (b"inside", b"multiline", b"bounded"):
                 for handler in (b"world", b"plugin"):
                     expect(stream.readline(), handler + b"-" + enclosed + b"\r\n")
+            peer.sendall(b"\x1b[1z<v RoomName>Atrium {north}</v>\r\n")
+            for event in (b"world-variable", b"plugin-variable", b"entity-ready", b"north", b"east", b"west"):
+                expect(stream.readline(), event + b"\r\n")
+            peer.sendall(b"Gate 12 closed\r\ninspect mapper\r\n")
+            expect(stream.readline(), b"mapper-ready\r\n")
             # Open-mode VERSION must be ignored. Secure requests reply in wire order.
             peer.sendall(b"<version>\x1b[1z<support COLOR.fore 'color.*' send unknown>"
                          b"<version><support>")

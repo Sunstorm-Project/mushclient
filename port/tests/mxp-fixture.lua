@@ -23,3 +23,16 @@ function closed(tag,text)
   if tag == "strong" and text == "outside inside\r\nnext" then SendNoEcho("world-multiline") end
   if tag == "strong" and text == string.rep("x",1000) then SendNoEcho("world-bounded") end
 end
+
+function start_mapping()
+  EnableMapping(true)
+  assert(GetMapping() and GetMappingCount()==0)
+end
+
+function assigned(name,text)
+  if name~="mxp_roomname" then return end
+  assert(GetVariable(name)==text and GetEntity(name)=="")
+  assert(GetMappingCount()==1 and GetMappingItem(0)=="{Atrium (north)}")
+  assert(GetMappingString()=="{Atrium (north)}\r\n")
+  SendNoEcho("world-variable")
+end

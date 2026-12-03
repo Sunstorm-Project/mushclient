@@ -51,7 +51,9 @@ constants = [] # Shared original plugin names live together in the core unit.
 # implementation. Each Lua wrapper and table entry still comes from upstream.
 import re
 methods = (root / 'scripting/lua_methods.cpp').read_text()
-names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
+names = ['AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','GetMappingString',
+         'DeleteLastMapItem','DeleteAllMapItems','EnableMapping','GetMapping','SetMapping',
+         'Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
          'GetWorld', 'GetWorldById', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',

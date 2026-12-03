@@ -443,6 +443,15 @@ public:
             if(world->m_bPluginProcessesCloseTag)
                 world->SendToAllPluginCallbacks("OnPluginMXPcloseTag",mushworld::CFormat("%s,%s",(LPCTSTR)tag,(LPCTSTR)text),false);
         };
+        telnet->onMxpVariable=[this](const CString &name,const CString &text){
+            world->StoreMxpVariable(name,text);
+            if(world->m_dispidOnMXP_SetVariable!=mushworld::DISPID_UNKNOWN)
+                mushworld::InvokeWorldHandler(*world,world->m_dispidOnMXP_SetVariable,world->m_strOnMXP_SetVariable,
+                    "MXP set variable",CString("setting MXP variable ")+name,{}, {name.str(),text.str()});
+            if(world->m_bPluginProcessesSetVariable)
+                world->SendToAllPluginCallbacks("OnPluginMXPsetVariable",
+                    mushworld::CFormat("%s=%s",(LPCTSTR)name,(LPCTSTR)text),false);
+        };
         telnet->onMxpOpenTag=[this](const CString &tag,const CString &args,const CMUSHclientDoc::CArgumentList &parsed){
             if(world->m_bPluginProcessesOpenTag &&
                !world->SendToAllPluginCallbacks("OnPluginMXPopenTag",

@@ -1,9 +1,34 @@
 <muclient><plugin name="MXP_Acceptance" language="Lua" id="bb0011223344556677889900"/>
-<triggers><trigger name="incoming" match="Seen: *" enabled="y" script="received"/></triggers>
+<triggers><trigger name="incoming" match="Seen: *" enabled="y" script="received"/><trigger name="map" match="inspect mapper" enabled="y" script="inspect_map"/></triggers>
 <script><![CDATA[
 local started,entity=false,''
 function OnPluginMXPstart() started=true end
-function OnPluginMXPsetEntity(text) entity=text end
+function OnPluginMXPsetEntity(text)
+  entity=text
+  if text=="mxp_roomname=Atrium {north}" then
+    assert(GetEntity("mxp_roomname")=="Atrium {north}")
+    SendNoEcho("entity-ready")
+    SendNoEcho("north")
+    SendNoEcho("east")
+    SendNoEcho("west")
+  end
+end
+function OnPluginMXPsetVariable(text)
+  if text=="mxp_roomname=Atrium {north}" then
+    assert(GetVariable("mxp_roomname")==nil and GetEntity("mxp_roomname")=="")
+    SendNoEcho("plugin-variable")
+  end
+end
+function inspect_map()
+  assert(GetMappingCount()==1 and GetMappingItem(0)=="{Atrium (north)}")
+  assert(AddToMapper("enter","out")==0 and GetMappingItem(1)=="enter/out")
+  assert(AddMapperComment("gate")==0 and GetMappingItem(2)=="{gate}")
+  assert(DeleteLastMapItem()==0 and GetMappingCount()==2)
+  assert(DeleteAllMapItems()==0 and GetMappingCount()==0)
+  SetMapping(false)
+  assert(not GetMapping())
+  SendNoEcho("mapper-ready")
+end
 function OnPluginMXPopenTag(text)
   if text=="u,'plugin veto'" then Send('plugin-veto');return false end
   return true

@@ -95,6 +95,12 @@ public:
             if(tail==n)tail=previous;delete n;--count;return;
         }
     }
+    POSITION FindIndex(long index) const {
+        if(index<0 || static_cast<unsigned long>(index)>=count)return nullptr;
+        Node *node=head;
+        while(index--)node=node->next;
+        return node;
+    }
     POSITION GetHeadPosition() const { return head; }
     T GetNext(POSITION &pos) const { const Node *n=static_cast<const Node*>(pos); pos=n->next; return n->value; }
     T GetPrev(POSITION &pos) const { const Node *n=static_cast<const Node*>(pos);pos=n->prev;return n->value; }
