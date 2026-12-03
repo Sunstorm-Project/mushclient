@@ -158,6 +158,12 @@ from <https://www.lua.org/ftp/>. Set `LUA_SOURCE_ARCHIVE` to an existing verifie
 archive for offline builds; otherwise it downloads the release over HTTPS.
 The Lua regression covers original compatibility settings, integer formatting,
 varargs, binary strings, modules, runtime tracebacks and altered debug tables.
+When qualifying a system Lua library, run this test against its actual VM.
+Lua 5.1.5 with the Sunstorm package configuration enables Lua 5.0's implicit
+local `arg` table in vararg functions and provides `math.mod`. MUSHclient's
+configuration disables both. The parser creates the local variable, so removing
+legacy functions from the global environment cannot reproduce this behavior.
+The older C module entry point `luaL_openlib` remains enabled.
 The script regression covers original dotted lookup, numbered/named wildcards,
 style tables, string/boolean/numeric results, invocation counts, script timing
 including plugin contexts, compile/runtime errors, disabled callbacks and close.

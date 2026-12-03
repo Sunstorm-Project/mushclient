@@ -31,8 +31,12 @@ int main()
     luaL_openlibs(L);
     bool ok = run(L,
         "assert(_VERSION == 'Lua 5.1'); "
-        "assert(math.mod == nil); local ok,err=pcall(string.gfind); assert(not ok and err:find('renamed')); "
-        "assert(string.format('%d', 1099511627776) == '1099511627776'); "
+        "assert(math.mod == nil, 'legacy math.mod exposed'); "
+        "local ok,err=pcall(string.gfind); "
+        "assert(not ok and err:find('renamed'), 'legacy string.gfind enabled'); "
+        "assert(string.format('%d', 1099511627776) == '1099511627776', '64-bit integer format'); "
+        "local legacy=loadstring('return function(...) return arg end')(); "
+        "assert(legacy(1,2) == nil, 'implicit vararg table exposed'); "
         "local f=loadstring('return function(...) return arg, select(\"#\", ...) end')(); "
         "local a,n=f(1,nil,3); assert(a == nil and n == 3); "
         "local s='a'..string.char(0)..'b'; assert(#s == 3 and s:byte(3) == 98); "
