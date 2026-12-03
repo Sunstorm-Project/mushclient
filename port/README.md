@@ -80,6 +80,17 @@ World option storage has the original Solaris/Win32 ILP32 contract and is tested
 on the SPARC target. The native boundary deliberately rejects building that
 storage with an LP64 host ABI rather than silently misreading four-byte fields.
 
+## Local PennMUSH integration backend
+
+`port/tests/pennmush/` builds a pinned Linux test server under OrbStack with a
+persistent world volume and loopback-only port 4201. Its small sample world
+has two connected rooms, a described brass lantern and a normal test account.
+The backend verification checks login, movement, object inspection, speech,
+ANSI output and logout, including a repeat after a clean server restart.
+An SSH remote forward lets the restricted Solaris guest connect to the same
+loopback port. Credentials and generated login world files stay in private
+scratch storage outside this repository.
+
 ## Old QEMU runtime
 
 The tested guest has older compatibility/C++ runtime files. Its atomic helper
