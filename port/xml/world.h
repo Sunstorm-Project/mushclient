@@ -3,6 +3,7 @@
 #include "platform.h"
 #include "../display/display_boundary.h"
 #include "output_pane.h"
+#include "../time/time_boundary.h"
 #include <functional>
 #include <vector>
 #include <deque>
@@ -36,6 +37,7 @@ using DISPID=long;
 constexpr DISPID DISPID_UNKNOWN=-1;
 #define DECLARE_DYNAMIC(type) public:
 #include "automation_types.h"
+#include "timer_types.h"
 class NativeScriptEngine {
 public:
     virtual ~NativeScriptEngine()=default;
@@ -49,9 +51,10 @@ struct PluginImportContext {
     CString m_strLanguage="lua";
     CAliasMap m_AliasMap;CAliasArray m_AliasArray;CAliasRevMap m_AliasRevMap;
     CVariableMap m_VariableMap;
+    CTimerMap m_TimerMap;CTimerRevMap m_TimerRevMap;
     CTriggerMap m_TriggerMap;CTriggerArray m_TriggerArray;CTriggerRevMap m_TriggerRevMap;
     NativeScriptEngine *m_ScriptEngine=nullptr;
-    ~PluginImportContext(){DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);DELETE_MAP(m_VariableMap,CVariable);}
+    ~PluginImportContext(){DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);DELETE_MAP(m_VariableMap,CVariable);}
 };
 using CPlugin=PluginImportContext;
 using PluginListIterator=std::list<CPlugin*>::iterator;
@@ -153,7 +156,7 @@ public:
     void ColourNote(const char *,const char *,const char *);
     void PortCommandBuffer(const CString &);
     void PortNotepad(const CString &,const CString &,bool,bool);
-    void ShowStatusLine(bool){if(onStatus)onStatus(m_strStatusMessage);}
+    void ShowStatusLine(bool=false){if(onStatus)onStatus(m_strStatusMessage);}
     void WriteToLog(const char *text,int size=-1){if(m_logfile)std::fwrite(text,1,size<0?std::strlen(text):size,m_logfile);}
     long SetVariable(LPCTSTR,LPCTSTR);
     long Execute(LPCTSTR);
@@ -198,6 +201,25 @@ public:
 
 
 
+    CTimerMap m_TimerMap;CTimerRevMap m_TimerRevMap;
+    CTimerMap &GetTimerMap(){return m_CurrentPlugin?m_CurrentPlugin->m_TimerMap:m_TimerMap;}
+    CTimerRevMap &GetTimerRevMap(){return m_CurrentPlugin?m_CurrentPlugin->m_TimerRevMap:m_TimerRevMap;}
+    int m_iConnectPhase=eConnectNotConnected;
+    long m_iTimersFiredCount=0,m_iTimersFiredThisSessionCount=0;
+    CTime m_tStatusDisplayed=CTime::GetCurrentTime(),m_LastFlushTime=CTime::GetCurrentTime();
+    CString m_logfile_name;
+    std::function<void()> onReconnect,onReapChat;
+    std::function<void(CTimer *,const CString &)> onTimerScript;
+    void ReapDeletedChatSessions(){if(onReapChat)onReapChat();}
+    void ConnectSocket(){if(onReconnect)onReconnect();}
+    void PortStatusMessage(const CString &text){m_strStatusMessage=text;m_tStatusDisplayed=CTime::GetCurrentTime();if(onStatus)onStatus(text);}
+    bool PortTimerScript(CTimer *,const CString &);
+    void ResetOneTimer(CTimer *);void ResetAllTimers(CTimerMap &);
+    void OnGameResetalltimers();
+    void CheckTimerList(CTimerMap &);void CheckTimers();void SortTimers();
+    UINT Load_Timers_XML(CXMLelement &,unsigned long,unsigned long);
+    bool Load_One_Timer_XML(CXMLelement &,unsigned long,long,bool,unsigned long);
+    void Save_Timers_XML(CArchive &);void Save_One_Timer_XML(CArchive &,CTimer *);
     void SortTriggers();
     void SortAliases();
     long CheckObjectName(CString &,bool conform=true);
@@ -215,7 +237,7 @@ public:
     std::function<void(const std::string &)> onWarning;
     std::function<void(const std::string &,const std::string &)> onImportNote;
     WorldOptions();
-    ~WorldOptions() {DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
+    ~WorldOptions() {DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
     void SetModifiedFlag(BOOL flag=TRUE) {modified=flag;}
     long OnPortOptionChanged(int i,bool alpha) {if(onOptionChanged)onOptionChanged(i,alpha);return 0;}
     void HandleLoadException(const char *,CException *);

@@ -102,10 +102,9 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
         }
         m_cLastChar = static_cast<char>(c);
         data[written++] = m_cLastChar;
-        if(displayEnabled)DisplayByte(c);
+        if(displayEnabled){DisplayByte(c);DispatchDisplayLines();}
     }
-    if(onDisplayLine){for(auto &line:readyLines)onDisplayLine(std::move(line));}
-    readyLines.clear();
+    DispatchDisplayLines();
     return written;
 }
 
@@ -187,11 +186,17 @@ void CMUSHclientDoc::StartNewLine(bool hardReturn,int flags) {
     m_pCurrentLine->hard_return=hardReturn;
     RememberStyle(m_pCurrentLine->styleList.GetTail());
     // AddToLine still adjusts the previous line after StartNewLine returns.
-    // Keep ownership until the complete packet has finished processing.
+    // Keep ownership until AddToLine has finished processing the current byte.
     readyLines.push_back(std::move(currentLine));
     ++m_total_lines;
     currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
     m_pCurrentLine=currentLine.get();m_pCurrentLine->flags=flags;
+}
+void CMUSHclientDoc::DispatchDisplayLines(){
+    // The original AddToLine has finished moving styles before this notification.
+    // Deliver now, before consuming any later line from the same packet.
+    std::vector<std::unique_ptr<CLine>> ready;ready.swap(readyLines);
+    if(onDisplayLine)for(auto &line:ready)onDisplayLine(std::move(line));
 }
 void CMUSHclientDoc::DisplayByte(unsigned char c) {
     if(c=='\r')return;

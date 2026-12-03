@@ -7,14 +7,14 @@ not establish functional parity. The distribution package remains disabled.
 
 | Area | Original source | Native port state / remaining work |
 | --- | --- | --- |
-| World XML | `xml/`, `scriptingoptions.cpp` | Original parser/options, aliases/triggers/variables loaded. Original palette load/save tested. Includes, timers, macros, keypad and other sections remain. Whole-world Save disabled until lossless. |
+| World XML | `xml/`, `scriptingoptions.cpp` | Original parser/options, aliases/triggers/variables loaded. Original palette load/save tested. Original timers now load/save. Includes, macros, keypad and other sections remain. Whole-world Save disabled until lossless. |
 | Connections | `worldsock.cpp`, `doc.cpp` | Native nonblocking IPv4 TCP boundary works. TLS, proxies, compressed receive/inflate and complete connection lifecycle remain. MCCP explicitly declined. |
 | Telnet | `telnet_phases.cpp` | Original negotiation handlers active for supported options; NAWS/TTYPE tested. Plugin callbacks, full charset conversion and dynamic terminal geometry remain. |
 | Output and ANSI | `ansi.cpp`, `Line.cpp`, `doc.cpp`, `OtherTypes.h` | Original ANSI/style/line and AddToLine wrapping active; packet-split regressions and native colour/style/word-wrap rendering checked. Reflow, full display processing, text selection/search/copy, output fonts and notifications remain. |
 | MXP / Pueblo | `mxp/` | Parsing, entities, tags, hyperlinks, menus, action dispatch and rendering remain; current hooks do not implement MXP. |
 | Aliases / variables | `evaluate.cpp`, `scripting/methods/` | Original evaluator/sender/variables active; scripts explicitly unavailable. Plugin-context storage is not plugin loading. |
 | Triggers | `evaluate.cpp`, `ProcessPreviousLine.cpp`, `doc.cpp` | Original sequence dispatcher active: actions, colour/style matching, restyling, omission/replacement, multiline, keep-evaluating and one-shot cleanup tested. Native plugin-context ordering tested; scripts/audio and full receive/plugin callbacks remain. |
-| Timers | `timers.cpp`, `TimerWnd.cpp` | Original command queue timer works. World timers, schedules, persistence and scripted actions remain. |
+| Timers | `timers.cpp`, `TimerWnd.cpp`, `mcdatetime.cpp` | Original queue and world scheduling/actions active: interval/offset, at-time, enable/disable, active-closed, XML roundtrip, one-shot and plugin-context handling tested. Scripted callbacks await engine integration. |
 | Command input | `sendvw.cpp`, `doc.cpp` | Basic input/clipboard, stacking, aliases and speedwalk work. History, auto-say, macros, accelerators/keypad, completion and full editing behavior remain. |
 | Mapping | `mapping.cpp`, `lua/mapper.lua` | Original speedwalk direction/expansion/reversal active. Mapper recording/editor, databases and graphical mapper dependencies remain. |
 | Scripting | `scripting/`, `lua/` | Lua engine, world API bindings, callbacks, modules and platform adapters remain. Windows Active Scripting languages need an explicit compatibility solution; availability must not be silently equated with Lua. |

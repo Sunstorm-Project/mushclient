@@ -130,6 +130,11 @@ public:
     UINT Read(void *data,UINT size) { return static_cast<UINT>(std::fread(data,1,size,file)); }
     CString GetFilePath() const { return path; }
 };
+class CTimeSpan {
+    double seconds;
+public: explicit CTimeSpan(double value):seconds(value){}
+    double GetTotalSeconds() const{return seconds;}
+};
 class CTime {
     std::time_t value=0;
 public:
@@ -144,6 +149,7 @@ public:
     CString Format(const char *format) const { char buf[128]; auto t=std::localtime(&value); if(!t||!std::strftime(buf,sizeof buf,format,t))return ""; return buf; }
     std::time_t GetTime() const { return value; }
 };
+inline CTimeSpan operator-(const CTime &a,const CTime &b){return CTimeSpan(std::difftime(a.GetTime(),b.GetTime()));}
 constexpr COLORREF RGB(unsigned r,unsigned g,unsigned b) { return (r&255)|((g&255)<<8)|((b&255)<<16); }
 constexpr unsigned GetRValue(COLORREF c) {return c&255;}
 constexpr unsigned GetGValue(COLORREF c) {return (c>>8)&255;}
@@ -170,6 +176,8 @@ public:
     ~CMUSHclientApp() { DELETE_MAP(m_ColoursMap,CColours); }
     bool m_bRegexpMatchEmpty=UpstreamRegexpMatchEmptyDefault();
     long long m_iCounterFrequency=1000000000;
+    unsigned m_nTimerInterval=0;
+    bool m_bReconnectOnLinkFailure=false;
     long long m_nUniqueNumber=0;
     long long GetUniqueNumber() {return m_nUniqueNumber++;}
     CString GetUniqueString();

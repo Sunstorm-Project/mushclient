@@ -44,11 +44,11 @@ for name in field_names:
     fields.append(f'    {matches[0]} {name}{{}};\n')
 (out/'world_fields.h').write_text('// Generated from original doc.h; do not edit.\n'+''.join(fields))
 constants=between('doc.h','#define OPT_CUSTOM_COLOUR','// for Lua tables mainly')
-needed={'eUnknownActionSource','eKeepEvaluatingTriggers','eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE','MAC_QUIT','eKeypad_0','SEND_NOW'}
+needed={'eConnectNotConnected','eUnknownActionSource','eKeepEvaluatingTriggers','eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE','MAC_QUIT','eKeypad_0','SEND_NOW'}
 for source in ['OtherTypes.h','doc.h','stdafx.h']:
     for enum in re.findall(r'enum\s*\{[^}]*\}\s*;',read(source)):
         if any(re.search(r'\b'+name+r'\b',enum) for name in needed):constants+='\n'+enum
-    for name in ['DEFAULT_ALIAS_SEQUENCE','DEFAULT_TRIGGER_SEQUENCE','DEFAULT_CHAT_PORT','MAX_CUSTOM','MAX_LINE_WIDTH','NOSOUNDLIT','PLUGIN_UNIQUE_ID_LENGTH','LOAD_INCLUDE','ENDLINE','MAX_RECENT_LINES','SAMECOLOUR','HILITE','UNDERLINE','BLINK','INVERSE','MAX_EXECUTION_DEPTH','ALIASES_USE_UTF8','COMMAND_QUEUE_TIMER_ID','QUEUE_WITH_ECHO','QUEUE_WITHOUT_ECHO','IMMEDIATE_WITH_ECHO','IMMEDIATE_WITHOUT_ECHO','NO_COLOUR','OTHER_CUSTOM']:
+    for name in ['DEFAULT_ALIAS_SEQUENCE','DEFAULT_TRIGGER_SEQUENCE','DEFAULT_CHAT_PORT','MAX_CUSTOM','MAX_LINE_WIDTH','NOSOUNDLIT','PLUGIN_UNIQUE_ID_LENGTH','LOAD_INCLUDE','ENDLINE','MAX_RECENT_LINES','SAMECOLOUR','HILITE','UNDERLINE','BLINK','INVERSE','MAX_EXECUTION_DEPTH','ALIASES_USE_UTF8','COMMAND_QUEUE_TIMER_ID','QUEUE_WITH_ECHO','QUEUE_WITHOUT_ECHO','IMMEDIATE_WITH_ECHO','IMMEDIATE_WITHOUT_ECHO','NO_COLOUR','OTHER_CUSTOM','MIN_TIMER_INTERVAL']:
         for define in re.findall(r'^#define\s+'+name+r'\b[^\n]*',read(source),re.M):constants+='\n'+define
 constants+='\n'+re.search(r'const int VERSION\s*=\s*\d+;',read('doc.h')).group(0)+'\n#define DEFAULT_CHARSET 1\n#define FW_DONTCARE 0\n#define ENDLINE "\\r\\n"\n'
 constants+='\n'+''.join('using ::'+name+';\n' for name in re.findall(r'const int (\w+)\s*=',between('OtherTypes.h','const int COMMENT =','class CLine')))
@@ -57,6 +57,7 @@ for define in re.findall(r'^#define\s+XML_\w+[^\n]*',read('doc.h'),re.M):constan
 for define in re.findall(r'^#define\s+TRIGGER_MATCH_\w+[^\n]*',read('OtherTypes.h'),re.M):constants+='\n'+define
 (out/'world_constants.h').write_text('#pragma once\n'+constants+'\n#include "scripting/errors.h"\n')
 automation_types=between('OtherTypes.h','class CAlias : public CObject','//  CTimer')
+(out/'timer_types.h').write_text(between('OtherTypes.h','class CTimer : public CObject','//  CVariable'))
 (out/'automation_types.h').write_text('// Original alias, trigger and variable data model.\n'+automation_types+between('OtherTypes.h','class CVariable : public CObject','//  CMud')+between('OtherTypes.h','// for storing map directions, and inverses of them','/*'))
 (out/'script_context.h').write_text(between('doc.h','class ScriptItem \n','class OneShotItem \n'))
 (out/'alias_context.h').write_text(between('doc.h','class OneShotItem \n','// option get/set stuff'))
@@ -108,7 +109,22 @@ chunks += [
  between('doc.cpp','long CMUSHclientDoc::CheckObjectName (','void CMUSHclientDoc::OnConnectDisconnect'),
  between('doc.cpp','int CompareTrigger (','// CTime:Format only allows'),
 ]
+timer_check=between('timers.cpp','void CMUSHclientDoc::CheckTimerList (','void CMUSHclientDoc::CheckTimers')
+chat=between('timers.cpp','// check for deleted chat sessions','  set <string> firedTimersList;')
+timer_check=timer_check.replace(chat,'  ReapDeletedChatSessions();\n\n')
+script=between('timers.cpp','// invoke script subroutine, if any','    // If they passed the wrong arguments')
+timer_check=timer_check.replace(script,'    if (PortTimerScript(timer_item,strTimerName))continue;\n\n')
+timer_tick=between('timers.cpp','void CMUSHclientDoc::CheckTimers ()','void CMUSHclientDoc::CheckTickTimers ()')
+assert timer_tick.count('Frame.SetStatusMessage (Translate ("Reconnecting ..."));')==1
+timer_tick=timer_tick.replace('Frame.SetStatusMessage (Translate ("Reconnecting ..."));','PortStatusMessage ("Reconnecting ...");')
 chunks += [
+ 'unsigned long CTimer::nNextCreateSequence = 0;',
+ between('timers.cpp','void CMUSHclientDoc::ResetOneTimer (','void CMUSHclientDoc::CheckTimerList ('),timer_check,timer_tick,
+ between('timers.cpp','void CMUSHclientDoc::OnGameResetalltimers()','void CMUSHclientDoc::OnUpdateGameResetalltimers'),
+ between('timers.cpp','void  CMUSHclientDoc::SortTimers (','// end of CMUSHclientDoc::SortTimers')+'// end of CMUSHclientDoc::SortTimers',
+ between('xml/xml_load_world.cpp','UINT CMUSHclientDoc::Load_Timers_XML','// end of CMUSHclientDoc::Load_One_Timer_XML')+'// end of CMUSHclientDoc::Load_One_Timer_XML',
+ between('xml/xml_load_world.cpp','bool CTimer::operator==','UINT CMUSHclientDoc::Load_World_XML'),
+ between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Timers_XML','// end of CMUSHclientDoc::Save_One_Timer_XML')+'// end of CMUSHclientDoc::Save_One_Timer_XML',
  between('ProcessPreviousLine.cpp','static inline unsigned short get_foreground','// shared stuff for logging'),
  between('ProcessPreviousLine.cpp','void CMUSHclientDoc::ProcessOneTriggerSequence (','// end of CMUSHclientDoc::ProcessOneTriggerSequence')+'// end of CMUSHclientDoc::ProcessOneTriggerSequence',
  between('doc.cpp','bool CMUSHclientDoc::FindStyle (','bool CMUSHclientDoc::CheckConnected'),

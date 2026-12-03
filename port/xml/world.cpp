@@ -61,3 +61,15 @@ void WorldOptions::PortNotepad(const CString &title,const CString &text,bool rep
     else ColourNote("white","red","The notepad service is not attached.");
 }
 }
+
+namespace mushworld {
+bool WorldOptions::PortTimerScript(CTimer *timer,const CString &name){
+    if(timer->strProcedure.IsEmpty())return false;
+    if(!onTimerScript){
+        if(m_bWarnIfScriptingInactive)ColourNote("white","red","Timer script cannot execute because scripting is not available in this build.");
+        return true;
+    }
+    timer->bExecutingScript=true;int source=m_iCurrentActionSource;m_iCurrentActionSource=eTimerFired;
+    onTimerScript(timer,timer->strLabel.IsEmpty()?name:timer->strLabel);m_iCurrentActionSource=source;timer->bExecutingScript=false;return false;
+}
+}

@@ -193,6 +193,7 @@ public:
     // Optional native display sink; ANSI interpretation uses the original engine.
     void EnableDisplay();
     void DisplayByte(unsigned char c);
+    void DispatchDisplayLines();
     void StartNewLine(bool hardReturn,int flags);
     void StartNewLine_KeepPreviousStyle(int flags);
     std::vector<std::unique_ptr<CLine>> readyLines;

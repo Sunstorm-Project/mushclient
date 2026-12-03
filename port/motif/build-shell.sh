@@ -10,12 +10,13 @@ core="$stage/xml"
 mkdir -p "$core"
 python3 "$root/port/xml/stage.py" "$core"
 python3 "$root/port/display/stage.py" "$core"
+python3 "$root/port/time/stage.py" "$core"
 python3 "$root/port/resources/stage-menu.py" "$core/world_menu.h"
 cp "$root/telnet_phases.cpp" "$stage/"
 cp "$root/port/telnet/doc.h" "$stage/"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
 flags=(--sysroot="$SYSROOT" -std=c++17 -DSPARC_SOLARIS7_PORT -Wno-write-strings -Wno-invalid-offsetof -Wno-register
- -I"$root/port" -I"$root/port/display" -I"$root/port/telnet" -I"$root/port/xml" -I"$root/port/core" -I"$core" -I"$root" -I"$SYSROOT/opt/sst/include" -I"$SYSROOT/usr/dt/include")
+ -I"$root/port" -I"$root/port/display" -I"$root/port/time" -I"$root/port/telnet" -I"$root/port/xml" -I"$root/port/core" -I"$core" -I"$root" -I"$SYSROOT/opt/sst/include" -I"$SYSROOT/usr/dt/include")
 # The Telnet boundary expects the small MFC value/string umbrella, not MFC UI.
 objects=()
 for unit in "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$root/port/motif/main.cpp"; do
@@ -23,7 +24,7 @@ for unit in "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$root/port/m
  "$CXX" "${flags[@]}" -include "$root/port/stdafx.h" -c "$unit" -o "$obj"
  objects+=("$obj")
 done
-for unit in "$core/output_model.cpp" "$core/output_palette.cpp" "$core/output_pane.cpp" "$core/output_original.cpp" "$core/output_color.cpp" "$core/xmlparse.cpp" "$core/helpers.cpp" "$core/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$core/world_helpers.cpp" "$root/port/xml/platform.cpp" "$root/port/xml/world.cpp" "$core/upstream_regexp.cpp" "$root/port/core/regexp.cpp" "$root/port/solaris/startup.cpp"; do
+for unit in "$core/timer_datetime.cpp" "$core/output_model.cpp" "$core/output_palette.cpp" "$core/output_pane.cpp" "$core/output_original.cpp" "$core/output_color.cpp" "$core/xmlparse.cpp" "$core/helpers.cpp" "$core/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$core/world_helpers.cpp" "$root/port/xml/platform.cpp" "$root/port/xml/world.cpp" "$core/upstream_regexp.cpp" "$root/port/core/regexp.cpp" "$root/port/solaris/startup.cpp"; do
  obj="/opt/output/native-core-$(basename "$unit" .cpp).o"
  "$CXX" "${flags[@]}" -c "$unit" -o "$obj"; objects+=("$obj")
 done

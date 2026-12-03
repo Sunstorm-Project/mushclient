@@ -91,6 +91,22 @@ int main() {
         }
     }
     {
+        CMUSHclientDoc doc;doc.EnableDisplay();bool deliveredBeforeNextLine=false;
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){
+            if(std::string(line->text,line->len)=="first")deliveredBeforeNextLine=doc.m_pCurrentLine->len==0;
+        };
+        std::string packet="first\npartial";doc.FilterTelnet(&packet[0],packet.size());
+        if(!deliveredBeforeNextLine){std::fprintf(stderr,"Completed line was delivered after later packet text\n");return 1;}
+    }
+    {
+        CMUSHclientDoc doc;doc.EnableDisplay();std::string complete;
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){complete.append(line->text,line->len);};
+        std::string packet="prompt> ";doc.FilterTelnet(&packet[0],packet.size());
+        if(!complete.empty())return 1;
+        doc.StartNewLine(true,0);doc.DispatchDisplayLines();
+        if(complete!="prompt> "||doc.m_pCurrentLine->len){std::fprintf(stderr,"Pending line boundary failed\n");return 1;}
+    }
+    {
         CMUSHclientDoc doc;
         doc.m_zCompress.zalloc=countedAlloc;
         doc.m_zCompress.zfree=countedFree;

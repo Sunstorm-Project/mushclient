@@ -60,7 +60,7 @@ sysroot, native Solaris Motif/X11 headers and staged C++/iconv/zlib dependencies
 
 The source mount must identify this focused checkout and should be read-only.
 Use an isolated `/opt/output`. The outputs are `mushclient` and
-`test-binaries/{telnet,xml,world,regexp,send,command,trigger}-test`. Cross-compilation does not execute
+`test-binaries/{telnet,xml,world,regexp,send,command,trigger,time,timer}-test`. Cross-compilation does not execute
 those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 
 ```
@@ -71,15 +71,18 @@ those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 ./test-binaries/send-test
 ./test-binaries/command-test /tmp/mush-command-test.mcl
 ./test-binaries/trigger-test /tmp/mush-trigger-test.mcl
+./test-binaries/time-test
+./test-binaries/timer-test /tmp/mush-timer-test.mcl
 ```
 
-The XML, world, command and trigger `.mcl` arguments are disposable scratch filenames, not existing worlds.
+The XML, world, command, trigger and timer `.mcl` arguments are disposable scratch filenames, not existing worlds.
 They are overwritten by the regressions.
 
 Host checks:
 
 ```
 port/tests/run-telnet.sh
+port/tests/run-time.sh
 port/tests/run-xml.sh
 port/tests/run-regexp.sh
 bash -n port/motif/build-shell.sh
@@ -196,8 +199,8 @@ reproduced the previous leak before the fix.
 
 The regressions exercise original alias/trigger/variable load-save roundtrips,
 wildcard captures, variable/name/clipboard expansion, and trigger evaluation.
-Alias command execution and native incoming trigger actions are active. Timers,
-script engines and plugin loading remain unavailable; the UI states that limitation. Native
+Alias command execution and native incoming trigger actions are active. World timer scheduling and actions are active.
+Script engines and plugin loading remain unavailable; the UI states that limitation. Native
 plugin storage contexts let the unchanged evaluator preserve plugin ordering and
 map selection, but do not constitute a plugin loader or scripting engine.
 Unavailable scripts report that they cannot execute.
@@ -222,7 +225,7 @@ Next original components to connect:
 * Complete original display/receive processing, reflow, selection,
   search, output-font handling and trigger integration around the now-active
   original ANSI/line/style model.
-* Timers, macros, includes and complete document serialization.
+* Macros, includes and complete document serialization.
 * Existing Lua/plugin engine and native adapters for its platform services.
 * Audio/MSP, miniwindows/graphics, MXP, chat and the remaining scripting APIs.
   See [the source-based functionality audit](FEATURES.md) for their dependencies.
@@ -262,8 +265,9 @@ for these colours, backgrounds, underline, strikeout, carryover and pending prom
 The original `AddToLine` and `StartNewLine_KeepPreviousStyle` now accumulate and
 wrap incoming text, preserving word-wrap, paragraph-indent and style-run movement.
 Native line allocation and notifications remain separate. Completed lines are
-published only after packet processing, because the original wrap routine can
-adjust the previous line after allocating its successor. The UTF-8 length adapter
+published after the current byte finishes, because the original wrap routine can
+adjust the previous line after allocating its successor. They are delivered before
+reading subsequent packet text, matching the original trigger timing. The UTF-8 length adapter
 uses UTF-16 counts, including surrogate pairs, rather than byte counts; ASCII
 length queries avoid opening an encoding converter.
 
@@ -291,3 +295,37 @@ and pasting a trigger-captured wildcard from the Motif clipboard.
 Trigger scripts, audio, Lua deferred-style metadata and recursive simulated-input
 processing remain dependent on the pending script/audio/full-receive integration.
 Native plugin storage contexts are tested; a plugin loader is still required.
+
+
+## Original timer checkpoint
+
+`port/time/stage.py` imports the original `mcdatetime.h/.cpp`; native adapters
+provide its Windows calendar/local-time/counter services. The OLE calendar
+contract is documented by [Microsoft](https://learn.microsoft.com/en-us/cpp/atl-mfc-shared/reference/coledatetime-class).
+The original `ResetOneTimer`, `ResetAllTimers`, `CheckTimerList`, `CheckTimers`,
+`SortTimers`, reset-menu action and timer XML load/save routines are compiled.
+Only Windows chat cleanup, status UI and script invocation are routed to native
+services. Script invocation remains unavailable until an engine is connected.
+The Xt timeout uses the original 100 ms default and configured interval semantics.
+
+The first Solaris clock regression failed because the new output adapter called
+native `clock_gettime` with the compatibility `CLOCK_MONOTONIC` id. A same-linkage
+probe returned `EINVAL`, while a probe linked directly to libsolcompat used its
+working wrapper. The native adapter now uses Solaris `gethrtime`, as the existing
+regexp adapter already did; [the Solaris contract](https://docs.oracle.com/cd/E19455-01/806-0627/6j9vhfmt5/index.html)
+specifies monotonic nanoseconds. This changes no shared library or guest package.
+
+The date/time test covers documented OLE examples, Gregorian leap validation,
+calendar fields beyond 32-bit `time_t`, fractional spans and an advancing clock.
+The timer regression covers original XML roundtrip, interval/offset, daily rollover,
+closed-world eligibility, enable/disable, rescheduling, one-shot variable actions,
+and plugin-context cleanup. The CDE fixture fired a real wire action with CRLF,
+showed one-shot/periodic notes, stopped connected-only actions on disconnect and
+continued active-closed actions.
+
+A receive-ordering regression failed before the callback boundary fix and passed
+afterward. Native note/echo output now terminates a pending normal line before
+printing, following original `DisplayMsg` behavior (with the keep-commands-on-line
+exception). A timer-note fixture verified that this triggers and omits a pending
+prompt before displaying the note. Complete input/output presentation and Lua
+reentrancy remain part of the remaining integration work.
