@@ -24,6 +24,26 @@ int main(){
     world.onScriptError=[&](const CString &text){error=text.str();};
     CScriptEngine engine(world);
     require(!engine.CreateScriptEngine(),"standalone Lua engine creation");
+    require(!engine.Parse(
+        "assert(require('bit')==bit and require('rex')==rex and require('lpeg')==lpeg); "
+        "assert(bit.band(255,170,15)==10 and bit.bor(1,2,4)==7 and bit.xor(255,15)==240); "
+        "assert(bit.shl(1,40)==1099511627776 and bit.shr(1099511627776,40)==1); "
+        "assert(bit.ashr(-8,2)==-2 and bit.mod(17,5)==2); "
+        "assert(bit.test(66,64,2) and not bit.test(2,3) and bit.clear(273,1,16)==256); "
+        "assert(bit.tostring(0,36)=='0' and bit.tostring(-255,16)=='-FF'); "
+        "assert(bit.tonumber('ABCDEF',16)==11259375); "
+        "assert(bit.tonumber(bit.tostring(281474976710656,36),36)==281474976710656); "
+        "assert(not pcall(bit.tonumber,'G',16) and not pcall(bit.tostring,1,37)); "
+        "local re=rex.new('(?<item>[a-z]+)=(\\\\d+)'); "
+        "local first,last,captures=re:match('torch=42'); "
+        "assert(first==1 and last==8 and captures[1]=='torch' and captures[2]=='42'); "
+        "assert(re:match('no match')==nil); "
+        "local P,R,C,Ct=lpeg.P,lpeg.R,lpeg.C,lpeg.Ct; "
+        "local word=C(R('az')^1); local grammar=Ct(word*(P(',')*word)^0)*-P(1); "
+        "local words=lpeg.match(grammar,'torch,lantern'); "
+        "assert(#words==2 and words[1]=='torch' and words[2]=='lantern'); "
+        "assert(lpeg.match(grammar,'torch,42')==nil and lpeg.version()=='1.0.0')",
+        "Bundled Lua modules"),"original bit, PCRE rex and LPeg modules");
     require(!engine.Parse("check(error_code.eOK); local ok,err=pcall(os.exit,0); "
         "assert(not ok and err:find('not implemented in MUSHclient')); "
         "ok,err=pcall(io.popen,'unused'); assert(not ok and err:find('not implemented in MUSHclient'))",

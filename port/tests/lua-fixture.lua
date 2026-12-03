@@ -16,6 +16,9 @@ local function tracked(name, callback)
 end
 
 on_world_open = tracked("open", function()
+  assert(require("bit") == bit and bit.shl(1, 40) == 1099511627776)
+  assert(require("rex") == rex and rex.new("^torch$"):match("torch") == 1)
+  assert(require("lpeg") == lpeg and lpeg.match(lpeg.P("torch"), "torch") == 6)
   ColourNote("cyan", "black", "LUA_WORLD_OPEN")
   record("open")
 end)

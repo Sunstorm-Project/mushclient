@@ -30,5 +30,11 @@ for source in "$source_dir"/*.c; do
     ${CC:-cc} ${CFLAGS:--O2} -DSPARC_SOLARIS7_PORT -DLUA_USE_POSIX \
         -DLUA_USE_DLOPEN -c "$source" -o "$object"
 done
+python3 "$root/port/lua/stage-modules.py" "$output/modules"
+for source in "$output/modules"/*.c; do
+    object="$output/objects/module-$(basename "$source" .c).o"
+    ${CC:-cc} ${CFLAGS:--O2} -std=gnu99 -DSPARC_SOLARIS7_PORT \
+        -I"$source_dir" -I"$root/pcre" -c "$source" -o "$object"
+done
 rm -f "$output/libmush-lua.a"
 ${AR:-ar} rcs "$output/libmush-lua.a" "$output"/objects/*.o

@@ -36,7 +36,11 @@ Telnet, trigger, alias, or script engines.
 * `port/lua/`: builds the official Lua 5.1.4 VM matching the original public
   headers, using MUSHclient's original `luaconf.h` settings. The Solaris branch
   changes only the Windows 64-bit integer formatting spelling to `long long`
-  and `%ll`; the SPARC target remains ILP32. `stage.py` imports the original
+  and `%ll`; the SPARC target remains ILP32. The original bundled `rex`, `bit`
+  and LPeg 1.0.0 libraries are built from the repository sources and registered
+  before sandbox and world scripts run. `stage-modules.py` adapts include paths
+  and Microsoft's 64-bit integer/conversion spellings; bit operations retain
+  their original 64-bit operands within the 32-bit process. `stage.py` imports the original
   protected-call/traceback helpers and original `ParseLua`, dotted function
   lookup, both `ExecuteLua` overloads, and close routines. Native code supplies
   state lifetime and error notification. Callback marshaling is tested with
@@ -147,6 +151,9 @@ Script lifecycle checks cover file startup, global entry lookup, real named
 alias/trigger/timer callbacks, missing-script one-shot behavior, reload into a
 fresh VM, document access during finalization, parse-error shutdown and the
 original standard-library overrides.
+Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
+and complete-input grammar rejection, bit operations above bit 31, signed
+shifts, radix roundtrips, validation errors and `require` table identity.
 
 For a native app/socket smoke test, `port/tests/lua-fixture.mcl` and
 `lua-fixture.lua` use only a credential-free guest-loopback peer. The canonical

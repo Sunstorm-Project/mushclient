@@ -35,7 +35,7 @@ for unit in "$core/timer_datetime.cpp" "$core/output_model.cpp" "$core/output_pa
  obj="/opt/output/native-core-$(basename "$unit" .cpp).o"
  "$CXX" "${flags[@]}" -c "$unit" -o "$obj"; objects+=("$obj")
 done
-"$CXX" --sysroot="$SYSROOT" "${objects[@]}" /opt/output/pcre/libmush-pcre.a /opt/output/lua/libmush-lua.a \
+"$CXX" --sysroot="$SYSROOT" "${objects[@]}" /opt/output/lua/libmush-lua.a /opt/output/pcre/libmush-pcre.a \
  -L"$SYSROOT/opt/sst/lib" -L"$SYSROOT/usr/dt/lib" -L"$SYSROOT/usr/openwin/lib" \
  -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
  -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/dt/lib:/usr/openwin/lib,-init,sst_sol7_run_init_array \

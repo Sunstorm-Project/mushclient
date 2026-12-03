@@ -1,4 +1,9 @@
 #include "engine.h"
+extern "C" {
+int luaopen_rex(lua_State *);
+int luaopen_bits(lua_State *);
+int luaopen_lpeg(lua_State *);
+}
 namespace mushworld {
 CScriptEngine::CScriptEngine(WorldOptions &doc):CScriptEngine(&doc,"lua") {}
 CScriptEngine::CScriptEngine(WorldOptions *doc,const CString &language):m_pDoc(doc),m_strLanguage(language) {}
@@ -14,6 +19,10 @@ bool CScriptEngine::CreateScriptEngine() {
     lua_pushlightuserdata(L,m_pDoc);
     lua_setfield(L,LUA_REGISTRYINDEX,"mushclient.document");
     CallLuaCFunction(L,RegisterNativeLuaRoutines);
+    CallLuaCFunction(L,luaopen_rex);
+    CallLuaCFunction(L,luaopen_bits);
+    CallLuaCFunction(L,luaopen_lpeg);
+    lua_settop(L,0);
     CallLuaCFunction(L,DisableDLLs);
     InitializeLuaEnvironment(*this);
     return false;
