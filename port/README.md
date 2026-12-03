@@ -46,12 +46,20 @@ Telnet, trigger, alias, or script engines.
   SetAlphaOption, and GetWorld/GetWorldById. The original
   global fallback, world userdatum dispatch, stale-world checks, error codes
   and trigger/alias/timer/send-to constants are reused. Remaining world APIs
-  and lifecycle attachment are pending; world scripts are not enabled yet.
+  remain pending. World Lua scripts now load through the original file-loader
+  flow, with original global/item entry-point lookup, named alias/trigger/timer
+  invocation and open/connect/disconnect/close events. The native file watcher
+  invokes the original reload policy, and the original Reprocess Script File
+  menu command is connected. Focus/save/MXP event delivery remains pending.
   `port/xml/script_value.h` owns native text results for the original
   EMPTY/NULL/BSTR-returning methods. Their original Lua conversion arms are
   reused; this is internal text storage, not an external COM ABI.
   Note/Tell, ColourNote/ColourTell, note colour/style controls and Lua print
   wrappers also use the original implementations, with native output callbacks.
+  Original `check`, sandbox initialization, package-library preference and the
+  `os.exit`/`io.popen` overrides are restored. The native debugger dialog and
+  bundled extension modules remain pending. Native engine ownership closes Lua
+  while document data and output widgets are still alive.
 * `port/xml/world.h`: native document and notification boundary. The general
   world loader still performs the original validation, defaults handling,
   password encoding, comments and duplicate-world-ID handling. Original colour
@@ -135,6 +143,21 @@ They distinguish missing variables from empty strings, preserve UTF-8 text,
 and exercise original plugin variable isolation and protected option access.
 The Telnet/output regression checks partial Tell composition, note colours and
 styles, newline handling, startup note deferral, and interrupted ANSI state.
+Script lifecycle checks cover file startup, global entry lookup, real named
+alias/trigger/timer callbacks, missing-script one-shot behavior, reload into a
+fresh VM, document access during finalization, parse-error shutdown and the
+original standard-library overrides.
+
+For a native app/socket smoke test, `port/tests/lua-fixture.mcl` and
+`lua-fixture.lua` use only a credential-free guest-loopback peer. The canonical
+test build also produces `test-binaries/lua-fixture-server`. Copy these three
+files beside the app, create a fresh marker directory, and start the peer.
+Run the app from that directory with `MUSHCLIENT_AUTOCONNECT=127.0.0.1:4057` and
+`MUSHCLIENT_TEST_MARKER_DIR` set to the marker directory. The peer must receive
+LUA_CONNECTED_MARKER, LUA_ALIAS_MARKER, LUA_TRIGGER_MARKER and LUA_TIMER_MARKER.
+The marker directory records open/connect/alias/trigger/timer and any callback
+errors; peer exit and normal window close add disconnect and close markers.
+Do not connect worlds containing credentials to this diagnostic peer.
 
 ## Local PennMUSH integration backend
 

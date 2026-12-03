@@ -43,6 +43,12 @@ class NativeScriptEngine {
 public:
     virtual ~NativeScriptEngine()=default;
     virtual bool Parse(const CString &,const CString &)=0;
+    virtual DISPID GetDispid(const CString &)=0;
+    virtual bool IsLua()=0;
+    virtual bool CreateScriptEngine()=0;
+    virtual bool ExecuteLua(DISPID &,LPCTSTR,unsigned short,LPCTSTR,LPCTSTR,
+        list<double> &,list<string> &,long &,const t_regexp * = nullptr,
+        map<string,string> * = nullptr,CPaneLine * = nullptr,bool * = nullptr)=0;
 };
 // Native storage boundary for the original evaluator's plugin context. Loading
 // plugins and attaching the original script engine are separate, pending work.
@@ -149,6 +155,31 @@ public:
     std::function<void(const CString &)> onTell;
     std::function<void(int)> onNewLineColour;
     std::function<void(const CString &)> onScriptError;
+#include "script_entry_fields.h"
+    std::unique_ptr<NativeScriptEngine> m_nativeScriptOwner;
+    CString m_strScript;
+    bool m_bSyntaxErrorOnly=false,m_bInScriptFileChanged=false;
+    CTime m_timeScriptFileMod;
+    std::function<void(bool)> onScriptWatch;
+    std::function<bool(const CString &)> onConfirmScriptReload;
+    bool CreateScriptEngine();
+    void DisableScripting(){
+        if(onScriptWatch)onScriptWatch(false);
+        m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();
+    }
+    void CreateMonitoringThread(){if(onScriptWatch)onScriptWatch(true);}
+    bool ConfirmScriptReload(const CString &text){return onConfirmScriptReload?onConfirmScriptReload(text):false;}
+    void OnScriptFileChanged(bool=false);
+    void OnGameReloadScriptFile();
+    bool SeeIfHandlerCanExecute(const CString &);
+    DISPID GetProcedureDispid(const CString &,const CString &,const CString &,CString &);
+    DISPID GetProcedureDispidHelper(const CString &,const CString &,const CString &,CString &);
+    void FindGlobalEntryPoints(CString &);
+    bool FindAllEntryPoints();
+    const bool CheckScriptingAvailable(const char *,DISPID,const char *);
+    bool InvokeLuaAlias(CAlias *,CString);
+    void InvokeLuaTrigger(CTrigger *,CString,CPaneLine &);
+    bool InvokeLuaTimer(CTimer *,const CString &);
     NativeScriptEngine *GetScriptEngine(){return m_CurrentPlugin?m_CurrentPlugin->m_ScriptEngine:m_ScriptEngine;}
     std::function<bool(CAlias *,const CString &)> onAliasScript;
     std::function<void(const CString &)> onCommandBuffer,onStatus;
@@ -204,7 +235,7 @@ public:
     void GetStyleRGB(CStyle *,COLORREF &,COLORREF &) const;
     bool FindStyle(const CLine *,int,int &,CStyle *&,POSITION &) const;
     void ProcessOneTriggerSequence(CString &,CPaneLine &,CString &,POSITION,bool &,bool &,bool &,CTriggerList &,CString &,ScriptItemMap &,OneShotItemMap &);
-    void ExecuteTriggerScript(CTrigger *trigger,CString text,CPaneLine &styled){if(onTriggerScript)onTriggerScript(trigger,text,styled);else ColourNote("white","red","Trigger script cannot execute because scripting is not available in this build.");}
+    void ExecuteTriggerScript(CTrigger *trigger,CString text,CPaneLine &styled){if(onTriggerScript)onTriggerScript(trigger,text,styled);else CheckScriptingAvailable("Trigger",trigger->dispid,trigger->strProcedure);}
     std::unique_ptr<ParagraphTriggers> BeginParagraph(CLineList &);
     void FinishParagraph(ParagraphTriggers &);
 
@@ -235,7 +266,7 @@ public:
     CTime m_tStatusDisplayed=CTime::GetCurrentTime(),m_LastFlushTime=CTime::GetCurrentTime();
     CString m_logfile_name;
     std::function<void()> onReconnect,onReapChat;
-    std::function<void(CTimer *,const CString &)> onTimerScript;
+    std::function<bool(CTimer *,const CString &)> onTimerScript;
     void ReapDeletedChatSessions(){if(onReapChat)onReapChat();}
     void ConnectSocket(){if(onReconnect)onReconnect();}
     void PortStatusMessage(const CString &text){m_strStatusMessage=text;m_tStatusDisplayed=CTime::GetCurrentTime();if(onStatus)onStatus(text);}
@@ -263,7 +294,7 @@ public:
     std::function<void(const std::string &)> onWarning;
     std::function<void(const std::string &,const std::string &)> onImportNote;
     WorldOptions();
-    ~WorldOptions() {DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
+    ~WorldOptions() {m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
     void SetModifiedFlag(BOOL flag=TRUE) {modified=flag;}
     long OnPortOptionChanged(int i,bool alpha) {if(onOptionChanged)onOptionChanged(i,alpha);return 0;}
     void HandleLoadException(const char *,CException *);

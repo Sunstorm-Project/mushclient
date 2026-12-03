@@ -112,16 +112,20 @@ public:
  for(POSITION pos=(map).GetStartPosition();pos;) { (map).GetNextAssoc(pos,key,value);items.AddTail(value); } \
  (map).RemoveAll();DELETE_LIST(items); } while(false)
 
+[[noreturn]] void ThrowErrorException(const char *,...);
+struct CFileStatus;
 class CFile {
     std::FILE *file=nullptr;
     CString path;
 public:
     enum {modeRead=0,typeBinary=0};
     CFile(const char *name, unsigned) : file(std::fopen(name,"rb")),path(name) {
-        if(!file) throw std::runtime_error(std::string(name)+": "+std::strerror(errno));
+        if(!file)ThrowErrorException("%s: %s",name,std::strerror(errno));
     }
     CFile(const CFile &)=delete;
     ~CFile() { if(file) std::fclose(file); }
+    void Close(){if(file){std::FILE *closing=file;file=nullptr;if(std::fclose(closing))ThrowErrorException("File close failed: %s",std::strerror(errno));}}
+    static BOOL GetStatus(const char *,CFileStatus &);
     unsigned long GetLength() const {
         long here=std::ftell(file); if(here<0||std::fseek(file,0,SEEK_END))throw std::runtime_error("File seek failed");
         long end=std::ftell(file); if(end<0||std::fseek(file,here,SEEK_SET))throw std::runtime_error("File seek failed");
@@ -148,7 +152,10 @@ public:
     CTime(std::time_t t):value(t){}
     CString Format(const char *format) const { char buf[128]; auto t=std::localtime(&value); if(!t||!std::strftime(buf,sizeof buf,format,t))return ""; return buf; }
     std::time_t GetTime() const { return value; }
+    bool operator==(const CTime &other) const{return value==other.value;}
+    bool operator!=(const CTime &other) const{return !(*this==other);}
 };
+struct CFileStatus { CTime m_mtime; };
 inline CTimeSpan operator-(const CTime &a,const CTime &b){return CTimeSpan(std::difftime(a.GetTime(),b.GetTime()));}
 constexpr COLORREF RGB(unsigned r,unsigned g,unsigned b) { return (r&255)|((g&255)<<8)|((b&255)<<16); }
 constexpr unsigned GetRValue(COLORREF c) {return c&255;}
@@ -178,6 +185,8 @@ public:
     long long m_iCounterFrequency=1000000000;
     unsigned m_nTimerInterval=0;
     bool m_bReconnectOnLinkFailure=false;
+    bool m_bEnablePackageLibrary=true; // Original AllowLoadingDlls default is 1.
+    CString m_strLuaScript;
     long long m_nUniqueNumber=0;
     long long GetUniqueNumber() {return m_nUniqueNumber++;}
     CString GetUniqueString();

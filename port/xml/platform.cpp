@@ -1,5 +1,10 @@
 #include "platform.h"
 #include "regexp_preferences.h"
+#include <sys/stat.h>
+BOOL CFile::GetStatus(const char *path,CFileStatus &status){
+    struct stat details{};if(stat(path,&details))return FALSE;
+    status.m_mtime=CTime(details.st_mtime);return TRUE;
+}
 bool UpstreamRegexpMatchEmptyDefault(){return kRegexpMatchEmpty;}
 CMUSHclientApp App;
 CMUSHclientApp::CMUSHclientApp() { MXP_LoadEntities(); MXP_LoadColours(); }

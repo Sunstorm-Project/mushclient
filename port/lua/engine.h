@@ -7,18 +7,24 @@ extern "C" {
 #include "lualib.h"
 }
 int CallLuaWithTraceBack(lua_State *, int, int);
+void CallLuaCFunction(lua_State *,lua_CFunction);
 namespace mushworld {
 class CScriptEngine : public NativeScriptEngine {
 public:
     WorldOptions *m_pDoc;
+    CString m_strLanguage;
     lua_State *L=nullptr;
     explicit CScriptEngine(WorldOptions &);
+    CScriptEngine(WorldOptions *,const CString &);
     ~CScriptEngine() override;
     CScriptEngine(const CScriptEngine &)=delete;
     CScriptEngine &operator=(const CScriptEngine &)=delete;
     bool Parse(const CString &code,const CString &what) override { return ParseLua(code,what); }
     bool ParseLua(const CString &,const CString &);
     DISPID GetLuaDispid(const CString &);
+    DISPID GetDispid(const CString &name) override {return GetLuaDispid(name);}
+    bool IsLua() override {return L!=nullptr;}
+    bool CreateScriptEngine() override;
     void CloseLua();
     bool ExecuteLua(DISPID &,LPCTSTR,unsigned short,LPCTSTR,LPCTSTR,
                     list<double> &,list<string> &,long &,const t_regexp *,
@@ -28,4 +34,8 @@ public:
 };
 void LuaError(lua_State *,LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,WorldOptions *);
 int RegisterNativeLuaRoutines(lua_State *);
+void BindLuaCallbacks(WorldOptions &);
+int DisableDLLs(lua_State *);
+void InitializeLuaEnvironment(CScriptEngine &);
+void InvokeWorldHandler(WorldOptions &,DISPID &,const CString &,LPCTSTR,LPCTSTR);
 }

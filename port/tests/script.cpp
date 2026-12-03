@@ -3,8 +3,18 @@
 #include <memory>
 #include <stdexcept>
 #include <unistd.h>
+#include <fstream>
+#include <utime.h>
 using namespace mushworld;
 static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why);}
+static void loadCallbacks(WorldOptions &world,const char *xml){
+    char path[]="/tmp/mush-lua-callback-XXXXXX";int fd=mkstemp(path);require(fd>=0,"callback fixture file");close(fd);
+    {std::ofstream out(path);out<<xml;}
+    CFile file(path,0);CXMLparser parser;parser.BuildStructure(&file);unlink(path);
+    CXMLelement *root=FindNode(parser.m_xmlRoot,"muclient");require(root,"callback fixture XML");
+    world.Load_Aliases_XML(*root,0,0);world.Load_Triggers_XML(*root,0,0);world.Load_Timers_XML(*root,0,0);
+    require(world.errors.empty(),"original callback definition import");
+}
 int main(){
 #if defined(__sun)
  sst_sol7_run_init_array();
@@ -13,6 +23,11 @@ int main(){
     WorldOptions world;std::string error;
     world.onScriptError=[&](const CString &text){error=text.str();};
     CScriptEngine engine(world);
+    require(!engine.CreateScriptEngine(),"standalone Lua engine creation");
+    require(!engine.Parse("check(error_code.eOK); local ok,err=pcall(os.exit,0); "
+        "assert(not ok and err:find('not implemented in MUSHclient')); "
+        "ok,err=pcall(io.popen,'unused'); assert(not ok and err:find('not implemented in MUSHclient'))",
+        "Original Lua environment"),"original check and standard-library overrides");
     // Counter resolution does not guarantee that a tiny callback spans a tick.
     // Use a real wait when asserting non-zero timing, as the time regression does.
     lua_pushcfunction(engine.L,[](lua_State *)->int{usleep(20000);return 0;});
@@ -109,13 +124,80 @@ int main(){
     require(!engine.Parse("assert(inline_marker==42)","Inline result"),"original SendTo reaches real world engine");
     {
         PluginImportContext context;CScriptEngine pluginEngine(world);
+        require(!pluginEngine.CreateScriptEngine(),"plugin-context Lua engine creation");
         context.m_ScriptEngine=&pluginEngine;world.m_CurrentPlugin=&context;
         world.SendTo(eSendToScript,"plugin_marker=17; assert(inline_marker==nil)",false,false,"Plugin inline","",extra);
         require(!pluginEngine.Parse("assert(plugin_marker==17)","Plugin result"),"original SendTo selects plugin engine");
         world.m_CurrentPlugin=nullptr;
         require(!engine.Parse("assert(plugin_marker==nil and inline_marker==42)","World isolation"),"independent Lua states");
     }
+    BindLuaCallbacks(world);
+    require(!engine.Parse(
+        "function native_alias(name,line,w) assert(name=='alias_cb' and line=='cast torch' and w[1]=='torch'); SetVariable('alias_result',w[1]) end; "
+        "function native_trigger(name,line,w,styles) assert(name=='trigger_cb' and line=='hit goblin' and w[1]=='goblin'); "
+        "assert(#styles==1 and styles[1].text=='hit goblin'); SetVariable('trigger_result',w[1]) end; "
+        "function native_timer(name) assert(name=='timer_cb'); SetVariable('timer_result',name) end; "
+        "function native_open() SetVariable('open_result','yes') end", "Native callback definitions"),"native callback source");
+    loadCallbacks(world,"<muclient><aliases><alias name='alias_cb' enabled='y' match='cast *' script='native_alias' send_to='2'><send>ALIAS_ACTION</send></alias></aliases>"
+        "<triggers><trigger name='trigger_cb' enabled='y' match='hit *' script='native_trigger' send_to='2'><send>TRIGGER_ACTION</send></trigger></triggers>"
+        "<timers><timer name='timer_cb' enabled='y' second='1' one_shot='y' script='native_timer' send_to='2'><send>TIMER_ACTION</send></timer></timers></muclient>");
+    world.m_strWorldOpen="native_open";
+    require(!world.FindAllEntryPoints()&&world.m_dispidWorldOpen==1,"original global/item entry lookup");
+    require(world.Execute("cast torch")==eOK,"alias action dispatch");
+    CAlias *alias=nullptr;require(world.GetAliasMap().Lookup("alias_cb",alias)&&alias->nInvocationCount==1&&!alias->bExecutingScript,"original alias callback lifecycle");
+    auto callbackLine=std::make_unique<CLine>(0,32,0,WHITE,BLACK,false);const char text[]="hit goblin";
+    std::memcpy(callbackLine->text,text,sizeof(text)-1);callbackLine->len=sizeof(text)-1;callbackLine->styleList.GetTail()->iLength=callbackLine->len;callbackLine->hard_return=true;
+    CLineList paragraph;paragraph.AddTail(callbackLine.get());auto processed=world.BeginParagraph(paragraph);world.FinishParagraph(*processed);
+    CTrigger *trigger=nullptr;require(world.GetTriggerMap().Lookup("trigger_cb",trigger)&&trigger->nInvocationCount==1&&!trigger->bExecutingScript,"original trigger callback lifecycle");
+    CTimer *timer=nullptr;require(world.GetTimerMap().Lookup("timer_cb",timer),"named timer loaded");
+    timer->tFireTime=CmcDateTime::GetTimeNow()-CmcDateTimeSpan(0,0,0,2);world.CheckTimers();
+    require(!world.GetTimerMap().Lookup("timer_cb",timer),"successful scripted one-shot cleanup");
+    require(!engine.Parse("assert(GetVariable('alias_result')=='torch' and GetVariable('trigger_result')=='goblin' and GetVariable('timer_result')=='timer_cb')", "Callback results"),"original document dispatch reached Lua callbacks");
+    loadCallbacks(world,"<muclient><timers><timer name='missing_cb' enabled='y' second='1' one_shot='y' script='no_such_timer' send_to='2'><send>MISSING_ACTION</send></timer></timers></muclient>");
+    require(world.FindAllEntryPoints()&&error.find("no_such_timer")!=std::string::npos,"missing entry point report");
+    require(world.GetTimerMap().Lookup("missing_cb",timer),"missing callback timer loaded");
+    timer->tFireTime=CmcDateTime::GetTimeNow()-CmcDateTimeSpan(0,0,0,2);world.CheckTimers();
+    require(world.GetTimerMap().Lookup("missing_cb",timer),"original missing-script timer skip preserves one-shot");
     world.m_ScriptEngine=nullptr;
+    {
+        char path[]="/tmp/mush-lua-script-XXXXXX";int fd=mkstemp(path);require(fd>=0,"script source file");close(fd);
+        struct Remove {const char *path;~Remove(){unlink(path);}} remove{path};
+        auto write=[&](const char *text,int offset){
+            {std::ofstream out(path);out<<text;}
+            utimbuf stamp{};stamp.actime=std::time(nullptr);stamp.modtime=stamp.actime+offset;
+            require(utime(path,&stamp)==0,"distinct script modification time");
+        };
+        std::vector<bool> watches;std::string lifecycleError;
+        WorldOptions loaded;BindLuaCallbacks(loaded);
+        loaded.m_strScriptFilename=path;loaded.m_strWorldOpen="loaded_open";loaded.m_strScriptPrefix="/";
+        loaded.onScriptWatch=[&](bool start){watches.push_back(start);};
+        loaded.onScriptError=[&](const CString &text){lifecycleError=text.str();};
+        CString oldSandbox=App.m_strLuaScript;App.m_strLuaScript="sandbox_marker=17; Execute('/SetVariable(\"sandbox_self\",\"yes\")')";
+        write("assert(sandbox_marker==17 and GetVariable('sandbox_self')=='yes'); old_only=42; SetVariable('version','A'); "
+            "function loaded_open() SetVariable('open_result','A') end; "
+            "shutdown=newproxy(true); getmetatable(shutdown).__gc=function() SetVariable('closed','yes') end",0);
+        require(!loaded.CreateScriptEngine()&&loaded.m_ScriptEngine&&loaded.m_nativeScriptOwner,"original script file startup");
+        InvokeWorldHandler(loaded,loaded.m_dispidWorldOpen,loaded.m_strWorldOpen,"world open","test open");
+        require(!loaded.m_ScriptEngine->Parse("assert(GetVariable('open_result')=='A')","Open result"),"original global event lookup/dispatch");
+        write("assert(old_only==nil and sandbox_marker==17); SetVariable('version','B'); "
+            "function loaded_open() SetVariable('open_result','B') end",2);
+        loaded.m_nReloadOption=eReloadAlways;loaded.OnScriptFileChanged();
+        require(loaded.m_ScriptEngine&&!loaded.m_ScriptEngine->Parse(
+            "assert(GetVariable('version')=='B' and GetVariable('closed')=='yes' and GetVariable('open_result')=='A')",
+            "Reload result"),"reload creates a fresh state and finalizes while document data lives");
+        require(watches.size()==3&&watches[0]&&!watches[1]&&watches[2],"native watch start/stop follows original lifecycle");
+        write("function broken(",4);loaded.OnScriptFileChanged();
+        require(!loaded.m_ScriptEngine&&!loaded.m_nativeScriptOwner&&loaded.m_bSyntaxErrorOnly&&
+            lifecycleError.find("Compile error")!=std::string::npos,"original parse failure disables scripting");
+        loaded.DisableScripting();App.m_strLuaScript=oldSandbox;
+    }
+    {
+        bool previous=App.m_bEnablePackageLibrary;App.m_bEnablePackageLibrary=false;
+        CScriptEngine restricted(world);
+        require(!restricted.CreateScriptEngine(),"restricted Lua engine creation");
+        require(!restricted.Parse("assert(package.loadlib==nil and package.loaders[3]==nil and package.loaders[4]==nil)",
+            "Package preference"),"original package-library preference");App.m_bEnablePackageLibrary=previous;
+    }
     engine.CloseLua();engine.CloseLua();
     require(engine.L==nullptr&&engine.GetLuaDispid("callbacks.yes")==DISPID_UNKNOWN,"idempotent close");
     puts("Original MUSHclient Lua dispatch regression passed");return 0;

@@ -46,7 +46,7 @@ void WorldOptions::Trace(const char *format,...) {
 bool WorldOptions::PortAliasScript(CAlias *alias,const CString &input) {
     if(alias->strProcedure.IsEmpty())return false;
     if(onAliasScript)return onAliasScript(alias,input);
-    ColourNote("white","red","Alias script cannot execute because scripting is not available in this build.");
+    CheckScriptingAvailable("Alias",alias->dispid,alias->strProcedure);
     return false;
 }
 void WorldOptions::PortCommandBuffer(const CString &text) {
@@ -63,10 +63,10 @@ namespace mushworld {
 bool WorldOptions::PortTimerScript(CTimer *timer,const CString &name){
     if(timer->strProcedure.IsEmpty())return false;
     if(!onTimerScript){
-        if(m_bWarnIfScriptingInactive)ColourNote("white","red","Timer script cannot execute because scripting is not available in this build.");
+        CheckScriptingAvailable("Timer",timer->dispid,timer->strProcedure);
         return true;
     }
     timer->bExecutingScript=true;int source=m_iCurrentActionSource;m_iCurrentActionSource=eTimerFired;
-    onTimerScript(timer,timer->strLabel.IsEmpty()?name:timer->strLabel);m_iCurrentActionSource=source;timer->bExecutingScript=false;return false;
+    bool skip=onTimerScript(timer,timer->strLabel.IsEmpty()?name:timer->strLabel);m_iCurrentActionSource=source;timer->bExecutingScript=false;return skip;
 }
 }

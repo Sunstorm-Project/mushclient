@@ -43,6 +43,8 @@ for name in field_names:
     assert len(matches)==1,(name,matches)
     fields.append(f'    {matches[0]} {name}{{}};\n')
 (out/'world_fields.h').write_text('// Generated from original doc.h; do not edit.\n'+''.join(fields))
+(out/'script_entry_fields.h').write_text('// Original global script entry-point storage.\n'+''.join(
+    'DISPID '+name+'=DISPID_UNKNOWN;\n' for name in re.findall(r'\bDISPID\s+(m_dispid\w+)\s*;',doc)))
 constants=between('doc.h','#define OPT_CUSTOM_COLOUR','// for Lua tables mainly')
 needed={'eConnectNotConnected','eUnknownActionSource','eKeepEvaluatingTriggers','eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE','MAC_QUIT','eKeypad_0','SEND_NOW'}
 for source in ['OtherTypes.h','doc.h','stdafx.h']:
@@ -97,6 +99,7 @@ chunks += [
  between('scripting/methods/methods_noting.cpp','short CMUSHclientDoc::GetNoteColour()', '// rewritten: 20th November 2016'),
  between('scripting/methods/methods_noting.cpp','void CMUSHclientDoc::ColourNote(', '/*'),
  between('scripting/methods/methods_noting.cpp','void CMUSHclientDoc::NoteStyle(', '// horizontal rule (HR)'),
+ between('doc.cpp','const bool CMUSHclientDoc::CheckScriptingAvailable (','void CMUSHclientDoc::ExecuteTriggerScript ('),
  between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::Execute(','long CMUSHclientDoc::DoCommand('),
  between('mapping.cpp','CMapDirectionsMap MapDirectionsMap;','void CMUSHclientDoc::OnGameMapper'),
  between('scripting/methods/methods_speedwalks.cpp','CString MakeSpeedWalkErrorString','BSTR CMUSHclientDoc::EvaluateSpeedwalk'),

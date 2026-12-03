@@ -17,6 +17,7 @@ flags=(--sysroot="$SYSROOT" -std=c++17 -DNDEBUG -DSPARC_SOLARIS7_PORT -Wno-write
        -I"$root/port" -I"$root/port/display" -I"$root/port/time" -I"$root/port/telnet" -I"$root/port/xml" -I"$stage" -I"$root" -I"$SYSROOT/opt/sst/include")
 libs=(-L"$SYSROOT/opt/sst/lib" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lz)
 startup="$root/port/solaris/startup.cpp"
+"$CC" --sysroot="$SYSROOT" "$root/port/tests/lua-fixture-server.c" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lsocket -lnsl -o "$bin/lua-fixture-server"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" sh "$root/port/lua/build-lua.sh" /opt/output/lua
 python3 "$root/port/lua/stage.py" "$stage"
 "$CXX" "${flags[@]}" "$stage/lua_calls.cpp" "$root/port/tests/lua.cpp" \
@@ -35,7 +36,7 @@ python3 "$root/port/core/stage-regexp.py" "$stage"
     "${xml[@]}" "$root/port/tests/regexp.cpp" "$startup" /opt/output/pcre/libmush-pcre.a "${libs[@]}" -lrt -o "$bin/regexp-test"
 "$CXX" "${flags[@]}" "${xml[@]}" "$stage/timer_datetime.cpp" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" "$root/port/tests/send.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/send-test"
 "$CXX" "${flags[@]}" "${xml[@]}" "$stage/timer_datetime.cpp" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" "$root/port/tests/command.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/command-test"
-"$CXX" "${flags[@]}" "${xml[@]}" "$stage/timer_datetime.cpp" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" -I"$root/port/lua" "$stage/lua_calls.cpp" "$stage/lua_engine_original.cpp" "$stage/lua_bindings_original.cpp" "$root/port/lua/engine.cpp" "$root/port/tests/script.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/script-test" /opt/output/lua/libmush-lua.a -lm -ldl
+"$CXX" "${flags[@]}" "${xml[@]}" "$stage/timer_datetime.cpp" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" -I"$root/port/lua" "$stage/lua_calls.cpp" "$stage/lua_engine_original.cpp" "$stage/lua_bindings_original.cpp" "$stage/lua_callbacks_original.cpp" "$stage/lua_lifecycle_original.cpp" "$root/port/lua/engine.cpp" "$root/port/tests/script.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/script-test" /opt/output/lua/libmush-lua.a -lm -ldl
 for artifact in "$bin/"*-test; do
     file "$artifact"
     "$CROSS_PREFIX/bin/$TARGET-readelf" -h -d "$artifact" > "$artifact.elf.txt"

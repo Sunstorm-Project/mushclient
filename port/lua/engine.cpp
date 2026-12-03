@@ -1,14 +1,37 @@
 #include "engine.h"
 namespace mushworld {
-CScriptEngine::CScriptEngine(WorldOptions &doc):m_pDoc(&doc) {
+CScriptEngine::CScriptEngine(WorldOptions &doc):CScriptEngine(&doc,"lua") {}
+CScriptEngine::CScriptEngine(WorldOptions *doc,const CString &language):m_pDoc(doc),m_strLanguage(language) {}
+bool CScriptEngine::CreateScriptEngine() {
+    if(L)return false;
+    if(m_strLanguage.CompareNoCase("Lua")!=0){
+        m_pDoc->ColourNote("white","red","This Solaris build currently supports Lua scripting; the selected language is not available.");
+        return true;
+    }
     L=luaL_newstate();
-    if(!L)throw std::runtime_error("Cannot create Lua state");
+    if(!L)return true;
     luaL_openlibs(L);
     lua_pushlightuserdata(L,m_pDoc);
     lua_setfield(L,LUA_REGISTRYINDEX,"mushclient.document");
-    RegisterNativeLuaRoutines(L);
+    CallLuaCFunction(L,RegisterNativeLuaRoutines);
+    CallLuaCFunction(L,DisableDLLs);
+    InitializeLuaEnvironment(*this);
+    return false;
 }
 CScriptEngine::~CScriptEngine() { CloseLua(); }
+void BindLuaCallbacks(WorldOptions &doc) {
+    doc.onAliasScript=[&doc](CAlias *alias,const CString &text){return doc.InvokeLuaAlias(alias,text);};
+    doc.onTriggerScript=[&doc](CTrigger *trigger,const CString &text,CPaneLine &line){doc.InvokeLuaTrigger(trigger,text,line);};
+    doc.onTimerScript=[&doc](CTimer *timer,const CString &name){return doc.InvokeLuaTimer(timer,name);};
+}
+void InvokeWorldHandler(WorldOptions &doc,DISPID &dispatch,const CString &name,
+                        LPCTSTR type,LPCTSTR reason) {
+    struct Restore {WorldOptions &doc;CPlugin *plugin;~Restore(){doc.m_CurrentPlugin=plugin;}} restore{doc,doc.m_CurrentPlugin};
+    doc.m_CurrentPlugin=nullptr;
+    if(!doc.m_ScriptEngine||!doc.SeeIfHandlerCanExecute(name))return;
+    list<double> numbers;list<string> strings;long count=0;
+    doc.m_ScriptEngine->ExecuteLua(dispatch,name,eWorldAction,type,reason,numbers,strings,count);
+}
 // Windows' Lua error dialog is replaced by the document's native notification
 // hook. Keep the original protected-call error and its traceback intact.
 void LuaError(lua_State *L,LPCTSTR event,LPCTSTR procedure,LPCTSTR type,

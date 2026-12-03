@@ -26,6 +26,9 @@ def span(filename, start, end):
     b = text.index(end, a)
     return text[a:b]
 
+with (out / 'lua_calls.cpp').open('a') as file:
+    file.write(span('scripting/lua_scripting.cpp', 'void CallLuaCFunction (', '// end of CallLuaCFunction') + '// end of CallLuaCFunction\n')
+
 # Keep function lookup, parameter/style/wildcard marshaling, error disabling,
 # action-source tracking and timing in the original implementation.
 pieces = [
@@ -76,6 +79,9 @@ bindings = [
     span('scripting/lua_methods.cpp', '    case VT_BSTR:', '    case VT_I2:') +
     span('scripting/lua_methods.cpp', '    default:\n      lua_pushnil (L);', '  } // end of pushVariant') +
     '  } // end of pushVariant',
+    span('scripting/lua_methods.cpp', 'static int our_exit_function (', 'int DisableDLLs ('),
+    'static int our_lua_debug_function(lua_State *L) { return luaL_error(L,"The native Lua debugger dialog is not available yet"); }',
+    span('scripting/lua_methods.cpp', 'int DisableDLLs (', '  } // end of DisableDLLs') + '  } // end of DisableDLLs',
     *wrappers,
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
     'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{NULL,NULL}};',
@@ -95,3 +101,45 @@ register = register.replace('  MakeFlagsTable (L, "miniwin", miniwindow_flags);'
     'typedef struct { const char *key; int val; } flags_pair;\n'
     'typedef struct { int key; const char *val; } int_flags_pair;\n' +
     '\n'.join(bindings) + '\n' + register + '\n}\n')
+
+# Keep original entry-point resolution and Lua callback argument preparation.
+entry_points = span('scripting/scripting.cpp', 'void CMUSHclientDoc::FindGlobalEntryPoints (', 'void CMUSHclientDoc::OnGameImmediate()')
+dialog = span('scripting/scripting.cpp', '  CMissingEntryPoints dlg;', '  return true;')
+assert entry_points.count(dialog) == 1
+entry_points = entry_points.replace(dialog,
+    '  if(onScriptError)onScriptError(strErrorMessage);\n'
+    '  else ColourNote("white","red",strErrorMessage);\n\n')
+lookup = span('scripting/scripting.cpp', 'DISPID CMUSHclientDoc::GetProcedureDispid (', 'bool CMUSHclientDoc::ExecuteScript (')
+alias = span('evaluate.cpp', '  if (CheckScriptingAvailable ("Alias"', '    // prepare for the arguments, so far,')
+trigger = span('doc.cpp', 'void CMUSHclientDoc::ExecuteTriggerScript (', 'long i = 1;')
+trigger = trigger.replace('ExecuteTriggerScript', 'InvokeLuaTrigger')
+timer = span('timers.cpp', '    if (!timer_item->strProcedure.IsEmpty ())', '      else\n        {\n        // prepare for the arguments')
+timer = timer.replace('         continue;', '         return true;')
+(out / 'lua_callbacks_original.cpp').write_text(
+    '#include "engine.h"\nnamespace mushworld {\n#define CMUSHclientDoc WorldOptions\n' +
+    entry_points + lookup +
+    '\nbool WorldOptions::InvokeLuaAlias(CAlias *alias_item,const CString strCurrentLine) {\n' +
+    alias + '\n    }\n  return false;\n}\n' + trigger + '\n}\n' +
+    '\nbool WorldOptions::InvokeLuaTimer(CTimer *timer_item,const CString &strTimerName) {\n' +
+    timer + '\n    }\n  return false;\n}\n}\n')
+
+create = span('scripting/scripting.cpp', 'bool CMUSHclientDoc::CreateScriptEngine()', 'void CMUSHclientDoc::FindGlobalEntryPoints (')
+create = create.replace('::TMessageBox', '::PortMessageBox')
+allocation = '  m_ScriptEngine = new CScriptEngine (this, m_strLanguage);'
+assert create.count(allocation) == 1
+create = create.replace(allocation, allocation + '\n  m_nativeScriptOwner.reset(m_ScriptEngine);')
+create, count = re.subn(r'delete m_ScriptEngine;\s+m_ScriptEngine = NULL;', 'DisableScripting ();', create)
+assert count == 1
+reload = span('scripting/scripting.cpp', 'void CMUSHclientDoc::OnScriptFileChanged(', 'DISPID CMUSHclientDoc::GetProcedureDispid (')
+question = '::UMessageBox (strText, MB_YESNO | MB_ICONQUESTION) == IDYES'
+assert reload.count(question) == 1
+reload = reload.replace(question, 'ConfirmScriptReload (strText)')
+sandbox = span('scripting/lua_scripting.cpp', '  // this is so useful I am adding it in (see check.lua)', '  } // end of OpenLuaDelayed')
+(out / 'lua_lifecycle_original.cpp').write_text(
+    '#include "engine.h"\nnamespace mushworld {\n#define CMUSHclientDoc WorldOptions\n' + create + reload +
+    span('doc.cpp', 'void CMUSHclientDoc::OnGameReloadScriptFile()', 'void CMUSHclientDoc::OnUpdateGameReloadScriptFile(') +
+    span('doc.cpp', 'bool CMUSHclientDoc::SeeIfHandlerCanExecute (', 'BOOL CMUSHclientDoc::OpenSession (') +
+    '\nvoid InitializeLuaEnvironment(CScriptEngine &engine) {\n'
+    'lua_State *L=engine.L;WorldOptions *m_pDoc=engine.m_pDoc;\n'
+    'auto ParseLua=[&](const CString &code,const CString &what){return engine.ParseLua(code,what);};\n' +
+    sandbox + '\n}\n}\n')

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+<world name="Original Lua Runtime Test" site="127.0.0.1" port="4057"
+ defaults="y" wrap_column="80" wrap="y" indent_paras="n" utf_8="y"
+ display_my_input="n" script_reload_option="1" enable_scripts="y" script_language="lua"
+ script_filename="lua-fixture.lua" on_world_open="on_world_open"
+ on_world_connect="on_world_connect" on_world_disconnect="on_world_disconnect"
+ on_world_close="on_world_close" />
+<aliases>
+ <alias name="script_alias" match="script_alias *" enabled="y"
+  script="on_alias" send_to="2"><send>ORIGINAL_ALIAS_ACTION</send></alias>
+</aliases>
+<triggers>
+ <trigger name="script_trigger" match="Normal: *" enabled="y" one_shot="y"
+  script="on_normal" send_to="2"><send>ORIGINAL_TRIGGER_ACTION</send></trigger>
+</triggers>
+<timers>
+ <timer name="script_timer" enabled="y" second="1" one_shot="y"
+  script="on_timer" send_to="2"><send>ORIGINAL_TIMER_ACTION</send></timer>
+</timers>
+</muclient>
