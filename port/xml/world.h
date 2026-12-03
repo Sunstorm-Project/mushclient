@@ -41,7 +41,7 @@ constexpr DISPID DISPID_UNKNOWN=-1;
 class NativeScriptEngine {
 public:
     virtual ~NativeScriptEngine()=default;
-    virtual void Parse(const CString &,const CString &)=0;
+    virtual bool Parse(const CString &,const CString &)=0;
 };
 // Native storage boundary for the original evaluator's plugin context. Loading
 // plugins and attaching the original script engine are separate, pending work.
@@ -54,6 +54,7 @@ struct PluginImportContext {
     CTimerMap m_TimerMap;CTimerRevMap m_TimerRevMap;
     CTriggerMap m_TriggerMap;CTriggerArray m_TriggerArray;CTriggerRevMap m_TriggerRevMap;
     NativeScriptEngine *m_ScriptEngine=nullptr;
+    long long m_iScriptTimeTaken=0;
     ~PluginImportContext(){DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);DELETE_MAP(m_VariableMap,CVariable);}
 };
 using CPlugin=PluginImportContext;
@@ -140,6 +141,9 @@ public:
     CString m_strStatusMessage;
     FILE *m_logfile=nullptr;
     NativeScriptEngine *m_ScriptEngine=nullptr;
+    long long m_iScriptTimeTaken=0;
+    unsigned short m_iNoteStyle=0;
+    std::function<void(const CString &)> onScriptError;
     NativeScriptEngine *GetScriptEngine(){return m_CurrentPlugin?m_CurrentPlugin->m_ScriptEngine:m_ScriptEngine;}
     std::function<bool(CAlias *,const CString &)> onAliasScript;
     std::function<void(const CString &)> onCommandBuffer,onStatus;

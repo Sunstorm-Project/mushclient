@@ -33,8 +33,11 @@ Telnet, trigger, alias, or script engines.
   headers, using MUSHclient's original `luaconf.h` settings. The Solaris branch
   changes only the Windows 64-bit integer formatting spelling to `long long`
   and `%ll`; the SPARC target remains ILP32. `stage.py` imports the original
-  protected-call/traceback helpers. World bindings and script lifecycle are
-  still pending; this runtime test does not imply that world scripts run.
+  protected-call/traceback helpers and original `ParseLua`, dotted function
+  lookup, both `ExecuteLua` overloads, and close routines. Native code supplies
+  state lifetime and error notification. Callback marshaling is tested with
+  real PCRE captures and original output style runs. World bindings and script
+  lifecycle attachment are still pending; world scripts are not enabled yet.
 * `port/xml/world.h`: native document and notification boundary. The general
   world loader still performs the original validation, defaults handling,
   password encoding, comments and duplicate-world-ID handling. Original colour
@@ -66,7 +69,7 @@ sysroot, native Solaris Motif/X11 headers and staged C++/iconv/zlib dependencies
 
 The source mount must identify this focused checkout and should be read-only.
 Use an isolated `/opt/output`. The outputs are `mushclient` and
-`test-binaries/{telnet,xml,world,regexp,send,command,trigger,time,timer,lua}-test`. Cross-compilation does not execute
+`test-binaries/{telnet,xml,world,regexp,send,command,trigger,time,timer,lua,script}-test`. Cross-compilation does not execute
 those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 
 ```
@@ -80,6 +83,7 @@ those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 ./test-binaries/time-test
 ./test-binaries/timer-test /tmp/mush-timer-test.mcl
 ./test-binaries/lua-test
+./test-binaries/script-test
 ```
 
 The XML, world, command, trigger and timer `.mcl` arguments are disposable scratch filenames, not existing worlds.
@@ -106,6 +110,11 @@ from <https://www.lua.org/ftp/>. Set `LUA_SOURCE_ARCHIVE` to an existing verifie
 archive for offline builds; otherwise it downloads the release over HTTPS.
 The Lua regression covers original compatibility settings, integer formatting,
 varargs, binary strings, modules, runtime tracebacks and altered debug tables.
+The script regression covers original dotted lookup, numbered/named wildcards,
+style tables, string/boolean/numeric results, invocation counts, script timing
+including plugin contexts, compile/runtime errors, disabled callbacks and close.
+It also runs the original `SendTo` script path against independent real Lua
+states for the world and a plugin context; this does not yet load plugins.
 
 ## Local PennMUSH integration backend
 

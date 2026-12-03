@@ -11,14 +11,21 @@ mkdir -p "$core"
 python3 "$root/port/xml/stage.py" "$core"
 python3 "$root/port/display/stage.py" "$core"
 python3 "$root/port/time/stage.py" "$core"
+python3 "$root/port/lua/stage.py" "$core"
+CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" sh "$root/port/lua/build-lua.sh" /opt/output/lua
 python3 "$root/port/resources/stage-menu.py" "$core/world_menu.h"
 cp "$root/telnet_phases.cpp" "$stage/"
 cp "$root/port/telnet/doc.h" "$stage/"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
 flags=(--sysroot="$SYSROOT" -std=c++17 -DSPARC_SOLARIS7_PORT -Wno-write-strings -Wno-invalid-offsetof -Wno-register
- -I"$root/port" -I"$root/port/display" -I"$root/port/time" -I"$root/port/telnet" -I"$root/port/xml" -I"$root/port/core" -I"$core" -I"$root" -I"$SYSROOT/opt/sst/include" -I"$SYSROOT/usr/dt/include")
+ -I"$root/port/lua" -I"$root/port" -I"$root/port/display" -I"$root/port/time" -I"$root/port/telnet" -I"$root/port/xml" -I"$root/port/core" -I"$core" -I"$root" -I"$SYSROOT/opt/sst/include" -I"$SYSROOT/usr/dt/include")
 # The Telnet boundary expects the small MFC value/string umbrella, not MFC UI.
 objects=()
+for unit in "$core/lua_calls.cpp" "$core/lua_engine_original.cpp" "$root/port/lua/engine.cpp"; do
+ obj="/opt/output/native-core-$(basename "$unit" .cpp).o"
+ "$CXX" "${flags[@]}" -c "$unit" -o "$obj"
+ objects+=("$obj")
+done
 for unit in "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$root/port/motif/main.cpp"; do
  obj="/opt/output/native-$(basename "$unit" .cpp).o"
  "$CXX" "${flags[@]}" -include "$root/port/stdafx.h" -c "$unit" -o "$obj"
@@ -28,9 +35,9 @@ for unit in "$core/timer_datetime.cpp" "$core/output_model.cpp" "$core/output_pa
  obj="/opt/output/native-core-$(basename "$unit" .cpp).o"
  "$CXX" "${flags[@]}" -c "$unit" -o "$obj"; objects+=("$obj")
 done
-"$CXX" --sysroot="$SYSROOT" "${objects[@]}" /opt/output/pcre/libmush-pcre.a \
+"$CXX" --sysroot="$SYSROOT" "${objects[@]}" /opt/output/pcre/libmush-pcre.a /opt/output/lua/libmush-lua.a \
  -L"$SYSROOT/opt/sst/lib" -L"$SYSROOT/usr/dt/lib" -L"$SYSROOT/usr/openwin/lib" \
- -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread \
+ -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
  -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/dt/lib:/usr/openwin/lib,-init,sst_sol7_run_init_array \
  -o /opt/output/mushclient
 file /opt/output/mushclient
