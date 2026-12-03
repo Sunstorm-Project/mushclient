@@ -282,6 +282,16 @@ entity_methods=between('scripting/methods/methods_xml.cpp','BSTR CMUSHclientDoc:
 entity_methods+=between('scripting/methods/methods_xml.cpp','void CMUSHclientDoc::SetEntity(','// reset MXP')
 assert entity_methods.count('strResult.AllocSysString()')==2
 chunks.append(entity_methods.replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('strResult.AllocSysString()','strResult'))
+xml_api=between('scripting/methods/methods_xml.cpp','BSTR CMUSHclientDoc::ExportXML(','void CMUSHclientDoc::SetEntity(')
+# Output archives already own a native string. Retain the original selection
+# and serializers, and replace the Windows detach/free pair at their boundary.
+xml_api=xml_api.replace('BSTR CMUSHclientDoc::ExportXML','CString CMUSHclientDoc::ExportXML')
+a=xml_api.index('  char * p = NULL;');b=xml_api.index('    // see if trigger exists',a)
+xml_api=xml_api[:a]+'  try {\n    CArchive ar;\n'+xml_api[b:]
+a=xml_api.index('    ar.Close();');b=xml_api.index('    }   // end of try block',a)
+xml_api=xml_api[:a]+'    strResult = ar.str().c_str();\n'+xml_api[b:]
+xml_api=xml_api.replace('    if (p)\n      free (p);','').replace('strResult.AllocSysString()','strResult')
+chunks.append(xml_api)
 sound=between('scripting/methods/methods_sounds.cpp','long CMUSHclientDoc::Sound(','// start playing sound')
 sound+=between('doc.cpp','bool CMUSHclientDoc::PlaySoundFile (','void CMUSHclientDoc::OnDisplayStopsoundplaying()')
 assert sound.count('return Frame.PlaySoundFile (strSound);')==1

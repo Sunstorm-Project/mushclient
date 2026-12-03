@@ -337,6 +337,8 @@ public:
     long Execute(LPCTSTR);
     void SendTo(unsigned short,CString,bool,bool,CString,CString,CString &);
     CMapStringToString m_CustomEntityMap;
+    long ImportXML(LPCTSTR);
+    CString ExportXML(short,LPCTSTR);
     CString GetEntity(LPCTSTR);
     void SetEntity(LPCTSTR,LPCTSTR);
     CString GetXMLEntity(LPCTSTR);

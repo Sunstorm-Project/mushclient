@@ -122,25 +122,42 @@ struct CFileStatus;
 class CFile {
     std::FILE *file=nullptr;
     CString path;
+protected:
+    CFile()=default;
 public:
     enum {modeRead=0,modeWrite=1,modeReadWrite=2,shareDenyWrite=0x20,modeCreate=0x1000,typeBinary=0,readOnly=1,directory=0x10};
     CFile(const char *name, unsigned flags) : file(std::fopen(name,(flags&modeCreate)?"w+b":(flags&3)?"r+b":"rb")),path(name) {
         if(!file)ThrowFileException("%s: %s",name,std::strerror(errno));
     }
     CFile(const CFile &)=delete;
-    ~CFile() { if(file) std::fclose(file); }
+    virtual ~CFile() { if(file) std::fclose(file); }
     void Close(){if(file){std::FILE *closing=file;file=nullptr;if(std::fclose(closing))ThrowFileException("File close failed: %s",std::strerror(errno));}}
     void Write(const void *data,UINT size){if(std::fwrite(data,1,size,file)!=size)ThrowFileException("File write failed: %s",std::strerror(errno));}
     void Flush(){if(std::fflush(file))ThrowFileException("File flush failed: %s",std::strerror(errno));}
-    void SeekToBegin(){if(std::fseek(file,0,SEEK_SET))ThrowFileException("File seek failed: %s",std::strerror(errno));}
+    virtual void SeekToBegin(){if(std::fseek(file,0,SEEK_SET))ThrowFileException("File seek failed: %s",std::strerror(errno));}
     static BOOL GetStatus(const char *,CFileStatus &);
-    unsigned long GetLength() const {
+    virtual unsigned long GetLength() const {
         long here=std::ftell(file); if(here<0||std::fseek(file,0,SEEK_END))ThrowFileException("File seek failed: %s",std::strerror(errno));
         long end=std::ftell(file); if(end<0||std::fseek(file,here,SEEK_SET))ThrowFileException("File seek failed: %s",std::strerror(errno));
         return static_cast<unsigned long>(end);
     }
-    UINT Read(void *data,UINT size) {UINT count=static_cast<UINT>(std::fread(data,1,size,file));if(std::ferror(file))ThrowFileException("File read failed: %s",std::strerror(errno));return count;}
+    virtual UINT Read(void *data,UINT size) {UINT count=static_cast<UINT>(std::fread(data,1,size,file));if(std::ferror(file))ThrowFileException("File read failed: %s",std::strerror(errno));return count;}
     CString GetFilePath() const { return path; }
+};
+// Read-only view for the synchronous XML signature check and document loader.
+class CMemFile final : public CFile {
+    const char *bytes;
+    size_t length,position=0;
+public:
+    CMemFile(const char *source,size_t size):bytes(source),length(size){}
+    unsigned long GetLength() const override{return length;}
+    void SeekToBegin() override{position=0;}
+    UINT Read(void *destination,UINT size) override{
+        UINT count=std::min<size_t>(size,length-position);
+        std::memcpy(destination,bytes+position,count);
+        position+=count;
+        return count;
+    }
 };
 class CTimeSpan {
     double seconds;

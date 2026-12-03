@@ -57,6 +57,10 @@ pieces[7]=pieces[7].replace('if ((strSource.Left (strPluginsPath.GetLength ()).C
 # MFC's CString varargs representation is not the native std::string ABI.
 pieces[6]=pieces[6].replace('          FixHTMLString (CTime::GetCurrentTime()', '          (LPCTSTR) FixHTMLString (CTime::GetCurrentTime()')
 pieces[6]=pieces[6].replace('NL, MUSHCLIENT_VERSION));','NL, (LPCTSTR) MUSHCLIENT_VERSION));')
+import_xml=span('scripting/methods/methods_xml.cpp','long CMUSHclientDoc::ImportXML(','}  // end of CMUSHclientDoc::ImportXML')+'}'
+import_xml=import_xml.replace('(unsigned char *)  XML','XML')
+import_xml=import_xml.replace('catch (CArchiveException* )','catch (CArchiveException* error)').replace('iCount = -1;    // error parsing XML','error->Delete();\n    iCount = -1;    // error parsing XML')
+pieces.append(import_xml)
 (out/'plugin_loader_original.cpp').write_text('''#include "engine.h"
 extern UINT iLineLastItemFound;
 namespace mushworld {

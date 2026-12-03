@@ -112,6 +112,49 @@ static void loadCallbacks(WorldOptions &world,const char *xml){
     world.Load_Aliases_XML(*root,0,0);world.Load_Triggers_XML(*root,0,0);world.Load_Timers_XML(*root,0,0);
     require(world.errors.empty(),"original callback definition import");
 }
+static void testXmlTransfer(){
+    WorldOptions world;
+    world.onScriptError=[](const CString &text){std::fprintf(stderr,"%s\n",static_cast<const char*>(text));};
+    CScriptEngine engine(world);
+    require(!engine.CreateScriptEngine(),"XML transfer Lua engine");
+    std::string wire;
+    world.onPacket=[&](const std::string &text){wire+=text;};
+    world.m_iConnectPhase=eConnectConnectedToMud;
+    world.m_pSocket=&world;
+    world.m_display_my_input=false;
+    require(!engine.Parse(R"lua(
+        local xml=[[<muclient>
+          <world name="Ignored world name"/>
+          <aliases><alias name="xml_alias" match="xml command *" enabled="y"><send>walk %1</send></alias></aliases>
+          <variables><variable name="xml_value">torch &amp; lamp</variable></variables>
+          <triggers><trigger name="xml_trigger" match="A torch." enabled="y"/></triggers>
+          <timers><timer name="xml_timer" second="17"/></timers>
+          <macros><macro name="F2" type="insert"><send>look</send></macro></macros>
+          <keypad><key name="Ctrl+1"><send>south</send></key></keypad>
+        </muclient>]]
+        assert(ImportXML('plain text')==-1 and ImportXML('<aliases><alias></aliases>')==-1)
+        assert(ImportXML(xml)==6 and GetVariable('xml_value')=='torch & lamp')
+        assert(GetWorld('Ignored world name')==nil)
+        assert(ExportXML(99,'missing')=='' and ExportXML(1,'missing')=='')
+        for _,item in ipairs{{0,'XML_TRIGGER','triggers'},{1,'XML_ALIAS','aliases'},{2,'XML_TIMER','timers'},
+                             {3,'F2','macros'},{4,'XML_VALUE','variables'},{5,'Ctrl+1','keypad'}} do
+            local exported=ExportXML(item[1],item[2])
+            assert(exported:sub(1,#item[3]+2)=='<'..item[3]..'>',item[3])
+            assert(ImportXML(exported)==1,item[3])
+        end
+        assert(Execute('xml command south')==0)
+    )lua","XML import and export"),"original XML object import and export");
+    require(wire=="walk south\r\n","reimported alias executes through sender");
+    PluginImportContext context;
+    world.m_CurrentPlugin=&context;
+    require(!engine.Parse(R"lua(
+        assert(ExportXML(4,'xml_value')=='')
+        assert(ImportXML('<variables><variable name="xml_value">plugin</variable></variables>')==1)
+        assert(ExportXML(4,'xml_value'):find('>plugin<',1,true))
+    )lua","Plugin XML transfer"),"XML APIs use plugin object storage");
+    world.m_CurrentPlugin=nullptr;
+    require(world.GetVariable("xml_value").bstrVal=="torch & lamp","plugin XML import leaves world variable intact");
+}
 int main(){
 #if defined(__sun)
  sst_sol7_run_init_array();
@@ -125,6 +168,7 @@ int main(){
     testDatabaseApi();
     testInputApi();
     testLoggingApi();
+    testXmlTransfer();
     WorldOptions world;std::string error;
     world.onScriptError=[&](const CString &text){error=text.str();};
     CScriptEngine engine(world);
@@ -203,6 +247,7 @@ int main(){
         "assert(world.SendImmediate('look')==error_code.eOK); "
         "assert(SendNoEcho('north')==error_code.eOK)","Sending bindings"),"original sender wrappers");
     require(wire=="say 42\r\nlook\r\nnorth\r\n","Lua calls use original network sender");
+
     {
         WorldOptions other;other.m_mush_name="Other script world";
         require(!engine.Parse("held=GetWorld('Other script world'); assert(tostring(held)=='world'); "
