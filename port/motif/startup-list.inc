@@ -1,0 +1,76 @@
+// The Worlds page edits the same ordered, asterisk-separated list as GlobalPrefsP1.
+void startupListDialog(){
+    Widget dialog=mapDialog(shell,"startupWorlds","Global Preferences");
+    Widget box=XtVaCreateManagedWidget("worlds",xmRowColumnWidgetClass,dialog,NULL);
+    setLabel(XtVaCreateManagedWidget("title",xmLabelWidgetClass,box,NULL),"Worlds to open at startup");
+    Widget list=XmCreateScrolledList(box,const_cast<char*>("startupList"),nullptr,0);
+    XtVaSetValues(list,XmNvisibleItemCount,8,XmNselectionPolicy,XmBROWSE_SELECT,NULL);
+    XtManageChild(list);
+    auto paths=startupPaths();
+    auto refresh=[&](int index){
+        XmListDeleteAllItems(list);
+        for(const auto &path:paths){
+            XmString item=label(path);XmListAddItemUnselected(list,item,0);XmStringFree(item);
+        }
+        if(index>=0 && index<int(paths.size()))XmListSelectPos(list,index+1,False);
+    };
+    auto selection=[&](){
+        int *positions=nullptr,count=0;
+        if(!XmListGetSelectedPos(list,&positions,&count))return -1;
+        int index=positions[0]-1;XtFree(reinterpret_cast<char*>(positions));return index;
+    };
+    auto add=[&](const string &name){
+        if(name.find('*')!=string::npos){message(dialog,"A startup world path cannot contain an asterisk.");return;}
+        auto found=std::find(paths.begin(),paths.end(),name);
+        if(found!=paths.end()){XmListSelectPos(list,int(found-paths.begin())+1,False);return;}
+        paths.push_back(name);refresh(int(paths.size())-1);
+    };
+    refresh(-1);
+    Widget row=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+    mapButton(row,"add","Add...",[&]{
+        Widget picker=XmCreateFileSelectionDialog(dialog,const_cast<char*>("chooseWorlds"),nullptr,0);
+        XmString pattern=label("*.mcl");XtVaSetValues(picker,XmNpattern,pattern,NULL);XmStringFree(pattern);
+        Widget files=XmFileSelectionBoxGetChild(picker,XmDIALOG_LIST);
+        XtVaSetValues(files,XmNselectionPolicy,XmEXTENDED_SELECT,NULL);
+        XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
+        styleDialog(picker,"Add Startup Worlds");
+        if(dialogAccepted(picker)){
+            XmStringTable selected=nullptr;int count=0;
+            XtVaGetValues(files,XmNselectedItems,&selected,XmNselectedItemCount,&count,NULL);
+            auto addFile=[&](const string &name){
+                struct stat info{};
+                if(stat(name.c_str(),&info)==0 && S_ISREG(info.st_mode))add(Make_Absolute_Path(name.c_str()).str());
+                else message(dialog,"Cannot open "+name);
+            };
+            for(int i=0;i<count;++i){
+                char *name=nullptr;
+                if(XmStringGetLtoR(selected[i],XmFONTLIST_DEFAULT_TAG,&name)){addFile(name);XtFree(name);}
+            }
+            if(!count)addFile(getText(XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT)));
+        }
+        XtDestroyWidget(picker);
+    });
+    Widget current=mapButton(row,"current","Add Current World",[&]{if(world)add(world->m_nativePathName.str());});
+    XtSetSensitive(current,world&&!world->m_nativePathName.IsEmpty());
+    mapButton(row,"remove","Remove",[&]{
+        int index=selection();if(index<0)return;
+        paths.erase(paths.begin()+index);refresh(std::min(index,int(paths.size())-1));
+    });
+    auto move=[&](int delta){
+        int index=selection(),target=index+delta;
+        if(index<0 || target<0 || target>=int(paths.size()))return;
+        std::swap(paths[index],paths[target]);refresh(target);
+    };
+    mapButton(row,"up","Move Up",[&]{move(-1);});
+    mapButton(row,"down","Move Down",[&]{move(1);});
+    styleDialog(dialog,"Global Preferences");
+    while(dialogAccepted(dialog)){
+        string value;
+        for(const string &path:paths){if(!value.empty())value+='*';value+=path;}
+        if(!savePreference("WorldList",value))continue;
+        startupWorlds=value;
+        if(windows)for(auto &client:windows->clients)client->startupWorlds=value;
+        break;
+    }
+    XtDestroyWidget(dialog);
+}

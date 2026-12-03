@@ -1,6 +1,6 @@
 // Store application preferences outside individual world XML files, using
 // the original prefs table and option names.
-string preferencesPath;
+string preferencesPath,startupWorlds;
 void loadConnectionPreferences() {
     if(preferencesPath.empty()){
         const char *name="mushclient_prefs.sqlite";
@@ -15,9 +15,13 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
+                if(key=="WorldList"){
+                    startupWorlds=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
+                    continue;
+                }
                 bool value=sqlite3_column_int(stmt,1)!=0;
                 if(key=="AutoConnectWorlds")autoConnect=value;
                 else App.m_bReconnectOnLinkFailure=value;
@@ -27,7 +31,7 @@ void loadConnectionPreferences() {
     }
     sqlite3_close(db);
 }
-void setConnectionPreference(const char *key,bool &setting) {
+bool savePreference(const char *key,const string &value) {
     sqlite3 *db=nullptr;
     int rc=sqlite3_open(preferencesPath.c_str(),&db);
     if(rc==SQLITE_OK){
@@ -37,9 +41,26 @@ void setConnectionPreference(const char *key,bool &setting) {
     sqlite3_stmt *stmt=nullptr;
     if(rc==SQLITE_OK)rc=sqlite3_prepare_v2(db,"INSERT OR REPLACE INTO prefs(name,value) VALUES(?,?)",-1,&stmt,nullptr);
     if(rc==SQLITE_OK)rc=sqlite3_bind_text(stmt,1,key,-1,SQLITE_STATIC);
-    if(rc==SQLITE_OK)rc=sqlite3_bind_int(stmt,2,!setting);
+    if(rc==SQLITE_OK)rc=sqlite3_bind_text(stmt,2,value.c_str(),-1,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK)rc=sqlite3_step(stmt);
-    if(rc==SQLITE_DONE)setting=!setting;
-    else message(shell,string("Cannot save the connection preference: ")+(db?sqlite3_errmsg(db):"out of memory"));
+    if(rc!=SQLITE_DONE)message(shell,string("Cannot save preference: ")+(db?sqlite3_errmsg(db):"out of memory"));
     sqlite3_finalize(stmt);sqlite3_close(db);
+    return rc==SQLITE_DONE;
+}
+void setConnectionPreference(const char *key,bool &setting){
+    if(!savePreference(key,setting?"0":"1"))return;
+    setting=!setting;
+    if(windows && &setting==&autoConnect)
+        for(auto &client:windows->clients)client->autoConnect=autoConnect;
+}
+std::vector<string> startupPaths() const{
+    std::vector<string> paths;
+    size_t start=0;
+    while(start<startupWorlds.size()){
+        size_t end=startupWorlds.find('*',start);
+        if(end!=start)paths.push_back(startupWorlds.substr(start,end-start));
+        if(end==string::npos)break;
+        start=end+1;
+    }
+    return paths;
 }

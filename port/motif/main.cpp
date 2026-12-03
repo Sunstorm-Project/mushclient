@@ -35,6 +35,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <signal.h>
+#include <strings.h>
 #include <langinfo.h>
 #include <iconv.h>
 #include <algorithm>
@@ -160,6 +161,18 @@ void prompt(Widget parent,const string &title,const string &initial,std::functio
 #include "hotspots.inc"
 struct DisplaySpan {string text;COLORREF fg=RGB(192,192,192),bg=RGB(0,0,0);unsigned short flags=0;};
 class Client;
+struct WorldWindows {
+    FrameSound sound;
+    std::vector<std::unique_ptr<Client>> clients;
+    ~WorldWindows();
+    Client &create();
+    Client *openWorld(Client &from,const string &path);
+    void openStartup(Client &from,bool connect);
+    bool canConnect() const;
+    void connectAll();
+    void exit();
+    void collect();
+};
 struct Binding {Client *app;int command;};
 struct Notepad {Client *app;string key;Widget editor;};
 class Client {
@@ -168,7 +181,11 @@ public:
     Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr,italic=nullptr,boldItalic=nullptr;
     std::map<int,std::vector<Widget>> menuItems;std::vector<std::unique_ptr<Binding>> bindings;
     std::map<string,Widget> notepads;
-    FrameSound frameSound;
+    WorldWindows *windows;
+    std::unique_ptr<FrameSound> standaloneSound;
+    FrameSound &frameSound;
+    explicit Client(WorldWindows *group=nullptr):windows(group),
+        standaloneSound(group?nullptr:new FrameSound),frameSound(group?group->sound:*standaloneSound){}
     MiniPointer miniPointer;
     int hotspotCursor=-1;
     Widget hotspotTip=nullptr;
@@ -202,6 +219,15 @@ public:
         XtSetLanguageProc(NULL,NULL,NULL);
         shell=XtVaAppInitialize(&context,const_cast<char*>("MUSHclient"),NULL,0,&argc,argv,NULL,
             XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,360,NULL);
+        initializeShell();
+    }
+    void initializePeer(Client &from){
+        context=from.context;
+        shell=XtVaAppCreateShell(nullptr,"MUSHclient",applicationShellWidgetClass,from.display,
+            XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,360,NULL);
+        initializeShell();
+    }
+    void initializeShell(){
         display=XtDisplay(shell);
         form=XtVaCreateManagedWidget("main",xmFormWidgetClass,shell,NULL);
         loadConnectionPreferences();buildMenus();buildArea();XtRealizeWidget(shell);
@@ -604,7 +630,7 @@ public:
         }
         string local=encoding(text,"UTF-8",nl_langinfo(CODESET));if(replace)setText(editor,local);else XmTextInsert(editor,XmTextGetLastPosition(editor),const_cast<char*>(local.c_str()));
     }
-    bool open(const string &path){std::unique_ptr<mushworld::WorldOptions> next;try{
+    bool open(const string &path,Widget errorParent=nullptr){std::unique_ptr<mushworld::WorldOptions> next;try{
             next.reset(new mushworld::WorldOptions);bindGraphics(*next);bindSound(*next);mushworld::BindLuaCallbacks(*next);next->m_nativePathName=Make_Absolute_Path(path.c_str());
             CFile file(next->m_nativePathName,CFile::modeRead);mushworld::CArchive archive(&file,mushworld::CArchive::load);
             {
@@ -631,14 +657,15 @@ public:
             const char *overrideEndpoint=getenv("MUSHCLIENT_AUTOCONNECT");
             if(autoConnect && !address.empty() && fd<0 && !(overrideEndpoint&&*overrideEndpoint))connectTo(address);
             return true;
-        }catch(CException *e){string text=e->what();if(next)for(const auto &error:next->errors)text+="\n"+error;message(shell,text);e->Delete();}catch(const std::exception &e){message(shell,e.what());}return false;
+        }catch(CException *e){string text=e->what();if(next)for(const auto &error:next->errors)text+="\n"+error;message(errorParent?errorParent:shell,text);e->Delete();}catch(const std::exception &e){message(errorParent?errorParent:shell,e.what());}return false;
     }
     #include "log-session.inc"
     #include "mapper.inc"
+    #include "startup-list.inc"
     #include "save-world.inc"
     #include "plugins.inc"
     void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);XmString pattern=label("*.mcl");XtVaSetValues(dialog,XmNpattern,pattern,NULL);XmStringFree(pattern);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
-        XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){char *name=nullptr;auto *c=static_cast<XmFileSelectionBoxCallbackStruct*>(data);if(XmStringGetLtoR(c->value,XmFONTLIST_DEFAULT_TAG,&name)){string path=name;XtFree(name);auto *client=static_cast<Client*>(p);XtDestroyWidget(w);client->requestWorldClose([client,path]{client->open(path);});}},this);
+        XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){char *name=nullptr;auto *c=static_cast<XmFileSelectionBoxCallbackStruct*>(data);if(XmStringGetLtoR(c->value,XmFONTLIST_DEFAULT_TAG,&name)){string path=name;XtFree(name);auto *client=static_cast<Client*>(p);XtDestroyWidget(w);if(client->windows)client->windows->openWorld(*client,path);else client->open(path);}},this);
         XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);styleDialog(dialog,"Open World");XtManageChild(dialog);
     }
     #include "connection-prefs.inc"
@@ -680,12 +707,13 @@ public:
     bool canPaste(){if(!XtIsRealized(shell))return false;unsigned long size=0;return XmClipboardInquireLength(display,XtWindow(shell),const_cast<char*>("STRING"),&size)==XmClipboardSuccess&&size>0;}
     void refreshMenus(){using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;
         for(const auto &pair:menuItems){bool enabled=false;int id=pair.first;
-            switch(id){case ID_FILE_OPEN:case ID_APP_EXIT:case ID_APP_ABOUT:case ID_CONNECTION_QUICK_CONNECT:case ID_CONNECTION_AUTOCONNECT:case ID_CONNECTION_RECONNECTONDISCONNECT:case ID_KEYS_ACTIVATECOMMANDVIEW:case ID_VIEW_STATUS_BAR:case ID_VIEW_FULLSCREENMODE:case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:case ID_WINDOW_MAXIMIZE:case ID_WINDOW_RESTORE:case ID_TEST_START:case ID_TEST_END:case ID_TEST_PAGEUP:case ID_TEST_PAGEDOWN:case ID_TEST_LINEUP:case ID_TEST_LINEDOWN:case ID_DISPLAY_NOCOMMANDECHO:enabled=true;break;
+            switch(id){case ID_FILE_OPEN:case ID_FILE_PREFERENCES:case ID_APP_EXIT:case ID_APP_ABOUT:case ID_CONNECTION_QUICK_CONNECT:case ID_CONNECTION_AUTOCONNECT:case ID_CONNECTION_RECONNECTONDISCONNECT:case ID_KEYS_ACTIVATECOMMANDVIEW:case ID_VIEW_STATUS_BAR:case ID_VIEW_FULLSCREENMODE:case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:case ID_WINDOW_MAXIMIZE:case ID_WINDOW_RESTORE:case ID_TEST_START:case ID_TEST_END:case ID_TEST_PAGEUP:case ID_TEST_PAGEDOWN:case ID_TEST_LINEUP:case ID_TEST_LINEDOWN:case ID_DISPLAY_NOCOMMANDECHO:enabled=true;break;
             case ID_GAME_WRAPLINES:case ID_DISPLAY_FREEZEOUTPUT:enabled=world!=nullptr;break;
             case ID_GAME_AUTOSAY:enabled=world&&!world->m_strAutoSayString.IsEmpty();break;
             case ID_ACTIONS_QUIT:enabled=live;break;
             case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
-            case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=!worldPath.empty()||fd>=0;break;case ID_CONNECTION_CONNECTTOALLOPENWORLDS:case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
+            case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=!worldPath.empty()||fd>=0;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
+            case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
             case ID_EDIT_CUT:case ID_EDIT_COPY:enabled=selection;break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
@@ -704,11 +732,13 @@ public:
     void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
-        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:requestWorldClose([this]{running=false;});break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
-        case ID_FILE_CLOSE:requestWorldClose([this]{closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
+        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows){windows->exit();break;}requestWorldClose([this]{running=false;});break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
+        case ID_FILE_CLOSE:requestWorldClose([this]{if(windows&&windows->clients.size()>1){running=false;return;}closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
         case ID_CONNECTION_AUTOCONNECT:setConnectionPreference("AutoConnectWorlds",autoConnect);break;
         case ID_CONNECTION_RECONNECTONDISCONNECT:setConnectionPreference("ReconnectOnLinkFailure",App.m_bReconnectOnLinkFailure);break;
-        case ID_CONNECTION_CONNECTTOALLOPENWORLDS:case ID_CONNECTION_CONNECT:if(fd<0&&!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect(true);break;
+        case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:if(windows)windows->openStartup(*this,id==ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST);break;
+        case ID_CONNECTION_CONNECTTOALLOPENWORLDS:if(windows){windows->connectAll();break;}[[fallthrough]];
+        case ID_CONNECTION_CONNECT:if(fd<0&&!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect(true);break;
         case ID_GAME_MAPPER:if(world)mapperDialog();break;
         case ID_GAME_DOMAPPERSPECIAL:if(world&&world->m_bMapping)mapperSpecial(shell);break;
         case ID_GAME_DOMAPPERCOMMENT:if(world&&world->m_bMapping)mapperComment();break;
@@ -737,15 +767,22 @@ public:
         refreshMenus();
     }
 };
-Client *active=nullptr;
+#include "world-windows.inc"
+WorldWindows *active=nullptr;
 }
 int main(int argc,char **argv){sst_sol7_run_init_array();signal(SIGPIPE,SIG_IGN);
     mushworld::init_genrand(std::time(nullptr));
-    Client app;active=&app;
-    try{app.initialize(argc,argv);CException::reporter=[](const char *s){if(active)message(active->shell,s);};
-        if(argc>1&&!app.open(argv[1]))return 1;
+    WorldWindows windows;active=&windows;
+    try{Client &app=windows.create();app.initialize(argc,argv);
+        CException::reporter=[](const char *s){if(active&&!active->clients.empty())message(active->clients.front()->shell,s);};
+        bool skipStartup=argc>1 && !strcasecmp(argv[1],"/noauto");
+        if(argc>1 && !skipStartup && !app.open(argv[1]))return 1;
+        Window root,child;int rx,ry,wx,wy;unsigned mask=0;
+        XQueryPointer(app.display,DefaultRootWindow(app.display),&root,&child,&rx,&ry,&wx,&wy,&mask);
+        if(!skipStartup && !(mask&ShiftMask))windows.openStartup(app,false);
         if(const char *endpoint=getenv("MUSHCLIENT_AUTOCONNECT"))if(*endpoint)app.connectTo(endpoint);
-        while(app.running)XtAppProcessEvent(app.context,XtIMAll);
+        XtAppContext context=app.context;
+        while(!windows.clients.empty()){XtAppProcessEvent(context,XtIMAll);windows.collect();}
         CException::reporter=nullptr;active=nullptr;return 0;
     }catch(const std::exception &e){fprintf(stderr,"MUSHclient: %s\n",e.what());return 1;}
 }
