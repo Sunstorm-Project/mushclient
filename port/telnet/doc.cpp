@@ -182,6 +182,7 @@ bool CMUSHclientDoc::SendToAllPluginCallbacks(const std::string &name,
 
 // ───────────────────────────────────────────────────────────────────────
 enum {DBG_NONE,DBG_ERROR,DBG_WARNING,DBG_INFO,DBG_ALL};
+#include "../../version.h"
 #include "Color.h"
 #include "mxp_receive.inc"
 #include "mxp_format.inc"
@@ -209,19 +210,30 @@ void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
     RememberStyle(AddStyle(saved.flags,saved.fore,saved.back,0,nullptr));
 }
 
-void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
-    CString name;GetWord(name,text);name.MakeLower();
-    auto *tag=std::find_if(std::begin(MXP_elements),std::end(MXP_elements),
-                           [&](const tMXP_element &e){return name==e.pName;});
-    if(tag==std::end(MXP_elements)){MXP_error(DBG_ERROR,errMXP_UnknownElement,name);return;}
-    if(!(tag->iFlags&TAG_OPEN) && !secure){MXP_error(DBG_ERROR,errMXP_ElementWhenNotSecure,name);return;}
-    switch(tag->iAction){
+static const tMXP_element *findMxpTag(const CString &name){
+    const auto *end=std::end(MXP_elements);
+    const auto *tag=std::find_if(std::cbegin(MXP_elements),end,
+                                 [&](const tMXP_element &entry){return name==entry.pName;});
+    return tag==end?nullptr:tag;
+}
+
+static bool handlesMxpAction(int action){
+    switch(action){
     case MXP_ACTION_BOLD:case MXP_ACTION_ITALIC:case MXP_ACTION_UNDERLINE:
     case MXP_ACTION_COLOR:case MXP_ACTION_HIGH:case MXP_ACTION_FONT:
     case MXP_ACTION_H1:case MXP_ACTION_H2:case MXP_ACTION_H3:case MXP_ACTION_H4:
-    case MXP_ACTION_H5:case MXP_ACTION_H6:case MXP_ACTION_BR:case MXP_ACTION_RESET:break;
-    default:MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,name);return;
+    case MXP_ACTION_H5:case MXP_ACTION_H6:case MXP_ACTION_BR:case MXP_ACTION_RESET:
+    case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
+    default:return false;
     }
+}
+
+void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
+    CString name;GetWord(name,text);name.MakeLower();
+    const auto *tag=findMxpTag(name);
+    if(!tag){MXP_error(DBG_ERROR,errMXP_UnknownElement,name);return;}
+    if(!(tag->iFlags&TAG_OPEN) && !secure){MXP_error(DBG_ERROR,errMXP_ElementWhenNotSecure,name);return;}
+    if(!handlesMxpAction(tag->iAction)){MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,name);return;}
     struct Arguments : CArgumentList {~Arguments(){DELETE_LIST((*this));}} ArgumentList;
     if(BuildArgumentList(ArgumentList,text))return;
 #include "mxp_expand_arguments.inc"

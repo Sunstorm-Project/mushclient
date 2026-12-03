@@ -25,10 +25,27 @@ def main():
                          b"\x1b[4z<!EN lamp '&lt;torch&gt;'>Seen: "
                          b"<color fore='#123456'><b>&lamp;</b></color><i>&#33;</i>\r\n")
             expect(stream.readline(), b"mxp-trigger-ok\r\n")
+            # Open-mode VERSION must be ignored. Secure requests reply in wire order.
+            peer.sendall(b"<version>\x1b[1z<support COLOR.fore 'color.*' send unknown>"
+                         b"<version><support>")
+            expect(stream.readline(),
+                   b"\x1b[1z<SUPPORTS +COLOR.fore +color.fore +color.back -send -unknown >\r\n")
+            expect(stream.readline(),
+                   b'\x1b[1z<VERSION MXP="0.5" CLIENT=MUSHclient VERSION="5.07" REGISTERED=YES>\r\n')
+            complete = stream.readline()
+            if not complete.startswith(b"\x1b[1z<SUPPORTS ") or not complete.endswith(b" >\r\n"):
+                raise ValueError(f"Invalid full SUPPORT reply: {complete!r}")
+            capabilities = set(complete[len(b"\x1b[1z<SUPPORTS "):-4].split())
+            if not {b"+bold", b"+color.back", b"+mxp.off", b"+version"} <= capabilities:
+                raise ValueError(f"Incomplete advertised capabilities: {complete!r}")
+            if capabilities.intersection({b"+send", b"+strike", b"+image"}):
+                raise ValueError(f"Unsupported capability advertised: {complete!r}")
+            peer.sendall(b"<mxp off>")
+            expect(stream.readline(), b'mxp-stop-ok\r\n')
             peer.sendall(bytes([IAC, DONT, MXP]))
             expect(stream.read(3), bytes([IAC, WONT, MXP]))
-            expect(stream.readline(), b"mxp-stop-ok\r\n")
-        print("Passed MXP negotiation, entity expansion, styled trigger and shutdown")
+
+        print("Passed MXP negotiation, entity expansion, styled trigger, capability discovery, version and shutdown")
 
 
 if __name__ == "__main__":

@@ -95,12 +95,29 @@ tags+=between('mxp/mxpinit.cpp','tMXP_element MXP_elements []','  };')+'  };\n'
 args=between('mxp/mxputils.cpp','bool CMUSHclientDoc::BuildArgumentList','// get an argument by name')
 getter=between('mxp/mxputils.cpp','CString GetArgument (','} // end of GetArgument')+'}'
 getter=getter.replace('const CArgumentList &','const CMUSHclientDoc::CArgumentList &').replace('CArgument *','CMUSHclientDoc::CArgument *')
+keyword=between('mxp/mxputils.cpp','bool GetKeyword (','} // end of GetKeyword')+'}'
+keyword=keyword.replace('CArgumentList &','CMUSHclientDoc::CArgumentList &').replace('CArgument *','CMUSHclientDoc::CArgument *')
 expand=between('mxp/mxpStart.cpp','// atomic element?  (looked-up earlier)','    MXP_OpenAtomicTag (strName,')
 expand=expand[expand.index('    CArgument * pArgument;'):]
 expand=expand.replace('for (atompos =','for (POSITION atompos =')
 effects=between('mxp/mxpOpenAtomic.cpp','    // temporarily make headlines','    case MXP_ACTION_SEND:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_FONT:', '    case MXP_ACTION_VERSION:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_BR:', '    case MXP_ACTION_MXP:')
+effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_VERSION:', '    case MXP_ACTION_AFK:')
+effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_MXP:', '          break;  // end of MXP_ACTION_MXP')+'          break;\n'
+support=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_SUPPORT:', '    case MXP_ACTION_OPTION:')
+# The receiver uses the static upstream table. Advertise each action only
+# once its Solaris handler is connected, retaining the original NOT_IMP filter.
+support=support.replace('CAtomicElement * pElement;', 'const tMXP_element *pElement;')
+support=re.sub(r'for \(POSITION pos = App.m_ElementMap.*?GetNextAssoc \(pos, strName, pElement\);',
+               'for (const auto &entry : MXP_elements) {\n                pElement = &entry;',support,flags=re.S)
+support=support.replace('(pElement->iFlags & TAG_NOT_IMP) == 0','handlesMxpAction(pElement->iAction) && !(pElement->iFlags & TAG_NOT_IMP)')
+support=support.replace('!App.m_ElementMap.Lookup (strTag, pElement)', '!(pElement = findMxpTag(strTag)) || !handlesMxpAction(pElement->iAction)')
+support=support.replace('pElement->strName','pElement->pName').replace('pElement->strArgs','pElement->pArgs')
+support=support.replace('questionlist.GetCount () > 2','questionlist.IsEmpty () || questionlist.GetCount () > 2')
+effects+=support
+mxp_version=re.search(r'^#define MXP_VERSION .*',read('mxp/mxpOpenAtomic.cpp'),re.M).group()
+effects=effects.replace('MUSHCLIENT_VERSION','VERSION_STRING').replace('CFormat (','TFormat (')
 effects=effects.replace('StringToList (','MxpStringToList (').replace('&& PUEBLO_ACTIVE','').replace('bIgnoreUnusedArgs = true;', '')
 split=between('mxp/mxputils.cpp','void StringToList (','// takes a list of strings').replace('void StringToList (','static void MxpStringToList (')
 endtag=read('mxp/mxpEnd.cpp').split('void CMUSHclientDoc::MXP_EndTag',1)[1]
@@ -109,6 +126,6 @@ endtag=endtag.replace('                m_strMXPstring));','                (LPCT
 endtag=endtag.replace('    delete pTag;', '').replace('    MXP_CloseTag (strTag);','    RestoreMxpStyle(*pTag);\n    delete pTag;')
 close=read('mxp/mxpClose.cpp').split('void CMUSHclientDoc::MXP_CloseOpenTags',1)[1]
 close=('void CMUSHclientDoc::MXP_CloseOpenTags'+close).replace('MXP_CloseTag (strTag);','RestoreMxpStyle(*pTag);').replace('MXP_CloseTag (pTag->strName);','RestoreMxpStyle(*pTag);')
-(out/'mxp_format.inc').write_text('namespace {\n'+tags+getter+split+'\n}\n'+args+endtag+close)
+(out/'mxp_format.inc').write_text('namespace {\n'+mxp_version+'\n'+tags+getter+keyword+split+'\n}\n'+args+endtag+close)
 (out/'mxp_expand_arguments.inc').write_text(expand)
 (out/'mxp_format_effects.inc').write_text(effects)
