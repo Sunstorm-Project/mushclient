@@ -281,6 +281,7 @@ public:
     NativeStringVariant GetAliasOption(LPCTSTR,LPCTSTR);NativeStringVariant GetAliasWildcard(LPCTSTR,LPCTSTR);
     long SetAliasOption(LPCTSTR,LPCTSTR,LPCTSTR);
     long DeleteTemporaryAliases();long EnableAliasGroup(LPCTSTR,BOOL);long DeleteAliasGroup(LPCTSTR);
+    #include "managed_methods.h"
     NativeStringVariant GetVariable(LPCTSTR);
     void SetUpVariantString(NativeStringVariant &value,const CString &text){
         VariantClear(&value);value.vt=VT_BSTR;value.bstrVal=text;
@@ -386,11 +387,18 @@ public:
     CString GetPluginID();CString GetPluginName();
     NativeStringVariant GetPluginVariable(LPCTSTR,LPCTSTR);
     NativeStringVariant GetPluginList();NativeStringVariant GetPluginInfo(LPCTSTR,short);
+    NativeStringVariant GetPluginAliasList(LPCTSTR);NativeStringVariant GetPluginTriggerList(LPCTSTR);NativeStringVariant GetPluginTimerList(LPCTSTR);
+    NativeStringVariant GetPluginAliasInfo(LPCTSTR,LPCTSTR,short);NativeStringVariant GetPluginTriggerInfo(LPCTSTR,LPCTSTR,short);NativeStringVariant GetPluginTimerInfo(LPCTSTR,LPCTSTR,short);
+    NativeStringVariant GetPluginAliasOption(LPCTSTR,LPCTSTR,LPCTSTR);NativeStringVariant GetPluginTriggerOption(LPCTSTR,LPCTSTR,LPCTSTR);NativeStringVariant GetPluginTimerOption(LPCTSTR,LPCTSTR,LPCTSTR);
     void SetUpVariantShort(NativeStringVariant &,short);
     void SetUpVariantLong(NativeStringVariant &,long);
     void SetUpVariantBool(NativeStringVariant &,BOOL);
     void SetUpVariantDouble(NativeStringVariant &,double);
     void SetUpVariantDate(NativeStringVariant &,CTime);
+    void SetUpVariantDate(NativeStringVariant &value,COleDateTime date){
+        SetUpVariantDate(value,CTime(date.GetYear(),date.GetMonth(),date.GetDay(),
+            date.GetHour(),date.GetMinute(),date.GetSecond()));
+    }
     long LoadPlugin(LPCTSTR);long ReloadPlugin(LPCTSTR);long UnloadPlugin(LPCTSTR);
     long EnablePlugin(LPCTSTR,BOOL);long PluginSupports(LPCTSTR,LPCTSTR);
     BOOL IsPluginInstalled(LPCTSTR);

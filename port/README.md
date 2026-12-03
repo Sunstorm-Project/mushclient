@@ -215,7 +215,17 @@ temporary cleanup. Original flag values and script-routine lookup are shared
 with the existing evaluator. Target tests create and execute aliases through
 Lua, checking named/wildcard captures, failed regexp replacement, generated
 names, one-shot cleanup, callback deletion guards and plugin-map isolation.
-Configuration editors and trigger/timer management APIs remain separate work.
+Complete original trigger/timer management methods and Lua wrappers are also
+connected, including typed inspection, options/groups, reset, cleanup,
+StopEvaluatingTriggers and the DoAfter family. Original cross-plugin alias,
+trigger and timer list/info/option wrappers select the proper document context.
+Tests drive Lua-created triggers through paragraph processing and timers through
+the original scheduler, including protected callbacks, one-shots, delayed
+command/note/speedwalk actions and native conversion of OLE timer dates.
+A focused Solaris regression reproduced an upstream SetTimerOption typo:
+switching interval/at-time copied the hour into the minute field. The original
+method now copies each corresponding minute field; both switch directions are
+checked. Configuration editors remain separate work.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.

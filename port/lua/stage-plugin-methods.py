@@ -16,6 +16,8 @@ parts=[predicates,
        method('long CMUSHclientDoc::LoadPlugin(', '// Helper routine for getting stuff for other plugins.'),
        method('#define GET_PLUGIN_STUFF(what_to_do)', 'VARIANT CMUSHclientDoc::GetPluginVariableList('),
        method('long CMUSHclientDoc::PluginSupports(', 'VARIANT CMUSHclientDoc::GetPluginTriggerOption('),
+       method('VARIANT CMUSHclientDoc::GetPluginTriggerList(', 'long CMUSHclientDoc::CallPlugin('),
+       method('VARIANT CMUSHclientDoc::GetPluginTriggerOption(', 'long CMUSHclientDoc::BroadcastPlugin('),
        source[source.index('long CMUSHclientDoc::BroadcastPlugin('):]]
 # Release the unique owner at the original deletion points. Borrowed diagnostic
 # contexts keep their existing lifetime; normal loaded plugins are owned.

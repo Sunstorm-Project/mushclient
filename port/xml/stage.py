@@ -165,6 +165,24 @@ variant_helpers=variant_helpers.replace('const COleDateTime iContents','const CT
 alias_methods=read('scripting/methods/methods_aliases.cpp').split('#define AO(arg)',1)[1]
 alias_methods=('#define AO(arg)'+alias_methods).replace('COleDateTime (alias_item->','CTime (alias_item->')
 chunks += [read('flags.h'),variant_helpers,between('scripting/scripting.cpp','DISPID CMUSHclientDoc::GetProcedureDispid (','bool CMUSHclientDoc::ExecuteScript ('),'#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n#define FAR\n'+alias_methods+'\n#undef FAR\n#undef COleVariant\n#undef COleSafeArray\n']
+# Original trigger and timer management bodies use the same option and result
+# boundaries as aliases. Preserve timer OLE dates; they are calendar values,
+# unlike the time_t timestamps used by aliases and triggers.
+managed=[]
+for file,anchor in [('methods_triggers.cpp','#define TO(arg)'),('methods_timers.cpp','#define TMRO(arg)')]:
+    body=read('scripting/methods/'+file)
+    body=body[body.index(anchor):]
+    if file=='methods_triggers.cpp':
+        body=body.replace('COleDateTime (trigger_item->','CTime (trigger_item->')
+    managed.append(body)
+names=re.findall(r'(?:long|void|VARIANT) CMUSHclientDoc::(\w+)\(', '\n'.join(managed))
+declarations=[]
+for name in names:
+    declaration=re.findall(r'afx_msg ((?:long|void|VARIANT) '+name+r'\([^;]*\);)',read('doc.h'))
+    assert len(declaration)==1,name
+    declarations.append(declaration[0].replace('VARIANT','NativeStringVariant').replace('FAR',''))
+(out/'managed_methods.h').write_text('// Original doc.h declarations.\n'+'\n'.join(declarations)+'\n')
+chunks += ['#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n#define FAR\n'+'\n'.join(managed)+'\n#undef FAR\n#undef COleVariant\n#undef COleSafeArray\n']
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);

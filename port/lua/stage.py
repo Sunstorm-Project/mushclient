@@ -63,7 +63,18 @@ names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'SaveState', 'BroadcastPlugin', 'CallPlugin', 'GetPluginList', 'GetPluginInfo',
          'AddAlias', 'DeleteAlias', 'EnableAlias', 'GetAlias', 'GetAliasList',
          'IsAlias', 'GetAliasInfo', 'DeleteTemporaryAliases', 'EnableAliasGroup',
-         'DeleteAliasGroup', 'GetAliasOption', 'SetAliasOption', 'GetAliasWildcard']
+         'DeleteAliasGroup', 'GetAliasOption', 'SetAliasOption', 'GetAliasWildcard',
+         'AddTrigger', 'AddTriggerEx', 'DeleteTrigger', 'EnableTrigger', 'IsTrigger',
+         'GetTrigger', 'GetTriggerInfo', 'GetTriggerList', 'GetTriggerOption',
+         'SetTriggerOption', 'GetTriggerWildcard', 'DeleteTemporaryTriggers',
+         'EnableTriggerGroup', 'DeleteTriggerGroup', 'StopEvaluatingTriggers',
+         'AddTimer', 'DeleteTimer', 'EnableTimer', 'IsTimer', 'ResetTimer', 'ResetTimers',
+         'GetTimer', 'GetTimerInfo', 'GetTimerList', 'GetTimerOption', 'SetTimerOption',
+         'DeleteTemporaryTimers', 'EnableTimerGroup', 'DeleteTimerGroup',
+         'DoAfter', 'DoAfterNote', 'DoAfterSpeedWalk', 'DoAfterSpecial',
+         'GetPluginAliasList', 'GetPluginAliasInfo', 'GetPluginAliasOption',
+         'GetPluginTriggerList', 'GetPluginTriggerInfo', 'GetPluginTriggerOption',
+         'GetPluginTimerList', 'GetPluginTimerInfo', 'GetPluginTimerOption']
 wrappers = []
 entries = []
 for name in names:
