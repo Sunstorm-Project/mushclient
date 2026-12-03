@@ -503,6 +503,34 @@ establish current screenshot/rendering acceptance. All fourteen core suites
 passed with this integration. The native shell uses `NDEBUG`, matching the
 release-mode core tests and avoiding original debug TRACE of typed prefixes.
 
+Logging now stages the original five logging APIs, `WriteToLog`, `FormatTime`,
+`LogCommand`, HTML colour renderer and processed-output/note logging blocks.
+The native document closes its log after plugin and Lua cleanup. The original
+timer-driven flush/reopen path remains in the connected timer code. The formatter
+uses the startup directory captured by the native application, native default
+log/world directories and `strftime`. Lua bindings are the original wrappers.
+
+Output logging runs after the original trigger dispatcher decides whether to
+omit the line from the log, before native output omission removes its storage.
+Notes use their own read-only paragraph view so logging a note from a trigger
+callback does not replace the active trigger paragraph. Command logging and raw
+receive logging retain their original separate paths; raw mode bypasses the
+formatted command/output/note paths. All fourteen core suites passed on Solaris 7 SPARC QEMU. Automatic log startup, the native Log Session dialog and retrospective
+capture remain pending; this is not complete logging parity.
+
+`port/tests/logging-api.h` checks the API lifecycle, substitutions, append,
+HTML escaping, output omission, notes and binary writes in the script regression.
+For native qualification, run the existing loopback peer with
+`python3 port/tests/mccp-fixture-server.py --logging` and open
+`logging-fixture.mcl` with `MUSHCLIENT_AUTOCONNECT=10.0.2.2:4058` and a fresh
+`MUSHCLIENT_TEST_MARKER_DIR`. Its Lua plugin checks actual colored HTML log
+contents for command, output and note text, trigger omission and the close
+postamble. Set `MUSHCLIENT_TEST_LOG_MODE=raw` for the raw-mode run: the plugin
+checks Telnet/ANSI bytes, plain suffix and the raw copy of a line omitted from
+formatted logging, while excluding notes and postamble. Both live runs passed
+on Solaris CDE, disconnected normally and closed their diagnostic windows.
+These checks are separate from screenshot and physical acceptance.
+
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.
 

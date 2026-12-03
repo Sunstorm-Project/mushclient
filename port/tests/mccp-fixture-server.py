@@ -4,6 +4,7 @@ import argparse,socket,time,zlib
 parser=argparse.ArgumentParser()
 parser.add_argument('--version',type=int,choices=(1,2),default=2)
 parser.add_argument('--port',type=int,default=4058)
+parser.add_argument('--logging',action='store_true',help='include a line omitted by the logging fixture')
 args=parser.parse_args()
 option=85 if args.version==1 else 86
 with socket.socket() as listener:
@@ -18,7 +19,8 @@ with socket.socket() as listener:
             response+=data
         assert response==bytes([255,253,option]),response
         header=bytes([255,250,option,251 if args.version==1 else 255,240])
-        wire=header+zlib.compress(b'Compressed \x1b[31mRuby\x1b[0m.\r\n')+b'Plain tail.\r\n'
+        payload=b'Compressed \x1b[31mRuby\x1b[0m.\r\n'+(b'secret\r\n' if args.logging else b'')
+        wire=header+zlib.compress(payload)+b'Plain tail.\r\n'
         for byte in wire:
             peer.sendall(bytes([byte]));time.sleep(.005)
         commands=b''

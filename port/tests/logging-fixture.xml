@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <plugin name="Original_Logging_Fixture" id="acacacacacacacacacacacac" language="Lua"/>
+ <triggers>
+  <trigger name="compressed" match="Compressed *." enabled="y" script="compressed">
+   <send>compressed-action %1</send>
+  </trigger>
+  <trigger name="hidden" match="secret" enabled="y" omit_from_log="y"/>
+  <trigger name="plain" match="Plain tail." enabled="y" script="plain">
+   <send>plain-action</send>
+  </trigger>
+ </triggers>
+ <script><![CDATA[
+local folder=assert(os.getenv('MUSHCLIENT_TEST_MARKER_DIR'))
+local raw=os.getenv('MUSHCLIENT_TEST_LOG_MODE')=='raw'
+local filename=folder..(raw and '/raw.log' or '/formatted.log')
+local function write(name,text)
+ local file=assert(io.open(folder..'/'..name,'wb'));file:write(text or 'ok');file:close()
+end
+local function checked(fn)
+ return function(...)
+  local ok,err=pcall(fn,...)
+  if not ok then write('error',err);error(err) end
+ end
+end
+OnPluginConnect=checked(function()
+ for _,name in ipairs{'log_output','log_input','log_notes','log_html','log_in_colour'} do assert(SetOption(name,true)==0) end
+ assert(SetAlphaOption('log_line_preamble_output','O:')==0)
+ assert(SetAlphaOption('log_line_preamble_input','I:')==0)
+ assert(SetAlphaOption('log_line_preamble_notes','N:')==0)
+ assert(SetAlphaOption('log_file_postamble','END %N')==0)
+ assert(SetOption('log_raw',raw)==0)
+ assert(OpenLog(filename,false)==0)
+ Note('<startup note>')
+ write('connected')
+end)
+compressed=checked(function(name,text,wildcards,styles)
+ assert(name=='compressed' and wildcards[1]=='Ruby' and #styles>=3)
+ Note('<logged note>');write('compressed')
+end)
+plain=checked(function()
+ assert(FlushLog()==0 and CloseLog()==0 and not IsLogOpen())
+ local file=assert(io.open(filename,'rb'));local text=file:read('*a');file:close()
+ if raw then
+  assert(text:find(string.char(255),1,true) and text:find('\27[31mRuby',1,true))
+  assert(text:find('Plain tail.\r\n',1,true) and text:find('secret\r\n',1,true))
+  assert(not text:find('logged note',1,true) and not text:find('startup note',1,true))
+  assert(not text:find('END Original Logging',1,true))
+  write('verified');return
+ end
+ local stripped=text:gsub('<[^>]->','')
+ assert(text:find('<font color=',1,true) and text:find('Ruby',1,true))
+ assert(stripped:find('O:Compressed Ruby.',1,true))
+ assert(stripped:find('O:Plain tail.',1,true))
+ assert(stripped:find('I:compressed-action Ruby',1,true))
+ assert(stripped:find('I:plain-action',1,true))
+ assert(stripped:find('N:&lt;startup note&gt;',1,true))
+ assert(stripped:find('N:&lt;logged note&gt;',1,true))
+ assert(not text:find('secret',1,true))
+ assert(text:find('END Original Logging Runtime Test',1,true))
+ write('verified')
+end)
+function OnPluginDisconnect() write('disconnected') end
+function OnPluginClose() write('closed') end
+ ]]></script>
+</muclient>

@@ -297,12 +297,13 @@ public:
     }
     void acceptLine(std::unique_ptr<CLine> line){
         bool hard=line->hard_return;if(hard)pending.clear();unsigned flags=line->flags;lines.push_back(std::move(line));
-        if(!hard||!world||(flags&(NOTE_OR_COMMAND|HORIZ_RULE)))return;
+        if(!hard||!world||(flags&(USER_INPUT|HORIZ_RULE)))return;
         size_t end=lines.size(),begin=end-1;
         while(begin&& !lines[begin-1]->hard_return&&lines[begin-1]->flags==flags)--begin;
         CLineList paragraph;std::set<CLine*> members;
         for(size_t i=begin;i<end;++i){paragraph.AddTail(lines[i].get());members.insert(lines[i].get());}
         try {
+            if(flags&COMMENT){world->LogNoteParagraph(paragraph);return;}
             auto result=world->BeginParagraph(paragraph);
             if(result->omit){
                 lines.erase(std::remove_if(lines.begin(),lines.end(),[&](const std::unique_ptr<CLine>& item){return members.count(item.get())!=0;}),lines.end());
@@ -485,7 +486,7 @@ public:
         sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(number);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
         disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;d.m_iConnectPhase=mushworld::eConnectConnectingToMud;
         pending.clear();redraw();
-        telnet.reset(new CMUSHclientDoc);telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
+        telnet.reset(new CMUSHclientDoc);telnet->onRawLog=[this](const char *text,int size){if(world&&world->m_bLogRaw)world->WriteToLog(text,size);};telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
         telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;
         telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
         std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);

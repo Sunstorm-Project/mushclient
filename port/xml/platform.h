@@ -195,6 +195,7 @@ public:
     bool m_bReconnectOnLinkFailure=false;
     bool m_bEnablePackageLibrary=true; // Original AllowLoadingDlls default is 1.
     CString m_strLuaScript;
+    CString m_strWorkingDirectory,m_strDefaultLogFileDirectory="./logs/";
     // Original globalregistryoptions.cpp WordDelimiters default.
     CString m_strWordDelimiters=".,()[]\"\'";
     CString m_strPluginsDirectory="./plugins/",m_strDefaultStateFilesDirectory="./state/",

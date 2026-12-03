@@ -21,7 +21,7 @@ CString RemoveFinalSlash(CString path){while(path.GetLength()>1&&(path.Right(1)=
 void RemoveTrailingBackslash(CString &path){path=RemoveFinalSlash(path);}
 bool UpstreamRegexpMatchEmptyDefault(){return kRegexpMatchEmpty;}
 CMUSHclientApp App;
-CMUSHclientApp::CMUSHclientApp() { MXP_LoadEntities(); MXP_LoadColours(); }
+CMUSHclientApp::CMUSHclientApp() { m_strWorkingDirectory=Make_Absolute_Path(""); MXP_LoadEntities(); MXP_LoadColours(); }
 [[noreturn]] void ThrowErrorException(const char *format,...) {
     va_list ap; va_start(ap,format); CString message; message.FormatV(format,ap); va_end(ap);
     throw new CException(message.str());

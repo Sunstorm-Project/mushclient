@@ -260,6 +260,17 @@ view_methods+='\n'+completion_methods
 
 view_methods=view_methods.replace('CSendView::','NativeCommandView::').replace('ASSERT_VALID(pDoc);','assert(pDoc);')
 chunks += ['#include <cassert>\n#define BSTR CString\n#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+command_methods+'\n'+view_methods+'\n#undef COleVariant\n#undef COleSafeArray\n#undef BSTR\n']
+logging=re.sub(r'^#include[^\n]*\n','',read('scripting/methods/methods_logging.cpp'),flags=re.M)
+logging+=between('doc.cpp','void CMUSHclientDoc::WriteToLog (const char *','void CMUSHclientDoc::OnGameWraplines()')
+logging+=between('doc.cpp','CString CMUSHclientDoc::FormatTime (','void CMUSHclientDoc::OnFilePlugins()')
+logging+=between('doc.cpp','void CMUSHclientDoc::LogCommand (','  } // end of LogCommand')+'  } // end of LogCommand\n'
+assert logging.count('working_dir')==2
+assert logging.count('TCHAR *')==1 and logging.count('_tcsftime')==1
+logging=logging.replace('working_dir','App.m_strWorkingDirectory').replace('TCHAR *','char *').replace('_tcsftime','std::strftime')
+colour=between('ProcessPreviousLine.cpp','void CMUSHclientDoc::LogLineInHTMLcolour (','} // end of  CMUSHclientDoc::LogLineInHTMLcolour')+'} // end of  CMUSHclientDoc::LogLineInHTMLcolour\n'
+assert colour.count('(POSITION startpos)')==1 and colour.count('m_LineList')==1
+colour=colour.replace('(POSITION startpos)','(POSITION startpos,CLineList &logLines)').replace('m_LineList','logLines')
+chunks += [logging,colour]
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);
@@ -291,3 +302,9 @@ cleanup=between('ProcessPreviousLine.cpp','  int iDeletedCount = 0;','// go back
 (out/'trigger_dispatch.inc').write_text(dispatch)
 (out/'trigger_named_scripts.inc').write_text(named)
 (out/'trigger_one_shots.inc').write_text(cleanup)
+output_log=between('ProcessPreviousLine.cpp','  // logging wanted?','// if omitting from output do that now')
+output_log=output_log.replace('LogLineInHTMLcolour (prevpos)','LogLineInHTMLcolour (prevpos,m_LineList)')
+(out/'output_logging.inc').write_text(output_log)
+note_log=between('ProcessPreviousLine.cpp','// if this is a world.note, and we want to log it, do so','  // do chat snooping now')
+note_log=note_log.replace('m_LineList','logLines').replace('LogLineInHTMLcolour (prevpos)','LogLineInHTMLcolour (prevpos,logLines)')
+(out/'note_logging.inc').write_text(note_log)

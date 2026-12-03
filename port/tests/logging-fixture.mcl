@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <world defaults="y" name="Original Logging Runtime Test" id="abababababababababababab"
+  site="10.0.2.2" port="4058" display_my_input="n"/>
+ <include name="$WORLDDIR/logging-fixture.xml" plugin="y"/>
+</muclient>

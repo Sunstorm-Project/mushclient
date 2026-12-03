@@ -22,8 +22,14 @@ std::unique_ptr<ParagraphTriggers> WorldOptions::BeginParagraph(CLineList &parag
     result->response=strResponse;result->extraOutput=strExtraOutput;
     for(POSITION node=triggerList.GetHeadPosition();node;)result->scripts.AddTail(triggerList.GetNext(node));
     result->deferred.swap(mapDeferredScripts);result->oneShots.swap(mapOneShotItems);
-    if(!bNoLog)for(POSITION node=paragraph.GetHeadPosition();node;)paragraph.GetNext(node)->flags|=LOG_LINE;
+#include "output_logging.inc"
     return result;
+}
+void WorldOptions::LogNoteParagraph(CLineList &logLines){
+    POSITION pos=nullptr,prevpos=logLines.GetHeadPosition();int flags=COMMENT;
+    CString strCurrentLine;
+    for(POSITION item=prevpos;item;){CLine *line=logLines.GetNext(item);strCurrentLine+=CString(line->text,line->len);}
+#include "note_logging.inc"
 }
 void WorldOptions::FinishParagraph(ParagraphTriggers &result) {
     struct Restore {

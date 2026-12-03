@@ -195,7 +195,7 @@ public:
     bool SendToAllPluginCallbacks(const string &,long,long,string,bool,bool);
     void SendPacket(const char *data,int size){if(onPacket)onPacket(std::string(data,size));}
     void DisplayMsg(const char *data,int size,int flags){if(onDisplay)onDisplay(std::string(data,size),flags);}
-    void LogCommand(const char *text){if(onLog)onLog(text);}
+    void LogCommand(const char *);
     void AddToMap(const char *text){if(onMap)onMap(text);}
     void ShowQueuedCommands(){if(onQueueChanged)onQueueChanged(m_QueuedCommandsList.GetCount());}
     bool LoggingInput(){return m_log_input;}
@@ -294,7 +294,13 @@ public:
     void PortCommandBuffer(const CString &);
     void PortNotepad(const CString &,const CString &,bool,bool);
     void ShowStatusLine(bool=false){if(onStatus)onStatus(m_strStatusMessage);}
-    void WriteToLog(const char *text,int size=-1){if(m_logfile)std::fwrite(text,1,size<0?std::strlen(text):size,m_logfile);}
+    void WriteToLog(const char *,size_t);
+    void WriteToLog(const CString &);
+    CString FormatTime(CTime,LPCTSTR,bool=false);
+    long OpenLog(LPCTSTR,BOOL);long CloseLog();long FlushLog();long WriteLog(LPCTSTR);
+    BOOL IsLogOpen();
+    void LogLineInHTMLcolour(POSITION,CLineList &);
+    void LogNoteParagraph(CLineList &);
     long SetVariable(LPCTSTR,LPCTSTR);
     long DeleteVariable(LPCTSTR);
     long AddAlias(LPCTSTR,LPCTSTR,LPCTSTR,long,LPCTSTR);
@@ -409,7 +415,7 @@ public:
         }
         m_ownedPlugins.clear();
     }
-    ~WorldOptions() {CloseOwnedPlugins();m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
+    ~WorldOptions() {CloseOwnedPlugins();m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();CloseLog();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
     CString m_nativePathName;
     CString GetPathName() const{return m_nativePathName;}
     CStringList m_strIncludeFileList,m_strCurrentIncludeFileList;
