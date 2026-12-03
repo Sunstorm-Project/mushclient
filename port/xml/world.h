@@ -486,6 +486,7 @@ public:
     CPlugin *GetPlugin(LPCTSTR);
     CString GetPluginID();CString GetPluginName();
     NativeStringVariant GetPluginVariable(LPCTSTR,LPCTSTR);
+    NativeStringVariant GetWorldList();NativeStringVariant GetWorldIdList();
     NativeStringVariant GetPluginList();NativeStringVariant GetPluginInfo(LPCTSTR,short);
     NativeStringVariant GetPluginAliasList(LPCTSTR);NativeStringVariant GetPluginTriggerList(LPCTSTR);NativeStringVariant GetPluginTimerList(LPCTSTR);
     NativeStringVariant GetPluginAliasInfo(LPCTSTR,LPCTSTR,short);NativeStringVariant GetPluginTriggerInfo(LPCTSTR,LPCTSTR,short);NativeStringVariant GetPluginTimerInfo(LPCTSTR,LPCTSTR,short);

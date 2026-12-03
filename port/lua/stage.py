@@ -55,7 +55,7 @@ names = ['AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','Ge
          'DeleteLastMapItem','DeleteAllMapItems','EnableMapping','GetMapping','SetMapping',
          'Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
-         'GetWorld', 'GetWorldById', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
+         'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
          'NoteStyle', 'GetNoteStyle', 'GetPluginID', 'GetPluginName',
          'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',

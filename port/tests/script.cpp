@@ -442,6 +442,11 @@ int main(){
 
     {
         WorldOptions other;other.m_mush_name="Other script world";
+        other.m_strWorldID="123456789012345678901234";
+        require(!engine.Parse("local names,ids=GetWorldList(),GetWorldIdList(); "
+            "assert(#names==#ids); for i,n in ipairs(names) do if n=='Other script world' then "
+            "assert(ids[i]=='123456789012345678901234'); return end end; error('missing open world')",
+            "Open world lists"),"Lua lists each registered document and its corresponding ID");
         require(!engine.Parse("held=GetWorld('Other script world'); assert(tostring(held)=='world'); "
             "assert(held:GetEntity('amp')==''); held:SetEntity('amp','other'); "
             "assert(held:GetEntity('amp')=='other' and GetEntity('amp')=='custom'); "

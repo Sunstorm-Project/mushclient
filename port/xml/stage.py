@@ -261,6 +261,8 @@ completion_methods+=between('sendvw.cpp','void CSendView::OnRepeatLastWord()', '
 view_methods+='\n'+completion_methods
 
 view_methods=view_methods.replace('CSendView::','NativeCommandView::').replace('ASSERT_VALID(pDoc);','assert(pDoc);')
+world_lists=between('scripting/methods/methods_worlds.cpp','VARIANT CMUSHclientDoc::GetWorldList()', 'LPDISPATCH CMUSHclientDoc::GetWorldById(')
+chunks += ['#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+world_lists+'\n#undef COleVariant\n#undef COleSafeArray\n']
 chunks += ['#include <cassert>\n#define BSTR CString\n#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+command_methods+'\n'+view_methods+'\n#undef COleVariant\n#undef COleSafeArray\n#undef BSTR\n']
 logging=re.sub(r'^#include[^\n]*\n','',read('scripting/methods/methods_logging.cpp'),flags=re.M)
 logging+=between('doc.cpp','void CMUSHclientDoc::WriteToLog (const char *','void CMUSHclientDoc::OnGameWraplines()')
