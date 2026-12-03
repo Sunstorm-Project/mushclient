@@ -432,6 +432,17 @@ public:
             if(start)runWorldHandler(world->m_dispidOnMXP_Start,world->m_strOnMXP_Start,"MXP startup","starting MXP");
             else runWorldHandler(world->m_dispidOnMXP_Stop,world->m_strOnMXP_Stop,"MXP shutdown","stopping MXP");
         };
+        telnet->retainedMxpLines=[this](long first,CLineList &buffer){
+            for(auto it=lines.rbegin();it!=lines.rend()&&(*it)->m_nLineNumber>=first;++it)
+                buffer.AddHead(it->get());
+        };
+        telnet->onMxpCloseTag=[this](const CString &tag,const CString &text){
+            if(world->m_dispidOnMXP_CloseTag!=mushworld::DISPID_UNKNOWN)
+                mushworld::InvokeWorldHandler(*world,world->m_dispidOnMXP_CloseTag,world->m_strOnMXP_CloseTag,
+                    "MXP close tag",CString("closing MXP tag ")+tag,{}, {tag.str(),text.str()});
+            if(world->m_bPluginProcessesCloseTag)
+                world->SendToAllPluginCallbacks("OnPluginMXPcloseTag",mushworld::CFormat("%s,%s",(LPCTSTR)tag,(LPCTSTR)text),false);
+        };
         telnet->onMxpOpenTag=[this](const CString &tag,const CString &args,const CMUSHclientDoc::CArgumentList &parsed){
             if(world->m_bPluginProcessesOpenTag &&
                !world->SendToAllPluginCallbacks("OnPluginMXPopenTag",

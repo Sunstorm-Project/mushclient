@@ -17,3 +17,9 @@ function diagnostic(number, line, level, message)
   end
   return false
 end
+
+function closed(tag,text)
+  if tag == "b" and text == "inside" then SendNoEcho("world-inside") end
+  if tag == "strong" and text == "outside inside\r\nnext" then SendNoEcho("world-multiline") end
+  if tag == "strong" and text == string.rep("x",1000) then SendNoEcho("world-bounded") end
+end

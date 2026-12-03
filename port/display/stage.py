@@ -17,6 +17,8 @@ constants+='\n'+re.search(r'^#define MAX_CUSTOM[^\n]*',read('stdafx.h'),re.M).gr
 constants+='\n'+re.search(r'^#define SAMECOLOUR[^\n]*',read('stdafx.h'),re.M).group(0)+'\n'
 constants+='\n#define ENDLINE '+re.search(r'const char ENDLINE \[\] = ("[^"]*")',read('doc.h')).group(1)+'\n'
 types=between('OtherTypes.h','class CAction : public CObject','//  CAlias')
+# Opening markers can live in retained output after their connection closes.
+types=types.replace('  CAction (const CString & strAction,','  explicit CAction(const CString &tag):m_strAction(tag),m_iHash(0),m_iRefCount(0),m_pDoc(nullptr){}\n  CAction (const CString & strAction,')
 (out/'output_types.h').write_text('// Generated from original source; do not edit.\n#pragma once\n'+constants+'\nclass CMUSHclientDoc;\n'+types)
 # Import only the AddStyle overload used by ansi.cpp; preserve its ownership rules.
 s=read('doc.cpp');assert s.count('CStyle * CMUSHclientDoc::AddStyle (')==2
@@ -37,7 +39,7 @@ with (out/'output_original.cpp').open('a') as file:
 (out/'Color.h').write_bytes((root/'Color.h').read_bytes())
 (out/'output_color.cpp').write_text('#include "display_boundary.h"\n#include "Color.h"\n#include <cmath>\n'+unit('Color.cpp'))
 
-(out/'output_model.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n'+unit('Line.cpp')+between('mxp/mxputils.cpp','void CAction::AddRef (','void CMUSHclientDoc::CheckArgumentsUsed'))
+(out/'output_model.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n'+unit('Line.cpp')+between('mxp/mxputils.cpp','void CAction::AddRef (','void CMUSHclientDoc::CheckArgumentsUsed').replace('    POSITION pos = m_pDoc->m_ActionList.Find (this);','    if (!m_pDoc) { delete this; return; }\n    POSITION pos = m_pDoc->m_ActionList.Find (this);'))
 (out/'output_palette.cpp').write_text('#include "display_boundary.h"\nCOLORREF xterm_256_colours[256];\n'+between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours\n'+between('MUSHclient.cpp','void Generate256colours (void)\n','// file names might be:'))
 (out/'output_pane.h').write_text(read('paneline.h'))
 (out/'output_pane.cpp').write_text('#include "display_boundary.h"\n#include "output_pane.h"\n'+unit('paneline.cpp'))
@@ -88,7 +90,7 @@ mxp_modes=between('mxp/mxpMode.cpp','  // close open tags','  } // end of CMUSHc
 # their saved style independently of the lifetime of a delivered line.
 types=between('OtherTypes.h','class CArgument :','/////////////////////////////////////////////////////////////////////////////')
 types+=between('OtherTypes.h','class CActiveTag :','// for storing map directions')
-types=types.replace('  bool    bSecure;', '  unsigned short flags; COLORREF fore,back;\n  bool    bSecure;')
+types=types.replace('  bool    bSecure;', '  unsigned short flags; COLORREF fore,back; long firstLine; CAction *marker=nullptr;\n  ~CActiveTag(){if(marker)marker->Release();}\n  bool    bSecure;')
 (out/'mxp_types.inc').write_text(types)
 tags=between('mxp/mxp.h','// MXP actions','// structure for loading colours')
 tags+=between('mxp/mxpinit.cpp','tMXP_element MXP_elements []','  };')+'  };\n'
@@ -132,3 +134,7 @@ close=('void CMUSHclientDoc::MXP_CloseOpenTags'+close).replace('MXP_CloseTag (st
 
 callback_args=between('mxp/mxpOpenAtomic.cpp','    CArgument * pArgument;', '    bool bNotWanted')
 (out/'mxp_callback_arguments.inc').write_text(callback_args.replace('CFormat (','TFormat ('))
+
+capture=between('mxp/mxpClose.cpp','  // establish text of characters', '  // call script if required')
+limit=between('mxp/mxpClose.cpp','#define MAX_TEXT','void CMUSHclientDoc::MXP_CloseTag')
+(out/'mxp_capture.inc').write_text(limit+capture.replace('MIN (','std::min (')+'\n#undef MAX_TEXT\n')

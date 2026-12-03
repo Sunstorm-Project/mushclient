@@ -29,6 +29,11 @@ def main():
                          b"<galleryhidden><gallerymissing>")
             for event in (b"plugin-veto", b"world-veto", b"world-error", b"plugin-error"):
                 expect(stream.readline(), event + b"\r\n")
+            peer.sendall(b"\x1b[4z<strong>outside <b>inside</b>\r\n"
+                         b"next\x1b[4z</strong>\x1b[4z<strong>" + b"x"*1024 + b"\x1b[4z</strong>")
+            for enclosed in (b"inside", b"multiline", b"bounded"):
+                for handler in (b"world", b"plugin"):
+                    expect(stream.readline(), handler + b"-" + enclosed + b"\r\n")
             # Open-mode VERSION must be ignored. Secure requests reply in wire order.
             peer.sendall(b"<version>\x1b[1z<support COLOR.fore 'color.*' send unknown>"
                          b"<version><support>")

@@ -212,6 +212,31 @@ void CMUSHclientDoc::MXP_collected_element(){
     OpenMxpFormat(m_strMXPstring,secure);
 }
 void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
+    CLineList buffer;
+    if(retainedMxpLines)retainedMxpLines(saved.firstLine,buffer);
+    for(auto &line:readyLines)if(line->m_nLineNumber>=saved.firstLine)buffer.AddTail(line.get());
+    buffer.AddTail(m_pCurrentLine);
+    POSITION oldlinepos=nullptr,stylepos=nullptr,linepos=buffer.GetTailPosition();
+    CLine *opening=nullptr;CStyle *pStyle=nullptr;POSITION markerPos=nullptr;
+    while(linepos&&!opening){
+        oldlinepos=linepos;
+        auto *line=buffer.GetPrev(linepos);
+        for(POSITION pos=line->styleList.GetTailPosition();pos;){
+            markerPos=pos;pStyle=line->styleList.GetPrev(pos);
+            if((pStyle->iFlags&START_TAG)&&pStyle->pAction==saved.marker){opening=line;break;}
+        }
+    }
+    if(opening){
+        CLineList &m_LineList=buffer;
+#include "mxp_capture.inc"
+        opening->styleList.RemoveAt(markerPos);
+        delete pStyle;
+        if(onMxpCloseTag)onMxpCloseTag(saved.strName,strText);
+    }else if(retainedMxpLines){
+        MXP_error(DBG_WARNING,wrnMXP_OpenTagNotInOutputBuffer,
+                  TFormat("Opening MXP tag <%s> not found in output buffer",(LPCTSTR)saved.strName));
+        return;
+    }
     RememberStyle(AddStyle(saved.flags,saved.fore,saved.back,0,nullptr));
 }
 
@@ -242,14 +267,17 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
     if(BuildArgumentList(ArgumentList,text))return;
 #include "mxp_expand_arguments.inc"
     CStyle *prior=m_pCurrentLine->styleList.GetTail();
+    const auto flags=prior->iFlags&STYLE_BITS;
+    const COLORREF fore=prior->iForeColour,back=prior->iBackColour;
     if(!(tag->iFlags&TAG_COMMAND)){
         auto saved=std::make_unique<CActiveTag>();
         saved->strName=name;saved->bSecure=secure;saved->bNoReset=(tag->iFlags&TAG_NO_RESET)!=0;
         saved->flags=prior->iFlags;saved->fore=prior->iForeColour;saved->back=prior->iBackColour;
+        saved->firstLine=m_pCurrentLine->m_nLineNumber;
+        saved->marker=new CAction(name);saved->marker->AddRef();
+        AddStyle(flags|START_TAG,fore,back,0,saved->marker);
         m_ActiveTagList.AddTail(saved.get());saved.release();
     }
-    const auto flags=prior->iFlags&STYLE_BITS;
-    const COLORREF fore=prior->iForeColour,back=prior->iBackColour;
     CStyle *pStyle=AddStyle(flags,fore,back,0,nullptr);
     if(onMxpOpenTag && name!="afk"){
         CString strArgument;

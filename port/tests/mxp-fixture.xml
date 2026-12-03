@@ -15,6 +15,12 @@ function OnPluginMXPerror(text)
     Send('unexpected hidden diagnostic')
   end
 end
+function OnPluginMXPcloseTag(value)
+  local tag,text=value:match("^([^,]+),(.*)$")
+  if tag == "b" and text == "inside" then SendNoEcho("plugin-inside") end
+  if tag == "strong" and text == "outside inside\r\nnext" then SendNoEcho("plugin-multiline") end
+  if tag == "strong" and text == string.rep("x",1000) then SendNoEcho("plugin-bounded") end
+end
 function received(name,line,wildcards,styles)
   assert(started and entity=='lamp=<torch>' and wildcards[1]=='<torch>!')
   assert(GetEntity('lamp')=='<torch>')
