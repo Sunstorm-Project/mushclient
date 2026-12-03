@@ -112,7 +112,7 @@ int main(){
     CScriptEngine engine(world);
     require(!engine.CreateScriptEngine(),"standalone Lua engine creation");
     require(!engine.Parse(
-        "assert(require('bit')==bit and require('rex')==rex and require('lpeg')==lpeg and require('utils')==utils); "
+        "assert(require('bit')==bit and require('rex')==rex and require('lpeg')==lpeg and require('utils')==utils and require('sqlite3')==sqlite3); local db=sqlite3.open_memory(); assert(db:create_function('native_twice',1,function(ctx,n) ctx:result_number(n*2) end)); for n in db:urows('select native_twice(21)') do assert(n==42) end; assert(db:close()==sqlite3.OK); "
         "assert(utils.hash('abc')=='0164b8a914cd2a5e74c4f7ff082c4d97f1edf880'); "
         "assert(utils.decompress(utils.compress('torch'))=='torch'); "
         "assert(bit.band(255,170,15)==10 and bit.bor(1,2,4)==7 and bit.xor(255,15)==240); "

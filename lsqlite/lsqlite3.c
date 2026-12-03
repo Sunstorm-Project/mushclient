@@ -2,7 +2,7 @@
 // version 0.7-devel
 #  pragma warning(disable : 4244)  // conversion from 'int ' to 'char ', possible loss of data
 #  pragma warning(disable : 4701)  // local variable 'xxx' may be used without having been initialized
-// Warning - in db_last_insert_rowid change %ll to %I64d
+// Row ID formatting uses SQLite's portable formatter.
 /************************************************************************
 * lsqlite3                                                              *
 * Copyright (C) 2002-2007 Tiago Dionizio, Doug Currie                   *
@@ -47,6 +47,14 @@
 #endif
 
 #include "..\sqlite3\sqlite3.h"
+
+/* Avoid comparing after the integer has already been rounded to lua_Number.
+   Check the cast's range first so INT64_MAX rounded to 2^63 is never cast. */
+static int integer_fits_lua(sqlite_int64 value, lua_Number number) {
+    return number >= -9223372036854775808.0 &&
+           number <   9223372036854775808.0 &&
+           (sqlite_int64)number == value;
+}
 
 /* compile time features */
 #if !defined(SQLITE_OMIT_PROGRESS_CALLBACK)
@@ -108,7 +116,7 @@ static void vm_push_column(lua_State *L, sqlite3_stmt *vm, int idx) {
             {
                 sqlite_int64 i64 = sqlite3_column_int64(vm, idx);
                 lua_Number n = (lua_Number)i64;
-                if (n == i64)
+                if (integer_fits_lua(i64, n))
                     lua_pushnumber(L, n);
                 else
                     lua_pushlstring(L, (const char*)sqlite3_column_text(vm, idx), sqlite3_column_bytes(vm, idx));
@@ -838,10 +846,15 @@ static int db_last_insert_rowid(lua_State *L) {
     /* conversion warning: int64 -> luaNumber */
     sqlite_int64 rowid = sqlite3_last_insert_rowid(db->db);
     lua_Number n = (lua_Number)rowid;
-    if (n == rowid)
+    if (integer_fits_lua(rowid, n))
         lua_pushnumber(L, n);
     else
-        lua_pushfstring(L, "%I64d", rowid);   // NJG
+    {
+        char *text = sqlite3_mprintf("%lld", rowid);
+        if (!text) return luaL_error(L, "out of memory formatting row ID");
+        lua_pushstring(L, text);
+        sqlite3_free(text);
+    }
     return 1;
 }
 
@@ -889,7 +902,7 @@ static void db_push_value(lua_State *L, sqlite3_value *value) {
             {
                 sqlite_int64 i64 = sqlite3_value_int64(value);
                 lua_Number n = (lua_Number)i64;
-                if (n == i64)
+                if (integer_fits_lua(i64, n))
                     lua_pushnumber(L, n);
                 else
                     lua_pushlstring(L, (const char*)sqlite3_value_text(value), sqlite3_value_bytes(value));

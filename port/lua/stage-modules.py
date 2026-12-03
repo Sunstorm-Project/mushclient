@@ -7,7 +7,7 @@ import sys
 root = Path(__file__).resolve().parents[2]
 output = Path(sys.argv[1])
 output.mkdir(parents=True, exist_ok=True)
-sources = [root / 'scripting/bits.c', root / 'scripting/lrexlib.c']
+sources = [root / 'scripting/bits.c', root / 'scripting/lrexlib.c', root / 'lsqlite/lsqlite3.c']
 sources += [root / ('scripting/' + name) for name in
             ('lua_compress.c', 'shs.c', 'shs.h', 'md5.c', 'md5.h', 'sha256.c', 'sha256.h')]
 sources += sorted((root / 'scripting/lpeg').glob('*.[ch]'))
@@ -17,6 +17,8 @@ for source in sources:
     text = re.sub(r'#include "[^"\n]*\\(lua\.h|lauxlib\.h)"',
                   lambda match: '#include "' + match[1] + '"', text)
     text = text.replace('"..\\pcre\\pcre.h"', '"pcre.h"')
+    if source.name == 'lsqlite3.c':
+        text = text.replace('"..\\sqlite3\\sqlite3.h"', '"sqlite3.h"')
     if source.name == 'lua_compress.c':
         text = text.replace('"..\\zlib\\zlib.h"', '<zlib.h>')
         text = text.replace('#include <io.h>', '#include <stdio.h>')

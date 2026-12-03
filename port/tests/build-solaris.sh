@@ -25,6 +25,8 @@ python3 "$root/port/lua/stage.py" "$stage"
     /opt/output/lua/libmush-lua.a -lm -ldl -o "$bin/lua-test"
 "$CXX" "${flags[@]}" "$stage/lua_calls.cpp" "$root/port/tests/utils.cpp" \
     /opt/output/lua/libmush-lua.a "${libs[@]}" -lm -ldl -o "$bin/utils-test"
+"$CXX" "${flags[@]}" "$stage/lua_calls.cpp" "$root/port/tests/sqlite.cpp" \
+    /opt/output/lua/libmush-lua.a "${libs[@]}" -lrt -o "$bin/sqlite-test"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
 libs=(/opt/output/pcre/libmush-pcre.a "${libs[@]}")
 "$CXX" "${flags[@]}" "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_original.cpp" "$stage/output_color.cpp" "$root/port/tests/telnet.cpp" "$startup" "${libs[@]}" -o "$bin/telnet-test" -lrt -liconv

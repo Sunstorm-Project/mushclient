@@ -34,7 +34,7 @@ python3 "$root/port/lua/stage-modules.py" "$output/modules"
 for source in "$output/modules"/*.c; do
     object="$output/objects/module-$(basename "$source" .c).o"
     ${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:--O2} -std=gnu99 -DSPARC_SOLARIS7_PORT -D_LARGEFILE64_SOURCE \
-        -I"$source_dir" -I"$root/pcre" -c "$source" -o "$object"
+        -I"$source_dir" -I"$root/pcre" -I"$root/sqlite3" -c "$source" -o "$object"
 done
 rm -f "$output/libmush-lua.a"
 ${AR:-ar} rcs "$output/libmush-lua.a" "$output"/objects/*.o

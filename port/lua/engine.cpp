@@ -4,6 +4,7 @@ int luaopen_rex(lua_State *);
 int luaopen_bits(lua_State *);
 int luaopen_compress(lua_State *);
 int luaopen_lpeg(lua_State *);
+int luaopen_lsqlite3(lua_State *);
 }
 namespace mushworld {
 CScriptEngine::CScriptEngine(WorldOptions &doc):CScriptEngine(&doc,"lua") {}
@@ -23,6 +24,7 @@ bool CScriptEngine::CreateScriptEngine() {
     CallLuaCFunction(L,luaopen_rex);
     CallLuaCFunction(L,luaopen_bits);
     CallLuaCFunction(L,luaopen_compress);
+    CallLuaCFunction(L,luaopen_lsqlite3);
     CallLuaCFunction(L,luaopen_lpeg);
     lua_settop(L,0);
     CallLuaCFunction(L,DisableDLLs);

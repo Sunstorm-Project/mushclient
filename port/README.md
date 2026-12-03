@@ -247,6 +247,18 @@ A focused host check reproduced an upstream failed-open handle leak (4,464 bytes
 after three attempts); closing that SQLite handle in the original error path
 returns usage to baseline. The same cleanup assertion passes on Solaris SPARC.
 A pending read cursor at world close also releases its lock for a new writer.
+The original lsqlite3 module is also registered in every Lua world/plugin VM
+and available through require('sqlite3'). It shares the bundled SQLite engine
+and retains the original prepared binding, BLOB, iterator and callback methods.
+Host and SPARC checks exercise binary BLOB values, named/positional parameters,
+statement reset/finalize, transactions and scalar/aggregate Lua callbacks.
+A focused check failed on the original module's large-row-ID handling: comparing
+an integer after implicit conversion to double could not detect rounding. The
+original module now checks conversion bounds and casts back before choosing a
+number or exact decimal string; row-ID fallback uses SQLite's portable formatter.
+Queries, callback arguments, INT64_MAX row IDs and exactly representable large
+numbers are covered by the module regression. Canonical target coverage now has
+13 core suites; the host Lua runner includes this module regression as well.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.
