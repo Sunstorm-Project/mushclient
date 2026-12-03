@@ -128,8 +128,8 @@ World XML also imports and serializes original macro names/types, keypad
 bindings and print-style masks. The native client loads these sections, and
 the world regression compares every stored entry after roundtrip. This restores
 their file representation; native macro/keypad execution and printing are still
-pending. Whole-world Save remains disabled while includes/plugins and complete
-world orchestration are unfinished. Native `CArchive` file I/O and the original
+pending. Whole-world Save UI remains disabled pending complete lossless-world
+acceptance. Native `CArchive` file I/O and the original
 XML detector provide the archive boundary needed by plugin and state loading.
 Tests cover disk writes, file exceptions and ASCII/UTF-8/UTF-16LE detection.
 Null-terminated UTF-16 conversion failed against the previous adapter and
@@ -160,7 +160,7 @@ The script regression covers original dotted lookup, numbered/named wildcards,
 style tables, string/boolean/numeric results, invocation counts, script timing
 including plugin contexts, compile/runtime errors, disabled callbacks and close.
 It also runs the original `SendTo` script path against independent real Lua
-states for the world and a plugin context; this does not yet load plugins.
+states for the world and a plugin context, followed by real plugin-file loading.
 World-wrapper checks exercise real sender bytes, original option/variable
 validation, cross-world calls, and rejection of userdata for a closed world.
 They distinguish missing variables from empty strings, preserve UTF-8 text,
@@ -181,8 +181,24 @@ Lua finalizers. Native Telnet hooks reach the same world dispatcher. Every
 packet split is checked for binary subnegotiation and the original
 `OnPlugin_IAC_GA` spelling; the previous native spelling failed this check.
 Original outstanding-note output now flushes startup notes and restores notes
-deferred during callbacks at the paragraph boundary. XML plugin loading,
-install/close lifecycle events and state persistence remain pending.
+deferred during callbacks at the paragraph boundary. The original whole-world
+XML loader now handles regular/plugin includes, metadata validation, script
+setup, entry-point resolution and sequence insertion. Native world loading uses
+that path. Original install/list-change/close callbacks and variable state
+serialization/restoration are connected; connect/disconnect callbacks follow
+their original position after the world handlers. Install-time notes wait for
+the native output sink. Plugin owners close before document maps or widgets.
+The original callback names and table share one translation unit: a live app
+test caught a split-unit initialization dependency hidden by the unit link order.
+File-based tests cover included script/variables, duplicate and invalid IDs,
+version requirements, syntax/missing-handler failures, scriptless plugins,
+sequence ordering, saved-state reload and native path case sensitivity.
+Nested metadata rejection previously deleted the enclosing plugin; the focused
+Solaris check failed before the small ownership fix in `xml/xml_load_world.cpp`.
+The loader now destroys only a context it created and restores its caller's
+context on failure.
+Management/inter-plugin APIs, a state-folder chooser/preferences and the plugin
+manager UI remain pending. Missing/unwritable state directories report failure.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.
@@ -201,6 +217,15 @@ LUA_CONNECTED_MARKER, LUA_ALIAS_MARKER, LUA_TRIGGER_MARKER and LUA_TIMER_MARKER.
 The marker directory records open/connect/alias/trigger/timer and any callback
 errors; peer exit and normal window close add disconnect and close markers.
 Do not connect worlds containing credentials to this diagnostic peer.
+
+`plugin-fixture.mcl` includes that world and `plugin-fixture.xml` to test real
+plugin execution. Copy all four fixture files beside the app and create a
+`state/` directory in the working directory. The plugin writes `plugin_*`
+markers and sends PLUGIN_CONNECTED_MARKER, PLUGIN_ALIAS_MARKER,
+PLUGIN_TRIGGER_MARKER and PLUGIN_TIMER_MARKER. PLUGIN_VETO_MARKER must never
+reach the peer. Normal close records close/save/finalizer markers. Restart from
+the same working directory with a fresh marker directory: `plugin_install`
+must advance from 1 to 2 and the saved variable must be restored.
 
 ## Local PennMUSH integration backend
 
@@ -310,10 +335,10 @@ reproduced the previous leak before the fix.
 The regressions exercise original alias/trigger/variable load-save roundtrips,
 wildcard captures, variable/name/clipboard expansion, and trigger evaluation.
 Alias command execution and native incoming trigger actions are active. World timer scheduling and actions are active.
-Script engines and plugin loading remain unavailable; the UI states that limitation. Native
-plugin storage contexts let the unchanged evaluator preserve plugin ordering and
-map selection, but do not constitute a plugin loader or scripting engine.
-Unavailable scripts report that they cannot execute.
+Lua engines and plugin loading from world includes are active through the
+original loader and dispatcher described above. Scripting APIs and plugin
+management UI remain incomplete; unavailable scripting languages report that
+they cannot execute.
 
 The command regression checks ordering, keep-evaluating, disabled aliases,
 one-shot deletion, variable and output actions, command-stack escaping, empty

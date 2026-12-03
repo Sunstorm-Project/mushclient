@@ -7,6 +7,7 @@
 #include <utime.h>
 using namespace mushworld;
 static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why);}
+#include "plugin-loader.h"
 static void testPluginCallbacks(){
     WorldOptions doc;std::string notes,error;
     doc.onTell=[&](const CString &text){notes+=text.str();};
@@ -97,6 +98,7 @@ int main(){
 #endif
  try {
     testPluginCallbacks();
+    testPluginLoader();
     WorldOptions world;std::string error;
     world.onScriptError=[&](const CString &text){error=text.str();};
     CScriptEngine engine(world);

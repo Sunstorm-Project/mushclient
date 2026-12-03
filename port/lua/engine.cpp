@@ -31,6 +31,7 @@ bool CScriptEngine::CreateScriptEngine() {
 }
 CScriptEngine::~CScriptEngine() { CloseLua(); }
 void BindLuaCallbacks(WorldOptions &doc) {
+    doc.onPluginClosing=CloseNativePlugin;
     doc.onAliasScript=[&doc](CAlias *alias,const CString &text){return doc.InvokeLuaAlias(alias,text);};
     doc.onTriggerScript=[&doc](CTrigger *trigger,const CString &text,CPaneLine &line){doc.InvokeLuaTrigger(trigger,text,line);};
     doc.onTimerScript=[&doc](CTimer *timer,const CString &name){return doc.InvokeLuaTimer(timer,name);};

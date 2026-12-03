@@ -89,6 +89,7 @@ chunks=[options,
 a=read('scriptingoptions.cpp');start=a.index('void CMUSHclientDoc::SetAlphaDefaults (');end=a.index('// end of CMUSHclientDoc::SetAlphaDefaults',start)
 chunks[13]=a[start:end+len('// end of CMUSHclientDoc::SetAlphaDefaults')]
 chunks += [
+ between('doc.cpp','void CMUSHclientDoc::OutputOutstandingLines (','void CMUSHclientDoc::SetUpOutputWindow ('),
  '#include "plugin_callbacks.inc"',
  between('xml/xml_serialize.cpp','#define COMPARE_MEMORY(arg)','void SeeIfBase64 ('),
  between('doc.cpp','void CMUSHclientDoc::setupstrings (','// end of CMUSHclientDoc::setupstrings')+'// end of CMUSHclientDoc::setupstrings',
@@ -113,7 +114,7 @@ chunks += [
  between('Utilities.cpp','CString FixUpGerman (','CString GetConnectionStatus ('),
  between('TimerWnd.cpp','void CTimerWnd::OnTimer(','void CTimerWnd::OnDestroy'),
  between('TimerWnd.cpp','void CTimerWnd::ChangeTimerRate (','// end of ChangeTimerRate')+'// end of ChangeTimerRate',
- 'const string ON_PLUGIN_SEND("OnPluginSend");\nconst string ON_PLUGIN_SENT("OnPluginSent");\nconst string ON_PLUGIN_COMMAND("OnPluginCommand");',
+ '#include "plugin_names.inc"',
  between('xml/xml_load_world.cpp','UINT CMUSHclientDoc::Load_Variables_XML','// colour groups'),
  between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Variables_XML','void CMUSHclientDoc::Save_Timers_XML'),
  between('xml/xml_serialize.cpp','static int CompareVariable (','// end of SortVariables')+'// end of SortVariables',
@@ -167,7 +168,7 @@ WorldOptions::WorldOptions() {
  setupstrings();LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''
-(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nstatic CString strFileName;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
+(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
 extra=['',
        between('Utilities.cpp','static char base64code[64]','// takes a base64 character'),
        between('Utilities.cpp','// to wrap at column 76','CString ColourToName ('),

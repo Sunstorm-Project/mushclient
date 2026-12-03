@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <include name="$WORLDDIR/lua-fixture.mcl"/>
+ <world defaults="y" name="Original Plugin Runtime Test" id="222222222222222222222222"/>
+ <include name="$WORLDDIR/plugin-fixture.xml" plugin="y"/>
+</muclient>

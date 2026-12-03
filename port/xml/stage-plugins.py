@@ -9,8 +9,12 @@ out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 header=(root/'plugins.h').read_text()
 start=header.index('class CScriptDispatchID\n')
 end=header.index('class CScriptEngine;',start)
-(out/'plugin_dispatch.h').write_text('// Original plugins.h dispatch metadata.\n'+header[start:end])
 text=(root/'plugins.cpp').read_text()
+names=text[text.index('const string ON_PLUGIN_INSTALL'):text.index('CPlugin::CPlugin (')]
+declarations='\n'.join('extern const string '+name+';' for name in re.findall(r'^const string (\w+)\s*\(',names,re.M))
+sequence=re.search(r'^#define DEFAULT_PLUGIN_SEQUENCE[^\n]*',header,re.M).group(0)
+(out/'plugin_dispatch.h').write_text('// Original plugins.h dispatch metadata.\n'+sequence+'\n'+header[start:end]+'\n'+declarations+'\nextern string PluginCallbacksNames[];\n')
+(out/'plugin_names.inc').write_text('// Keep original names/table together: cross-unit initialization order is unspecified.\n'+names)
 start=text.index('DISPID CPlugin::GetPluginDispid (')
 end=text.index('void RemoveTrailingBackslash (',start)
 region=text[start:end]
@@ -43,6 +47,7 @@ pieces.append('''
 PluginImportContext::~PluginImportContext() {
     CPlugin *saved=m_pDoc?m_pDoc->m_CurrentPlugin:nullptr;
     if(m_pDoc)m_pDoc->m_CurrentPlugin=this;
+    if(m_pDoc&&m_pDoc->onPluginClosing)m_pDoc->onPluginClosing(*this);
     m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();
     if(m_pDoc)m_pDoc->m_CurrentPlugin=saved==this?nullptr:saved;
     DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_TriggerMap,CTrigger);

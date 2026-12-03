@@ -1,10 +1,24 @@
 #include "platform.h"
 #include "regexp_preferences.h"
 #include <sys/stat.h>
+#include <unistd.h>
 BOOL CFile::GetStatus(const char *path,CFileStatus &status){
     struct stat details{};if(stat(path,&details))return FALSE;
-    status.m_mtime=CTime(details.st_mtime);return TRUE;
+    status.m_mtime=CTime(details.st_mtime);status.m_attribute=0;
+    if(S_ISDIR(details.st_mode))status.m_attribute|=CFile::directory;
+    if(!(details.st_mode&(S_IWUSR|S_IWGRP|S_IWOTH)))status.m_attribute|=CFile::readOnly;
+    return TRUE;
 }
+CString Make_Absolute_Path(CString path){
+    path.Replace("\\","/");
+    if(path.Left(1)=="/")return path;
+    char directory[PATH_MAX];if(!getcwd(directory,sizeof directory))ThrowFileException("Cannot resolve working directory: %s",std::strerror(errno));
+    if(path.Left(2)=="./")path=path.Mid(2);
+    return CString(directory)+"/"+path;
+}
+CString ExtractDirectory(CString path){path.Replace("\\","/");int slash=path.ReverseFind('/');return slash<0?CString("./"):path.Left(slash+1);}
+CString RemoveFinalSlash(CString path){while(path.GetLength()>1&&(path.Right(1)=="/"||path.Right(1)=="\\"))path=path.Left(path.GetLength()-1);return path;}
+void RemoveTrailingBackslash(CString &path){path=RemoveFinalSlash(path);}
 bool UpstreamRegexpMatchEmptyDefault(){return kRegexpMatchEmpty;}
 CMUSHclientApp App;
 CMUSHclientApp::CMUSHclientApp() { MXP_LoadEntities(); MXP_LoadColours(); }

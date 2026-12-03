@@ -21,7 +21,7 @@ flags=(--sysroot="$SYSROOT" -std=c++17 -DSPARC_SOLARIS7_PORT -Wno-write-strings 
  -I"$root/port/lua" -I"$root/port" -I"$root/port/display" -I"$root/port/time" -I"$root/port/telnet" -I"$root/port/xml" -I"$root/port/core" -I"$core" -I"$root" -I"$SYSROOT/opt/sst/include" -I"$SYSROOT/usr/dt/include")
 # The Telnet boundary expects the small MFC value/string umbrella, not MFC UI.
 objects=()
-for unit in "$core/lua_calls.cpp" "$core/lua_engine_original.cpp" "$core/lua_bindings_original.cpp" "$core/lua_callbacks_original.cpp" "$core/lua_lifecycle_original.cpp" "$root/port/lua/engine.cpp"; do
+for unit in "$core/lua_calls.cpp" "$core/lua_engine_original.cpp" "$core/lua_bindings_original.cpp" "$core/lua_callbacks_original.cpp" "$core/lua_lifecycle_original.cpp" "$core/plugin_loader_original.cpp" "$root/port/lua/engine.cpp"; do
  obj="/opt/output/native-core-$(basename "$unit" .cpp).o"
  "$CXX" "${flags[@]}" -c "$unit" -o "$obj"
  objects+=("$obj")

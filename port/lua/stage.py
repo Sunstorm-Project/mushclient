@@ -2,6 +2,8 @@
 """Stage original Lua lookup, protected-call and script dispatch routines."""
 from pathlib import Path
 import sys
+import subprocess
+subprocess.run([sys.executable,str(Path(__file__).with_name('stage-plugin-loader.py')),sys.argv[1]],check=True)
 
 root = Path(__file__).resolve().parents[2]
 out = Path(sys.argv[1])
@@ -41,10 +43,7 @@ pieces = [
     span('scripting/lua_scripting.cpp', 'DISPID CScriptEngine::GetLuaDispid (', 'void LuaError ('),
     span('scripting/lua_scripting.cpp', 'bool CScriptEngine::ExecuteLua (DISPID & dispid,  //', '// bugfix thanks to Twisol'),
 ]
-constants = [
-    span('plugins.cpp', 'const string ' + name + ' ', ';') + ';'
-    for name in ('ON_PLUGIN_DRAW_OUTPUT_WINDOW', 'ON_PLUGIN_TICK')
-]
+constants = [] # Shared original plugin names live together in the core unit.
 (out / 'lua_engine_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n'
     '#define UMessageBox PortMessageBox\n' + '\n'.join(constants + pieces) +

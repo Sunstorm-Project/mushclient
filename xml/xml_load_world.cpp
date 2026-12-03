@@ -2379,6 +2379,7 @@ int iFlags = 0; // for use by GET_VERSION_AND_DEFAULTS macro
 
 void CMUSHclientDoc::Load_Plugin_XML (CXMLelement & parent)
   {
+  CPlugin * pPluginOnEntry = m_CurrentPlugin;
 
   // see if we have "plugin" tag(s)
 
@@ -2584,8 +2585,10 @@ void CMUSHclientDoc::Load_Plugin_XML (CXMLelement & parent)
       }
     catch (CException*)
       {
-      delete m_CurrentPlugin; // get rid of plugin
-      m_CurrentPlugin = NULL;     // no plugin active right now
+      // A nested include must not delete the plugin owned by its caller.
+      if (m_CurrentPlugin != pPluginOnEntry)
+        delete m_CurrentPlugin;
+      m_CurrentPlugin = pPluginOnEntry;
       throw;  // don't process this file any more
       } // end of catch
 

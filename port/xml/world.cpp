@@ -13,11 +13,13 @@ CString GetUniqueID() {
 
 extern UINT iLineLastItemFound;
 namespace mushworld {
+extern UINT iErrorCount;
 
 void WorldOptions::LoadError(const char *type,const char *message,UINT line) {
     if(!line)line=::iLineLastItemFound;
     CString text=CFormat("Line %4u: %s (%s)",line,message,type);
     errors.push_back(text.str());if(onWarning)onWarning(text.str());
+    ++iErrorCount;
 }
 static_assert(sizeof(long)==4,"Original option storage requires the Solaris/Win32 ILP32 ABI");
 CString MUSHCLIENT_VERSION=VERSION_STRING;

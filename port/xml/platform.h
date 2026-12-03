@@ -119,7 +119,7 @@ class CFile {
     std::FILE *file=nullptr;
     CString path;
 public:
-    enum {modeRead=0,modeWrite=1,modeReadWrite=2,shareDenyWrite=0x20,modeCreate=0x1000,typeBinary=0};
+    enum {modeRead=0,modeWrite=1,modeReadWrite=2,shareDenyWrite=0x20,modeCreate=0x1000,typeBinary=0,readOnly=1,directory=0x10};
     CFile(const char *name, unsigned flags) : file(std::fopen(name,(flags&modeCreate)?"w+b":(flags&3)?"r+b":"rb")),path(name) {
         if(!file)ThrowFileException("%s: %s",name,std::strerror(errno));
     }
@@ -159,7 +159,7 @@ public:
     bool operator==(const CTime &other) const{return value==other.value;}
     bool operator!=(const CTime &other) const{return !(*this==other);}
 };
-struct CFileStatus { CTime m_mtime; };
+struct CFileStatus { CTime m_mtime;unsigned m_attribute=0; };
 inline CTimeSpan operator-(const CTime &a,const CTime &b){return CTimeSpan(std::difftime(a.GetTime(),b.GetTime()));}
 constexpr COLORREF RGB(unsigned r,unsigned g,unsigned b) { return (r&255)|((g&255)<<8)|((b&255)<<16); }
 constexpr unsigned GetRValue(COLORREF c) {return c&255;}
@@ -191,6 +191,8 @@ public:
     bool m_bReconnectOnLinkFailure=false;
     bool m_bEnablePackageLibrary=true; // Original AllowLoadingDlls default is 1.
     CString m_strLuaScript;
+    CString m_strPluginsDirectory="./plugins/",m_strDefaultStateFilesDirectory="./state/",
+            m_strDefaultWorldFileDirectory="./worlds/",m_strMUSHclientFileName;
     long long m_nUniqueNumber=0;
     long long GetUniqueNumber() {return m_nUniqueNumber++;}
     CString GetUniqueString();
@@ -215,6 +217,10 @@ public:
     }
 };
 class CFileException : public CException {public:using CException::CException;};
+class CArchiveException : public CException {
+public:enum {badSchema=1};explicit CArchiveException(int):CException("Invalid XML archive schema"){}
+};
+[[noreturn]] inline void AfxThrowArchiveException(int cause){throw new CArchiveException(cause);}
 [[noreturn]] void ThrowErrorException(const char *,...);
 CString decodeBase64(const char *);
 void SeeIfBase64(CString &);
@@ -232,3 +238,7 @@ int WideCharToMultiByte(unsigned,unsigned,LPCWSTR,int,char*,int,const char*,BOOL
 CString FixupEscapeSequences(const CString &);
 
 int PortMessageBox(LPCTSTR,UINT=0,UINT=0);
+CString Make_Absolute_Path(CString);
+CString ExtractDirectory(CString);
+CString RemoveFinalSlash(CString);
+void RemoveTrailingBackslash(CString &);

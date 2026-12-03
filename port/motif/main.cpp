@@ -149,10 +149,11 @@ public:
         if(world->m_bEnableScripts)world->CreateScriptEngine();
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
     }return *world;}
-    ~Client(){if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world)world->DisableScripting();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
+    ~Client(){if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         if(!allocatedColours.empty())XFreeColors(display,DefaultColormapOfScreen(XtScreen(shell)),allocatedColours.data(),allocatedColours.size(),0);
         if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
     void initialize(int &argc,char **argv) {
+        App.m_strMUSHclientFileName=Make_Absolute_Path(argv[0]);
         XtSetLanguageProc(NULL,NULL,NULL);
         shell=XtVaAppInitialize(&context,const_cast<char*>("MUSHclient"),NULL,0,&argc,argv,NULL,
             XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,360,NULL);
@@ -371,6 +372,7 @@ public:
         d.onNeedConnection=[this]{question(shell,"The connection to this world is not open. Attempt to reconnect?",[this]{if(address.empty())quickConnect();else connectTo(address);});};
         d.onQueueChanged=[this](unsigned count){setLabel(fields[2],"Queued: "+std::to_string(count));refreshMenus();};
         d.queueTimer.onRate=[this](int rate){setQueueRate(rate);};
+        d.OutputOutstandingLines();
     }
     void note(const string &title,const string &text,bool replace,bool fresh){string key=document().m_strWorldID.str()+":"+title;Widget editor=notepads.count(key)?notepads[key]:nullptr;
         if(fresh||!editor){Widget window=XtVaCreatePopupShell("notepad",topLevelShellWidgetClass,shell,XtNtitle,title.c_str(),XtNwidth,600,XtNheight,400,NULL);
@@ -384,20 +386,19 @@ public:
         }
         string local=encoding(text,"UTF-8",nl_langinfo(CODESET));if(replace)setText(editor,local);else XmTextInsert(editor,XmTextGetLastPosition(editor),const_cast<char*>(local.c_str()));
     }
-    bool open(const string &path){try{std::unique_ptr<mushworld::WorldOptions> next(new mushworld::WorldOptions);std::unique_ptr<CXMLparser> xml(new CXMLparser);CFile file(path.c_str(),CFile::modeRead);xml->BuildStructure(&file);
-            CXMLelement *parent=FindNode(xml->m_xmlRoot,"muclient");if(!parent)parent=&xml->m_xmlRoot;
-            if(FindNode(*parent,"plugin"))ThrowErrorException("Plugin not expected here. Use a world file.");
-            next->Load_General_XML(*parent,0);next->Load_Triggers_XML(*parent,0,0);next->Load_Aliases_XML(*parent,0,0);next->Load_Variables_XML(*parent,0,0);next->Load_Colours_XML(*parent,0);next->Load_Timers_XML(*parent,0,0);
-            next->Load_Macros_XML(*parent,0);next->Load_Keypad_XML(*parent,0);next->Load_Printing_XML(*parent,0);
-            closeScriptWorld();disconnect();if(world)world->DisableScripting();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;telnet.reset(new CMUSHclientDoc);pending.clear();world=std::move(next);tree=std::move(xml);worldPath=path;bind();
+    bool open(const string &path){std::unique_ptr<mushworld::WorldOptions> next;try{
+            next.reset(new mushworld::WorldOptions);mushworld::BindLuaCallbacks(*next);next->m_nativePathName=Make_Absolute_Path(path.c_str());
+            CFile file(next->m_nativePathName,CFile::modeRead);mushworld::CArchive archive(&file,mushworld::CArchive::load);
+            next->Load_World_XML(archive,static_cast<unsigned long>(~(XML_PLUGINS|XML_NO_PLUGINS|XML_PASTE_DUPLICATE|XML_IMPORT_MAIN_FILE_ONLY)));
+            closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;telnet.reset(new CMUSHclientDoc);pending.clear();world=std::move(next);tree.reset();worldPath=path;bind();
             address=world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
             append("World loaded: "+path);for(const auto &error:world->errors)append(error);for(const auto &n:world->importNotes)append(n.second);
             if(world->m_bEnableScripts)world->CreateScriptEngine();
             if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
-            append(world->m_ScriptEngine?"Aliases, triggers, timers and Lua scripting are active. Plugin loading is unavailable.":
+            append(world->m_ScriptEngine?"Aliases, triggers, timers and Lua scripting are active.":
                 (world->m_bEnableScripts?"Scripting could not be started. Check the script errors above.":"Scripting is disabled for this world."));
             refreshMenus();return true;
-        }catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}return false;
+        }catch(CException *e){string text=e->what();if(next)for(const auto &error:next->errors)text+="\n"+error;message(shell,text);e->Delete();}catch(const std::exception &e){message(shell,e.what());}return false;
     }
     void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);XmString pattern=label("*.mcl");XtVaSetValues(dialog,XmNpattern,pattern,NULL);XmStringFree(pattern);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
         XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){char *name=nullptr;auto *c=static_cast<XmFileSelectionBoxCallbackStruct*>(data);if(XmStringGetLtoR(c->value,XmFONTLIST_DEFAULT_TAG,&name)){string path=name;XtFree(name);if(static_cast<Client*>(p)->open(path))XtDestroyWidget(w);}},this);
@@ -405,7 +406,7 @@ public:
     }
     void quickConnect(){prompt(shell,"Enter host:port",address,[this](string s){if(!s.empty())connectTo(s);});}
     void disconnect(bool manual=false){bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
-        if(status){setLabel(fields[0],"Ready");if(had)append("--- disconnected ---");refreshMenus();}if(wasConnected)runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");}
+        if(status){setLabel(fields[0],"Ready");if(had)append("--- disconnected ---");refreshMenus();}if(wasConnected){runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
     void connectTo(const string &endpoint){auto &d=document();if(d.m_bUseSSL||d.m_iSocksProcessing!=mushworld::eProxyServerNone){message(shell,"TLS and proxy connections are not available in this development build.");return;}
         size_t colon=endpoint.rfind(':');string host=endpoint.substr(0,colon),port=colon==string::npos?"23":endpoint.substr(colon+1);char *end=nullptr;long number=strtol(port.c_str(),&end,10);
         if(host.empty()||!end||*end||number<=0||number>65535){message(shell,"Bad host or port number.");return;}
@@ -424,7 +425,7 @@ public:
             auto *a=static_cast<Client*>(p);a->connectWatch=0;if(a->connecting){a->disconnect();message(a->shell,"Connection timed out.");}
         },this);}else{string error=strerror(errno);disconnect();message(shell,error);}refreshMenus();
     }
-    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);append("--- connected ---");readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);refreshMenus();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");}
+    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);append("--- connected ---");readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);refreshMenus();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");world->SendToAllPluginCallbacks("OnPluginConnect");}
     void watchWrite(){if(!writeWatch&&fd>=0)writeWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputWriteMask),writeReady,this);}
     static void writeReady(XtPointer p,int*,XtInputId*){auto *a=static_cast<Client*>(p);if(a->connecting){int error=0;socklen_t length=sizeof error;if(getsockopt(a->fd,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&length)<0)error=errno;if(error){a->disconnect();message(a->shell,strerror(error));return;}a->connected();}else a->flush();}
     void wire(const char *data,size_t size){if(fd<0)return;output.append(data,size);flush();}
@@ -450,8 +451,8 @@ public:
     void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
-        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting is available; plugin loading is unavailable.");break;
-        case ID_FILE_CLOSE:closeScriptWorld();disconnect();if(world)world->DisableScripting();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);break;
+        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugin management UI is in progress.");break;
+        case ID_FILE_CLOSE:closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);break;
         case ID_CONNECTION_CONNECT:if(!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect(true);break;
         case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:XmTextCopy(input,time);break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;

@@ -35,6 +35,7 @@ public:
 void LuaError(lua_State *,LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,WorldOptions *);
 int RegisterNativeLuaRoutines(lua_State *);
 void BindLuaCallbacks(WorldOptions &);
+void CloseNativePlugin(CPlugin &);
 int DisableDLLs(lua_State *);
 void InitializeLuaEnvironment(CScriptEngine &);
 void InvokeWorldHandler(WorldOptions &,DISPID &,const CString &,LPCTSTR,LPCTSTR);

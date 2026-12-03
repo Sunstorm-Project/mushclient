@@ -68,11 +68,19 @@ class WorldOptions;
 // Native storage/ownership boundary for the original evaluator and plugin
 // dispatcher. XML plugin loading is a separate integration step.
 struct PluginImportContext {
+    PluginImportContext()=default;
+    explicit PluginImportContext(WorldOptions *doc):m_pDoc(doc),m_iSequence(DEFAULT_PLUGIN_SEQUENCE),m_tDateInstalled(CTime::GetCurrentTime()){}
     WorldOptions *m_pDoc=nullptr;
     bool m_bSendToScriptUsed=false,m_bEnabled=true;
-    int m_iSequence=0;
+    short m_iSequence=0;
     CString m_strLanguage="lua";
     CString m_strName;
+    CString m_strAuthor,m_strPurpose,m_strDescription,m_strScript,m_strSource,m_strDirectory,m_strID,m_strCallingPluginID;
+    CTime m_tDateWritten,m_tDateModified,m_tDateInstalled;
+    double m_dVersion=0,m_dRequiredVersion=0;
+    bool m_bSaveState=false,m_bGlobal=false,m_bSavingStateNow=false;
+    long m_iLoadOrder=0;
+    bool SaveState(bool=false);
     CScriptDispatchIDsMap m_PluginCallbacks;
     DISPID GetPluginDispid(const char *);
     void ExecutePluginScript(CScriptCallInfo &);
@@ -173,6 +181,8 @@ public:
     void SendMsg(CString,bool,bool,bool);
     void DoSendMsg(const CString &,bool,bool);
     std::list<CPlugin*> m_PluginList;
+    std::vector<std::unique_ptr<CPlugin>> m_ownedPlugins;
+    std::function<void(CPlugin &)> onPluginClosing;
     PluginImportContext *m_CurrentPlugin=nullptr;
     CLine *m_pCurrentLine=nullptr;
     CLineList m_LineList;
@@ -200,6 +210,8 @@ public:
     bool m_bNotesInRGB=false;
     COLORREF m_iNoteColourFore=RGB(255,255,255),m_iNoteColourBack=RGB(0,0,0);
     std::function<void(const CString &)> onTell;
+    list<CPaneStyle> m_OutstandingLines;
+    void OutputOutstandingLines();
     std::function<void(int)> onNewLineColour;
     std::function<void(const CString &)> onScriptError;
 #include "script_entry_fields.h"
@@ -242,7 +254,13 @@ public:
     void Trace(const char *,...);
     void ColourNote(const char *,const char *,const char *);
     void Note(LPCTSTR);
-    void Tell(LPCTSTR text){if(onTell)onTell(CString(text));else DisplayMsg(text,std::strlen(text),COMMENT);}
+    void Tell(LPCTSTR text){
+        if(onTell)onTell(CString(text));else if(onDisplay)DisplayMsg(text,std::strlen(text),COMMENT);
+        else {COLORREF fore=m_iNoteColourFore,back=m_iNoteColourBack;
+            if(!m_bNotesInRGB&&m_iNoteTextColour<MAX_CUSTOM){fore=m_customtext[m_iNoteTextColour];back=m_customback[m_iNoteTextColour];}
+            m_OutstandingLines.emplace_back(text,fore,back,m_iNoteStyle);
+        }
+    }
     void SetNewLineColour(int flags){if(onNewLineColour)onNewLineColour(flags);}
     void ColourTell(LPCTSTR,LPCTSTR,LPCTSTR);
     short GetNoteColour();void SetNoteColour(short);
@@ -341,7 +359,27 @@ public:
     std::function<void(const std::string &)> onWarning;
     std::function<void(const std::string &,const std::string &)> onImportNote;
     WorldOptions();
-    ~WorldOptions() {m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
+    void CloseOwnedPlugins(){
+        for(auto it=m_PluginList.begin();it!=m_PluginList.end();){
+            for(auto &owned:m_ownedPlugins)if(owned.get()==*it){owned.reset();break;}
+            it=m_PluginList.erase(it);
+        }
+        m_ownedPlugins.clear();
+    }
+    ~WorldOptions() {CloseOwnedPlugins();m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
+    CString m_nativePathName;
+    CString GetPathName() const{return m_nativePathName;}
+    CStringList m_strIncludeFileList,m_strCurrentIncludeFileList;
+    bool m_bPluginProcessesOpenTag=false,m_bPluginProcessesCloseTag=false,m_bPluginProcessesSetVariable=false,
+         m_bPluginProcessesSetEntity=false,m_bPluginProcessesError=false;
+    void PluginListChanged();
+    void Load_Plugin_XML(CXMLelement &);void Load_Scripts_XML(CXMLelement &);
+    void InternalLoadPlugin(const CString &);
+    UINT Load_World_XML(CArchive &,unsigned long,unsigned long=0,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr);
+    void Load_Includes_XML(CXMLelement &,unsigned long,unsigned long,bool,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*);
+    void Load_One_Include_XML(CXMLelement &,unsigned long,unsigned long,bool,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*);
+    void Save_World_XML(CArchive &,unsigned long,CString="");
+    void Save_Includes_XML(CArchive &);void Save_Plugins_XML(CArchive &);
     void SetModifiedFlag(BOOL flag=TRUE) {modified=flag;}
     long OnPortOptionChanged(int i,bool alpha) {if(onOptionChanged)onOptionChanged(i,alpha);return 0;}
     void HandleLoadException(const char *,CException *);

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <plugin name="Native_Runtime_Fixture" id="111111111111111111111111"
+  language="lua" sequence="-5" save_state="y" requires="5.0" version="1.0"/>
+ <aliases><alias name="plugin_alias" match="plugin_alias *" enabled="y" script="plugin_alias"/></aliases>
+ <triggers><trigger name="plugin_trigger" match="Normal: *" enabled="y" one_shot="y" script="plugin_trigger"/></triggers>
+ <timers><timer name="plugin_timer" enabled="y" second="1" one_shot="y" script="plugin_timer"/></timers>
+ <script><![CDATA[
+local directory=assert(os.getenv('MUSHCLIENT_TEST_MARKER_DIR'))
+local function record(name,text)
+  local file=assert(io.open(directory..'/plugin_'..name,'w'))
+  file:write(text or 'ok');file:close()
+end
+local function tracked(name,callback)
+  return function(...)
+    local ok,reason=pcall(callback,...)
+    if not ok then record('error_'..name,tostring(reason));error(reason) end
+    return reason
+  end
+end
+OnPluginInstall=tracked('install',function()
+  local previous=tonumber(GetVariable('installs') or '0')
+  if previous>0 then assert(GetVariable('saved')=='persisted-state') end
+  check(SetVariable('installs',tostring(previous+1)))
+  ColourNote('magenta','black','PLUGIN_INSTALL_READY')
+  record('install',tostring(previous+1))
+end)
+OnPluginListChanged=tracked('list',function() record('list_changed') end)
+OnPluginConnect=tracked('connect',function()
+  check(Send('PLUGIN_CONNECTED_MARKER'))
+  check(Execute('plugin_alias torch'))
+  check(Send('PLUGIN_VETO_MARKER'))
+  record('connect')
+end)
+OnPluginDisconnect=tracked('disconnect',function() Note('PLUGIN_DISCONNECTED');record('disconnect') end)
+OnPluginClose=tracked('close',function()
+  assert(GetVariable('alias_result')=='torch');Note('PLUGIN_CLOSE_READY');record('close')
+end)
+OnPluginSaveState=tracked('save',function() check(SetVariable('saved','persisted-state'));record('save_state') end)
+OnPluginSend=tracked('send',function(text)
+  if text=='PLUGIN_VETO_MARKER' then record('veto');return false end
+  return true
+end)
+OnPluginSent=tracked('sent',function(text) record('sent',text) end)
+plugin_alias=tracked('alias',function(name,text,wildcards)
+  assert(name=='plugin_alias' and wildcards[1]=='torch')
+  check(SetVariable('alias_result',wildcards[1]));check(Send('PLUGIN_ALIAS_MARKER'));record('alias')
+end)
+plugin_trigger=tracked('trigger',function(name,text,wildcards,styles)
+  assert(name=='plugin_trigger' and wildcards[1]:find('red',1,true) and #styles>=2)
+  ColourNote('yellow','navy','PLUGIN_TRIGGER_READY')
+  check(Send('PLUGIN_TRIGGER_MARKER'));record('trigger')
+end)
+plugin_timer=tracked('timer',function(name)
+  assert(name=='plugin_timer' and GetVariable('alias_result')=='torch')
+  check(Send('PLUGIN_TIMER_MARKER'));record('timer')
+end)
+shutdown=newproxy(true)
+getmetatable(shutdown).__gc=function()
+  assert(GetVariable('alias_result')=='torch');record('finalizer')
+end
+]]></script>
+</muclient>
