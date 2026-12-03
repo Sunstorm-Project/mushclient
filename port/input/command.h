@@ -46,6 +46,7 @@ public:
     bool TabCompleteOneLine(WorldOptions *,int,int,const CString &,const CString &);
     void OnKeysTab();
     void OnRepeatLastWord();
+    void OnRepeatLastCommand();
     void SendMacro(int);
     BOOL OnMacroCommand(UINT);
     BOOL OnKeypadCommand(UINT);

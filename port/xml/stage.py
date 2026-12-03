@@ -236,6 +236,7 @@ view_methods+=between('sendvw.cpp','bool CSendView::CheckTyping (','void CSendVi
 confirm='if (::UMessageBox (strMsg, MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2)\n        == IDCANCEL)'
 assert view_methods.count(confirm)==1
 view_methods=view_methods.replace(confirm,'if (!ConfirmReplace(strMsg))')
+view_methods+=between('sendvw.cpp','void CSendView::OnRepeatLastCommand()', 'void CSendView::OnUpdateRepeatLastCommand')
 view_methods+=between('sendvw.cpp','void CSendView::OnAltDownarrow()', 'void CSendView::OnEditSelectAll()')
 view_methods+=between('sendvw.cpp','void CSendView::AddToCommandHistory (','void CSendView::OnRepeatLastWord()')
 view_methods+=between('sendvw.cpp','void CSendView::NotifyPluginCommandChanged ()','  }  // end of CSendView::NotifyPluginCommandChanged')+'  }  // end of CSendView::NotifyPluginCommandChanged'
@@ -339,6 +340,8 @@ mapper+='#define OUTPUT_PREVIOUS_ONE'+read('Mapping.cpp').split('#define OUTPUT_
 mapper=mapper.replace('Frame.SetStatusMessageNow','PortStatusMessage')
 mapper+=read('scripting/methods/methods_mapping.cpp').split('//    GetMappingString',1)[1].replace('_tcspbrk','strpbrk')
 store_var=between('mxp/mxpClose.cpp','    CVariable * variable_item;', '    // call script if required')
+chunks += [between('doc.cpp','void CMUSHclientDoc::OnGameWraplines()', 'void CMUSHclientDoc::OnUpdateGameWraplines'),
+           between('doc.cpp','void CMUSHclientDoc::OnGameAutosay()', 'void CMUSHclientDoc::OnUpdateGameAutosay')]
 chunks += [mapper,'void CMUSHclientDoc::StoreMxpVariable(const CString &strVariable,const CString &strText){\n'+store_var+'}\n',logging,colour,session,sound]
 constructor='''
 WorldOptions::WorldOptions() {

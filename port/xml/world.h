@@ -444,6 +444,8 @@ public:
     bool PortTimerScript(CTimer *,const CString &);
     void ResetOneTimer(CTimer *);void ResetAllTimers(CTimerMap &);
     void OnGameResetalltimers();
+    void OnGameWraplines();
+    void OnGameAutosay();
     void CheckTimerList(CTimerMap &);void CheckTimers();void SortTimers();
     UINT Load_Timers_XML(CXMLelement &,unsigned long,unsigned long);
     bool Load_One_Timer_XML(CXMLelement &,unsigned long,long,bool,unsigned long);
