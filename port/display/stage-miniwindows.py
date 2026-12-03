@@ -9,6 +9,7 @@ names = ('WindowCreate WindowDelete WindowShow WindowPosition WindowResize Windo
          'WindowSetPixel WindowGetPixel WindowSetZOrder WindowRectOp WindowLine '
          'WindowAddHotspot WindowDeleteHotspot WindowDeleteAllHotspots WindowHotspotList WindowHotspotInfo '
          'WindowMoveHotspot WindowHotspotTooltip WindowDragHandler WindowScrollwheelHandler '
+         'WindowBlendImage WindowMergeImageAlpha WindowFilter WindowGradient '
          'WindowLoadImage WindowLoadImageMemory WindowDrawImageAlpha WindowGetImageAlpha '
          'WindowDrawImage WindowImageFromWindow WindowImageList WindowImageInfo '
          'WindowWrite WindowInfo WindowFontList WindowFontInfo WindowFont WindowText WindowTextWidth').split()
@@ -101,6 +102,26 @@ enum {
     PS_JOIN_MITER=8192, PS_JOIN_MASK=0xf000, FF_DONTCARE=0
 };
 """)
+# Keep the original bottom-up, DWORD-aligned BGR loops, including their
+# traversal order for seeded noise and dissolve.
+blend=section('miniwindow.cpp','  // precompute cos table','  // copy result back')
+merge=section('miniwindow.cpp','long CMiniWindow::MergeImageAlpha(', '  // copy result back')
+merge=merge[merge.index('#define Blend_Mask'):]
+filters=section('miniwindow.cpp','static void GeneralFilter (','// see also:  CMUSHclientDoc::FilterPixel')
+filters=filters.replace('__int64','long long').replace('int iLastByte','long iLastByte')
+filters=filters.replace(' - 6, 0)', ' - 6, 0L)').replace(' + 6, 0)', ' + 6, 0L)')
+filters=filters.replace('row - 2, 0)', 'row - 2, 0L)').replace('row + 3, 0)', 'row + 3, 0L)')
+filters=filters.replace('total / iDivisor, 0), 255)', 'total / iDivisor, 0.0), 255.0)')
+apply_filter=section('miniwindow.cpp','   switch (Operation)','  // copy result back')
+(out/'miniwindow_effects.inc').write_text(
+    '#undef Blend_It\n#undef Colour_Op\n'+section('miniwindow.cpp','#define Blend_It(Op)','// see also: CMUSHclientDoc::BlendPixel')+
+    'static long blendRows(unsigned char *pA,unsigned char *pB,long iHeight,long perline,short Mode,double Opacity){\n'
+    '  long i,row,count=iHeight*perline;\n'+blend+'return eOK;\n}\n#undef Blend_It\n#undef Colour_Op\n'+
+    'static long mergeRows(unsigned char *pA,unsigned char *pB,unsigned char *pM,long iHeight,long perline,'
+    'COLORREF opaque,short Mode,double Opacity){ long i,count=iHeight*perline;\n'+
+    merge.replace('COLORREF opaque = ::GetPixel (A_DC, 0, 0);','')+'return eOK;\n}\n#undef Blend_Mask\n'+
+    filters+'static long filterRows(unsigned char *pA,long iWidth,long iHeight,short Operation,double Options){\n'+
+    apply_filter+'return eOK;\n}')
 (out/'miniwindow_pen.inc').write_text(section('miniwindow.cpp','static long ValidatePenStyle (','long ValidateBrushStyle ('))
 (out/'miniwindow_original.inc').write_text('\n#define VARIANT NativeStringVariant\n'
     '#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'

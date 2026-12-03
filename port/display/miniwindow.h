@@ -79,6 +79,10 @@ public:
         std::vector<COLORREF> pixels;
     };
     std::map<std::string,Image> m_Images;
+    long BlendImage(LPCTSTR,long,long,long,long,short,double,long,long,long,long);
+    long MergeImageAlpha(LPCTSTR,LPCTSTR,long,long,long,long,short,double,long,long,long,long);
+    long Filter(long,long,long,long,short,double);
+    long Gradient(long,long,long,long,long,long,short);
     long LoadImage(LPCTSTR,LPCTSTR);
     long LoadImageMemory(LPCTSTR,unsigned char *,size_t,bool);
     long DrawImageAlpha(LPCTSTR,long,long,long,long,double,long,long);

@@ -236,7 +236,7 @@ int main(){
         "assert(#words==2 and words[1]=='torch' and words[2]=='lantern'); "
         "assert(lpeg.match(grammar,'torch,42')==nil and lpeg.version()=='1.0.0')",
         "Bundled Lua modules"),"original bit, PCRE rex and LPeg modules");
-    require(!engine.Parse(R"lua(
+    bool pixelError=engine.Parse(R"lua(
         assert(WindowList()==nil)
         assert(WindowCreate('',0,0,4,4,0,0,0)==error_code.eNoNameSpecified)
         assert(WindowCreate('map',0,0,-1,4,0,0,0)==error_code.eBadParameter)
@@ -313,6 +313,31 @@ int main(){
         assert(WindowCreate('map',0,0,8,6,4,0,0)==0 and WindowHotspotList('map')==nil)
         assert(WindowDeleteHotspot('map','key')==error_code.eHotspotNotInstalled)
 
+        local src,base=0x3479ad,0x7d32a4
+        assert(WindowCreate('src',0,0,3,2,4,0,src)==0)
+        assert(WindowImageFromWindow('map','blend','src')==0)
+        for mode=1,64 do
+            assert(WindowRectOp('map',2,0,0,0,0,base)==0)
+            assert(WindowBlendImage('map','blend',1,1,4,3,mode,0.6)==0)
+            local actual=WindowGetPixel('map',3,2)
+            if mode==4 then assert(actual==src or actual==base)
+            -- The image API converts hue, saturation and luminance to RGB channels in mode 64.
+            elseif mode==64 then assert(actual==0x766650,string.format('HSL %06x',actual))
+            else assert(actual==BlendPixel(src,base,mode,0.6),'blend mode '..mode) end
+            assert(WindowGetPixel('map',0,1)==base)
+        end
+        assert(WindowBlendImage('map','blend',1,1,4,3,65)==error_code.eUnknownOption)
+        assert(WindowRectOp('src',2,0,0,0,0,0xff00ff)==0 and WindowImageFromWindow('map','mask','src')==0)
+        assert(WindowRectOp('map',2,0,0,0,0,base)==0)
+        assert(WindowMergeImageAlpha('map','blend','mask',1,1,0,0,0)==0)
+        assert(WindowGetPixel('map',1,1)==0x3432ad and WindowGetPixel('map',4,2)==base)
+        assert(WindowMergeImageAlpha('map','blend','mask',4,1,0,0,1)==0 and WindowGetPixel('map',4,1)==base)
+        for op=1,27 do assert(WindowFilter('map',1,1,4,3,op,1)==0,'filter '..op) end
+        assert(WindowGradient('map',1,1,5,3,0,0x808080,1)==0)
+        assert(WindowGetPixel('map',2,1)==0x202020 and WindowGetPixel('map',4,2)==0x606060)
+        assert(WindowFilter('map',1,1,5,3,27,0)==0 and WindowGetPixel('map',4,2)==0x303030)
+        assert(WindowGradient('map',1,1,5,3,0x010101,0,3)==0 and WindowGetPixel('map',1,1)==0x010101)
+        assert(WindowDelete('src')==0)
         assert(WindowDelete('map')==0)
         assert(WindowList()==nil and WindowGetPixel('map',1,1)==-2)
         assert(colour_names.red==0xff and extended_colours[196]==0xff)
@@ -330,7 +355,9 @@ int main(){
         local next_value=MtRand()
         MtSrand({1,2,3})
         assert(noisy==FilterPixel(0x808080,miniwin.filter_noise,50) and next_value==MtRand())
-    )lua","Original pixel APIs"),"pixel channels, opacity, unsupported arguments and shared random sequence");
+    )lua","Original pixel APIs");
+    if(pixelError) std::fprintf(stderr,"%s\n",error.c_str());
+    require(!pixelError,"pixel channels, opacity, unsupported arguments and shared random sequence");
     require(!engine.Parse(R"lua(
         assert(GetEntity('Test')=='')
         SetEntity('Test','value')

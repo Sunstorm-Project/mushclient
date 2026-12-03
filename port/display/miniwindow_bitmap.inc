@@ -180,3 +180,101 @@ long CMiniWindow::DrawImageAlpha(LPCTSTR id,long l,long t,long r,long b,double o
 long CMiniWindow::GetImageAlpha(LPCTSTR id,long l,long t,long r,long b,long sx,long sy) {
     return PaintImageAlpha(id,{l,t,r,b},{sx,sy},1,true);
 }
+
+// The original filters operate on Windows DIB scanlines. Keep the padding and
+// row direction, and convert COLORREFs explicitly on big-endian SPARC.
+static long BytesPerLine(long width,int depth) {
+    return long(((static_cast<long long>(width)*depth+31)/32)*4);
+}
+#include "miniwindow_effects.inc"
+
+struct MiniDib {
+    long width,height,stride;
+    std::vector<unsigned char> bytes;
+    MiniDib(const std::vector<COLORREF> &pixels,long pitch,long x,long y,long w,long h):
+        width(w),height(h),stride(BytesPerLine(w,24)) {
+        if(stride<=0 || height>LONG_MAX/stride) throw std::bad_alloc();
+        bytes.resize(size_t(stride)*height);
+        for(long row=0;row<h;++row) {
+            const COLORREF *src=pixels.data()+size_t(y+row)*pitch+x;
+            unsigned char *dst=bytes.data()+size_t(h-row-1)*stride;
+            for(long col=0;col<w;++col,dst+=3) {
+                dst[0]=GetBValue(src[col]);dst[1]=GetGValue(src[col]);dst[2]=GetRValue(src[col]);
+            }
+        }
+    }
+    void write(CMiniWindow &window,long x,long y) const {
+        for(long row=0;row<height;++row) {
+            const unsigned char *src=bytes.data()+size_t(height-row-1)*stride;
+            COLORREF *dst=window.pixels.data()+size_t(y+row)*window.GetWidth()+x;
+            for(long col=0;col<width;++col,src+=3) dst[col]=RGB(src[2],src[1],src[0]);
+        }
+    }
+};
+static MiniRect clipEffectRect(MiniRect rect,long width,long height) {
+    rect.left=std::clamp(rect.left,0L,width);
+    rect.top=std::clamp(rect.top,0L,height);
+    rect.right=std::clamp(rect.right<=0?width+rect.right:rect.right,0L,width);
+    rect.bottom=std::clamp(rect.bottom<=0?height+rect.bottom:rect.bottom,0L,height);
+    return rect;
+}
+static long compositeImage(CMiniWindow &window,const CMiniWindow::Image &image,const CMiniWindow::Image *mask,
+                           MiniRect dest,MiniRect source,short mode,double opacity) try {
+    dest=clipEffectRect(dest,window.GetWidth(),window.GetHeight());
+    source=clipEffectRect(source,image.bmWidth,image.bmHeight);
+    long w=std::min(dest.right-dest.left,source.right-source.left);
+    long h=std::min(dest.bottom-dest.top,source.bottom-source.top);
+    if(w<=0 || h<=0) return eOK;
+    if(mask && (mask->bmWidth<source.left+w || mask->bmHeight<source.top+h)) return eBadParameter;
+    MiniDib top(image.pixels,image.bmWidth,source.left,source.top,w,h);
+    MiniDib base(window.pixels,window.GetWidth(),dest.left,dest.top,w,h);
+    long result;
+    if(mask) {
+        MiniDib weights(mask->pixels,mask->bmWidth,source.left,source.top,w,h);
+        COLORREF key=image.pixels[size_t(source.top)*image.bmWidth+source.left];
+        result=mergeRows(top.bytes.data(),base.bytes.data(),weights.bytes.data(),h,base.stride,key,mode,opacity);
+    } else result=blendRows(top.bytes.data(),base.bytes.data(),h,base.stride,mode,opacity);
+    if(result==eOK) base.write(window,dest.left,dest.top);
+    return result;
+} catch(const std::bad_alloc &) {return eBadParameter;}
+long CMiniWindow::BlendImage(LPCTSTR id,long l,long t,long r,long b,short mode,double opacity,
+                             long sl,long st,long sr,long sb) {
+    auto it=m_Images.find(id);
+    if(it==m_Images.end()) return eImageNotInstalled;
+    if(!(opacity>=0 && opacity<=1)) return eBadParameter;
+    return compositeImage(*this,it->second,nullptr,{l,t,r,b},{sl,st,sr,sb},mode,opacity);
+}
+long CMiniWindow::MergeImageAlpha(LPCTSTR id,LPCTSTR maskId,long l,long t,long r,long b,short mode,
+                                  double opacity,long sl,long st,long sr,long sb) {
+    if(!(opacity>=0 && opacity<=1)) return eBadParameter;
+    auto image=m_Images.find(id),mask=m_Images.find(maskId);
+    if(image==m_Images.end() || mask==m_Images.end()) return eImageNotInstalled;
+    return compositeImage(*this,image->second,&mask->second,{l,t,r,b},{sl,st,sr,sb},mode,opacity);
+}
+long CMiniWindow::Filter(long l,long t,long r,long b,short op,double options) try {
+    MiniRect rect=clipEffectRect({l,t,r,b},m_iWidth,m_iHeight);
+    long w=rect.right-rect.left,h=rect.bottom-rect.top;
+    if(w<=0 || h<=0) return eOK;
+    MiniDib base(pixels,m_iWidth,rect.left,rect.top,w,h);
+    long result=filterRows(base.bytes.data(),w,h,op,options);
+    if(result==eOK) base.write(*this,rect.left,rect.top);
+    return result;
+} catch(const std::bad_alloc &) {return eBadParameter;}
+long CMiniWindow::Gradient(long l,long t,long r,long b,long start,long end,short mode) {
+    r=FixRight(r);b=FixBottom(b);
+    long long w=static_cast<long long>(r)-l,h=static_cast<long long>(b)-t;
+    if(w<=0 || h<=0) return eOK;
+    if(mode<1 || mode>3) return eUnknownOption;
+    for(long y=std::max(0L,t);y<std::min(b,m_iHeight);++y)
+        for(long x=std::max(0L,l);x<std::min(r,m_iWidth);++x) {
+            long long col=static_cast<long long>(x)-l,row=static_cast<long long>(y)-t;
+            auto channel=[&](int first,int last) {
+                if(mode==3) return int(((col^(h-row-1))*first)&255);
+                long long extent=mode==1?w:h,pos=mode==1?col:row;
+                return int((first*(extent-pos)+last*pos)/extent);
+            };
+            pixels[size_t(y)*m_iWidth+x]=RGB(channel(GetRValue(start),GetRValue(end)),
+                channel(GetGValue(start),GetGValue(end)),channel(GetBValue(start),GetBValue(end)));
+        }
+    return eOK;
+}
