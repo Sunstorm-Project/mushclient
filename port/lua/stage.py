@@ -133,10 +133,7 @@ bindings = [
     'static int our_lua_debug_function(lua_State *L) { return luaL_error(L,"The native Lua debugger dialog is not available yet"); }',
     span('scripting/lua_methods.cpp', 'int DisableDLLs (', '  } // end of DisableDLLs') + '  } // end of DisableDLLs',
     span('scripting/lua_methods.cpp', 'static void GetDatabaseColumnValue (', '  }  // end of GetDatabaseColumnValue')+'  }  // end of GetDatabaseColumnValue',
-    'static flags_pair miniwindow_flags[] = {\n' +
-    span('scripting/lua_methods.cpp', '  {  "pos_stretch_to_view"', '  // WindowRectOp colour1 parameter') +
-    span('scripting/lua_methods.cpp', '  {  "filter_noise"', '  // WindowAddHotspot cursor modes') +
-    '{NULL, 0}};',
+    span('scripting/lua_methods.cpp', 'static flags_pair miniwindow_flags []', 'extern const struct luaL_Reg *ptr_xmllib;'),
     *wrappers,
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
     'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{NULL,NULL}};',

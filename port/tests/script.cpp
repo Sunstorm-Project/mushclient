@@ -337,6 +337,14 @@ int main(){
         assert(WindowGetPixel('map',2,1)==0x202020 and WindowGetPixel('map',4,2)==0x606060)
         assert(WindowFilter('map',1,1,5,3,27,0)==0 and WindowGetPixel('map',4,2)==0x303030)
         assert(WindowGradient('map',1,1,5,3,0x010101,0,3)==0 and WindowGetPixel('map',1,1)==0x010101)
+        local flagCount=0
+        for name,value in pairs(miniwin) do
+            assert(type(name)=='string' and type(value)=='number')
+            flagCount=flagCount+1
+        end
+        assert(flagCount==220)
+        assert(miniwin.font_family_modern==48 and miniwin.rect_edge_at_all==15)
+        assert(miniwin.cursor_hand==1 and miniwin.wheel_scroll_back==256)
         assert(WindowMenu('missing',0,0,'test')=='')
         assert(WindowMenu('map',-1,0,'test')=='')
         assert(WindowMenu('map',0,0,'')=='')
