@@ -118,7 +118,8 @@ those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 ./test-binaries/timer-test /tmp/mush-timer-test.mcl
 ./test-binaries/lua-test
 ./test-binaries/utils-test
-./test-binaries/script-test
+# SDL bitmap loading uses OpenWindows libraries on Solaris 7.
+LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}/usr/openwin/lib ./test-binaries/script-test
 ```
 
 The XML, world, command, trigger and timer `.mcl` arguments are disposable scratch filenames, not existing worlds.

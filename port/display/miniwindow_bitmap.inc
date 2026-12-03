@@ -140,3 +140,42 @@ long CMiniWindow::DrawImage(LPCTSTR id,long left,long top,long right,long bottom
     }
     return eOK;
 }
+
+long CMiniWindow::PaintImageAlpha(LPCTSTR id,MiniRect rect,MiniPoint source,double opacity,bool mask) {
+    if(!(opacity>=0 && opacity<=1)) return eBadParameter;
+    auto it=m_Images.find(id);
+    if(it==m_Images.end() || it->second.bmBitsPixel!=32) return eImageNotInstalled;
+    const Image &image=it->second;
+    rect.left=std::max(0L,rect.left); rect.top=std::max(0L,rect.top);
+    rect.right=std::min(m_iWidth,FixRight(rect.right));
+    rect.bottom=std::min(m_iHeight,FixBottom(rect.bottom));
+    source.x=std::max(0L,source.x); source.y=std::max(0L,source.y);
+    for(long y=rect.top;y<rect.bottom;++y) {
+        long long sy=static_cast<long long>(source.y)+y-rect.top;
+        for(long x=rect.left;x<rect.right;++x) {
+            long long sx=static_cast<long long>(source.x)+x-rect.left;
+            unsigned alpha=0;
+            COLORREF colour=0;
+            if(sx<image.bmWidth && sy<image.bmHeight) {
+                size_t index=size_t(sy)*image.bmWidth+size_t(sx);
+                colour=image.pixels[index];
+                if(!image.alpha.empty()) alpha=image.alpha[index];
+            }
+            COLORREF &base=pixels[size_t(y)*m_iWidth+x];
+            auto blend=[&](int src,int dst) {
+                int masked=(src*alpha+dst*(255-alpha))/255;
+                return int(opacity*masked+(1-opacity)*dst+0.5);
+            };
+            base=mask?RGB(alpha,alpha,alpha):
+                RGB(blend(GetRValue(colour),GetRValue(base)),blend(GetGValue(colour),GetGValue(base)),
+                    blend(GetBValue(colour),GetBValue(base)));
+        }
+    }
+    return eOK;
+}
+long CMiniWindow::DrawImageAlpha(LPCTSTR id,long l,long t,long r,long b,double opacity,long sx,long sy) {
+    return PaintImageAlpha(id,{l,t,r,b},{sx,sy},opacity,false);
+}
+long CMiniWindow::GetImageAlpha(LPCTSTR id,long l,long t,long r,long b,long sx,long sy) {
+    return PaintImageAlpha(id,{l,t,r,b},{sx,sy},1,true);
+}

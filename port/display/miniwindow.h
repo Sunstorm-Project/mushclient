@@ -59,10 +59,17 @@ public:
     long Line(long,long,long,long,long,long,long);
     struct Image {
         long bmWidth=0,bmHeight=0,bmWidthBytes=0;
-        enum {bmType=0,bmPlanes=1,bmBitsPixel=32};
+        long bmBitsPixel=32;
+        enum {bmType=0,bmPlanes=1};
+        std::vector<unsigned char> alpha;
         std::vector<COLORREF> pixels;
     };
     std::map<std::string,Image> m_Images;
+    long LoadImage(LPCTSTR,LPCTSTR);
+    long LoadImageMemory(LPCTSTR,unsigned char *,size_t,bool);
+    long DrawImageAlpha(LPCTSTR,long,long,long,long,double,long,long);
+    long GetImageAlpha(LPCTSTR,long,long,long,long,long,long);
+    long PaintImageAlpha(LPCTSTR,MiniRect,MiniPoint,double,bool);
     long ImageFromWindow(LPCTSTR,CMiniWindow *);
     long DrawImage(LPCTSTR,long,long,long,long,short,long,long,long,long);
     void ImageList(NativeStringVariant &);

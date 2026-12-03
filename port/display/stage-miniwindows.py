@@ -7,6 +7,7 @@ root = Path(__file__).resolve().parents[2]
 out = Path(sys.argv[1])
 names = ('WindowCreate WindowDelete WindowShow WindowPosition WindowResize WindowList '
          'WindowSetPixel WindowGetPixel WindowSetZOrder WindowRectOp WindowLine '
+         'WindowLoadImage WindowLoadImageMemory WindowDrawImageAlpha WindowGetImageAlpha '
          'WindowDrawImage WindowImageFromWindow WindowImageList WindowImageInfo '
          'WindowWrite WindowInfo WindowFontList WindowFontInfo WindowFont WindowText WindowTextWidth').split()
 doc = (root/'doc.h').read_text()
@@ -14,7 +15,8 @@ declarations = []
 source = (root/'scripting/methods/methods_miniwindows.cpp').read_text()
 parts = []
 for name in names:
-    declaration, = re.findall(r'afx_msg (.*? '+name+r'\([^;]*\);)', doc)
+    prefix = r'^  ' if name=='WindowLoadImageMemory' else r'afx_msg '
+    declaration, = re.findall(prefix+r'(\w+ '+name+r'\([^;]*\);)',doc,re.M)
     declarations.append(declaration.replace('VARIANT','NativeStringVariant'))
     start = re.search(r'^\w+ CMUSHclientDoc::'+name+r'\(',source,re.M).start()
     # Upstream closing braces are indented differently across these methods.
