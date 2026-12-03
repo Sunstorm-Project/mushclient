@@ -11,12 +11,20 @@ sources = [root / 'scripting/bits.c', root / 'scripting/lrexlib.c', root / 'lsql
 sources += [root / ('scripting/' + name) for name in
             ('lua_compress.c', 'shs.c', 'shs.h', 'md5.c', 'md5.h', 'sha256.c', 'sha256.h')]
 sources += sorted((root / 'scripting/lpeg').glob('*.[ch]'))
+sources += [root / ('scripting/' + name) for name in ('lbc.c','number.c','number.h','bcconfig.h')]
 for source in sources:
     text = source.read_text()
     # Keep the bundled Lua 5.1/5.2 selection; both spellings resolve locally.
     text = re.sub(r'#include "[^"\n]*\\(lua\.h|lauxlib\.h)"',
                   lambda match: '#include "' + match[1] + '"', text)
     text = text.replace('"..\\pcre\\pcre.h"', '"pcre.h"')
+    if source.name == 'lbc.c':
+        # Original process startup/shutdown initializes/frees shared constants.
+        # Native VMs use the same lifetime without a Windows application object.
+        assert text.count('// bc_init_numbers();      // done once in MUSHclient.cpp') == 1
+        text = text.replace('// bc_init_numbers();      // done once in MUSHclient.cpp',
+            'LL=L; if (bc_zero == NULL) { bc_init_numbers(); atexit(bc_free_numbers); }')
+        text = 'void bc_free_numbers(void);\n' + text
     if source.name == 'lsqlite3.c':
         text = text.replace('"..\\sqlite3\\sqlite3.h"', '"sqlite3.h"')
     if source.name == 'lua_compress.c':

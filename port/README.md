@@ -258,7 +258,15 @@ original module now checks conversion bounds and casts back before choosing a
 number or exact decimal string; row-ID fallback uses SQLite's portable formatter.
 Queries, callback arguments, INT64_MAX row IDs and exactly representable large
 numbers are covered by the module regression. Canonical target coverage now has
-13 core suites; the host Lua runner includes this module regression as well.
+14 core suites; the host Lua runner includes this module regression as well.
+The original bc Lua module and GNU bc arithmetic core are connected. Native
+module setup initializes the shared zero/one/two constants once and registers
+the original cleanup at process exit. The original process-wide digits setting
+is preserved across world/plugin VMs. Host and SPARC tests cover exact 128-bit
+powers and larger decimal operations, comparisons/metamethods, quotient and
+remainder, modular powers, square roots, decimal precision and error contracts.
+Concurrent and reopened Lua VMs retain their arithmetic values after another VM
+closes. The native world-VM test also checks module loading and exact arithmetic.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.
