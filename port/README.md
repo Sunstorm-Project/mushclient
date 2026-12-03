@@ -209,7 +209,7 @@ Native owned values preserve text, numeric and boolean types, nil for absent
 values, epoch-second Lua dates and one-based lists in plugin sequence order.
 Target tests cover every field, empty lists, scriptless plugins and nested-call
 caller identity. Other management APIs, a state-folder chooser/preferences
-and the plugin manager UI remain pending. Missing/unwritable state directories
+and plugin source editing remain pending. File > Plugins uses native Motif controls for installing, inspecting, enabling, disabling, reloading and removing plugins. Missing/unwritable state directories
 report failure.
 The complete original alias management API and Lua wrappers are connected:
 add/replace/delete, enable, list/get/info, options, wildcard access, groups and
