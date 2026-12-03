@@ -55,13 +55,27 @@ function map_route()
     return
   end
   local win=GetPluginID()..'_route'
-  assert(WindowCreate(win,0,0,220,68,8,0,0x242424)==0)
-  assert(WindowFont(win,'labels','Courier',9)==0)
-  assert(WindowLine(win,42,24,173,24,0xbbbbbb,0,2)==0)
-  for _,room in ipairs{{42,'Atrium'},{173,'Gallery'}} do
-    assert(WindowRectOp(win,2,room[1]-6,18,room[1]+6,30,0x66ccff)==0)
-    WindowText(win,'labels',room[2],room[1]-25,36,0,0,0xffffff)
+  local ok=error_code.eOK
+  assert(WindowCreate(win,0,0,164,134,miniwin.pos_bottom_right,0,0x242424)==ok)
+  assert(WindowFont(win,'labels','Courier',10)==ok)
+  local function line(x1,y1,x2,y2)
+    assert(WindowLine(win,x1,y1,x2,y2,0xbbbbbb,miniwin.pen_solid,1)==ok)
   end
+  -- Walk north from the Atrium to the Gallery, or south to return.
+  line(78,103,78,31)
+  line(78,31,74,38)
+  line(78,31,82,38)
+  line(86,31,86,103)
+  line(86,103,82,96)
+  line(86,103,90,96)
+  for _,room in ipairs{{25,'Gallery'},{109,'Atrium'}} do
+    assert(WindowRectOp(win,miniwin.rect_fill,74,room[1]-5,91,room[1]+6,0x66ccff)==ok)
+    local width=WindowTextWidth(win,'labels',room[2])
+    local y=room[1]==25 and 3 or 116
+    WindowText(win,'labels',room[2],82-math.floor(width/2),y,0,0,0xffffff)
+  end
+  WindowText(win,'labels','north',26,54,74,0,0xffffff)
+  WindowText(win,'labels','south',96,67,0,0,0xffffff)
   assert(WindowShow(win,true)==0)
   SetVariable('gallery_map','drawn')
 end

@@ -22,6 +22,7 @@
 #include <Xm/FileSB.h>
 #include <Xm/CutPaste.h>
 #include <X11/Shell.h>
+#include <X11/Xutil.h>
 #include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include <sys/socket.h>
@@ -154,6 +155,7 @@ void prompt(Widget parent,const string &title,const string &initial,std::functio
     XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);
     XtAddCallback(dialog,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){delete static_cast<Prompt*>(p);},p);styleDialog(dialog,title);XtManageChild(dialog);
 }
+#include "miniwindows.inc"
 struct DisplaySpan {string text;COLORREF fg=RGB(192,192,192),bg=RGB(0,0,0);unsigned short flags=0;};
 class Client;
 struct Binding {Client *app;int command;};
@@ -165,6 +167,7 @@ public:
     std::map<int,std::vector<Widget>> menuItems;std::vector<std::unique_ptr<Binding>> bindings;
     std::map<string,Widget> notepads;
     FrameSound frameSound;
+    std::unique_ptr<XMiniDrawing> miniDrawing;
     std::unique_ptr<mushworld::WorldOptions> world;
     std::unique_ptr<CXMLparser> tree;
     std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
@@ -182,6 +185,7 @@ public:
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
     }return *world;}
     ~Client(){if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
+        world.reset();
         outputColours.reset();
         if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
     void initialize(int &argc,char **argv) {
@@ -194,6 +198,7 @@ public:
         buildMenus();buildArea();XtRealizeWidget(shell);
         XWindowAttributes outputAttributes{};
         XGetWindowAttributes(display,XtWindow(draw),&outputAttributes);
+        miniDrawing=std::make_unique<XMiniDrawing>(display,XtWindow(draw));
         outputColours.reset(new OutputColours(display,outputAttributes));
         XtAddEventHandler(shell,FocusChangeMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
             if(event->xfocus.detail!=NotifyInferior && event->xfocus.mode==NotifyNormal)
@@ -321,12 +326,15 @@ public:
         catch(const std::exception &error){message(shell,error.what());}
     }
     void paint(){if(!gc||!normal||!XtIsRealized(draw))return;Window window=XtWindow(draw);XClearWindow(display,window);
+        paintMiniwindows(world.get(),draw,form,gc,*outputColours,true);
         for(int row=0;row<visibleRows;++row){int index=top+row;std::vector<DisplaySpan> rendered;if(index<int(lines.size()))rendered=spans(*lines[index]);const std::vector<DisplaySpan> *runs=index<int(lines.size())?&rendered:(index==int(lines.size())?&pending:nullptr);if(!runs)break;int x=2,y=row*lineHeight+ascent;
             for(const auto &span:*runs){string text=encoding(span.text,"UTF-8",nl_langinfo(CODESET));XSetForeground(display,gc,outputColours->pixel(span.fg));XSetBackground(display,gc,outputColours->pixel(span.bg));XFontSet font=(span.flags&HILITE)?bold:normal;if(span.flags&BLINK){XFontSet slanted=(span.flags&HILITE)?boldItalic:italic;if(slanted)font=slanted;}
                 XmbDrawImageString(display,window,font,gc,x,y,text.data(),text.size());int width=XmbTextEscapement(font,text.data(),text.size());
                 if(span.flags&UNDERLINE)XDrawLine(display,window,gc,x,y+1,x+width,y+1);
                 if(span.flags&STRIKEOUT)XDrawLine(display,window,gc,x,y-ascent/3,x+width,y-ascent/3);
                 x+=width;}}
+        paintMiniwindows(world.get(),draw,form,gc,*outputColours,false);
+        XFlush(display);
     }
     void scheduleTimers(){timerWatch=XtAppAddTimeOut(context,App.m_nTimerInterval?App.m_nTimerInterval*1000:MIN_TIMER_INTERVAL,[](XtPointer pointer,XtIntervalId*){
         auto *client=static_cast<Client*>(pointer);client->timerWatch=0;client->frameSound.reap();
@@ -471,7 +479,10 @@ public:
             if(level<=world->m_iMXPdebugLevel)world->Note(mushworld::CFormat("MXP %d: %s",number,(LPCTSTR)text));
         };
     }
-    void bind(){auto &d=*world;
+    void bindGraphics(mushworld::WorldOptions &d){
+        d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
+    }
+    void bind(){auto &d=*world; bindGraphics(d);
         bindSound(d);bindProtocol();
         mushworld::BindLuaCallbacks(d);
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
@@ -531,7 +542,7 @@ public:
         string local=encoding(text,"UTF-8",nl_langinfo(CODESET));if(replace)setText(editor,local);else XmTextInsert(editor,XmTextGetLastPosition(editor),const_cast<char*>(local.c_str()));
     }
     bool open(const string &path){std::unique_ptr<mushworld::WorldOptions> next;try{
-            next.reset(new mushworld::WorldOptions);bindSound(*next);mushworld::BindLuaCallbacks(*next);next->m_nativePathName=Make_Absolute_Path(path.c_str());
+            next.reset(new mushworld::WorldOptions);bindGraphics(*next);bindSound(*next);mushworld::BindLuaCallbacks(*next);next->m_nativePathName=Make_Absolute_Path(path.c_str());
             CFile file(next->m_nativePathName,CFile::modeRead);mushworld::CArchive archive(&file,mushworld::CArchive::load);
             {
                 // The current document will be replaced, so its ID is available

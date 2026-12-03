@@ -1,0 +1,58 @@
+// Native bitmap storage keeps plugin RGB values independent of the X visual.
+// Included inside namespace mushworld after the original scripting return codes.
+struct MiniPoint {long x,y; MiniPoint(long x=0,long y=0):x(x),y(y){}};
+struct MiniRect {
+    long left,top,right,bottom;
+    MiniRect(long l=0,long t=0,long r=0,long b=0):left(l),top(t),right(r),bottom(b){}
+};
+class CMiniWindow;
+class MiniFont {
+public:
+    virtual ~MiniFont()=default;
+    virtual long text(CMiniWindow *,const char *,bool,MiniRect,COLORREF)=0;
+};
+class MiniDrawing {
+public:
+    virtual ~MiniDrawing()=default;
+    virtual std::unique_ptr<MiniFont> font(const char *,double,bool,bool,bool,bool,short,short)=0;
+    virtual void line(CMiniWindow &,long,long,long,long,COLORREF,long,long)=0;
+};
+class CMiniWindow {
+public:
+    MiniDrawing *drawing=nullptr;
+    MiniPoint m_Location;
+    MiniRect m_rect;
+    long m_iWidth=0,m_iHeight=0,m_iFlags=0,m_ZOrder=0;
+    short m_iPosition=0;
+    COLORREF m_iBackgroundColour=0;
+    bool m_bShow=false,m_bTemporarilyHide=false,m_bExecutingScript=false;
+    std::string m_sCreatingPlugin;
+    std::vector<COLORREF> pixels;
+    std::map<std::string,std::unique_ptr<MiniFont>> fonts;
+    long GetWidth() const{return m_iWidth;}
+    long GetHeight() const{return m_iHeight;}
+    long GetFlags() const{return m_iFlags;}
+    short GetPosition() const{return m_iPosition;}
+    MiniPoint GetLocation() const{return m_Location;}
+    bool GetShow() const{return m_bShow;}
+    long FixRight(long r) const{return r<=0?m_iWidth+r:r;}
+    long FixBottom(long b) const{return b<=0?m_iHeight+b:b;}
+    void Create(long,long,long,long,short,long,COLORREF);
+    long Resize(long,long,long);
+    long Position(long,long,short,long);
+    void Show(bool);
+    long SetZOrder(long);
+    long SetPixel(long,long,long);
+    long GetPixel(long,long) const;
+    long RectOp(short,long,long,long,long,long,long);
+    long Line(long,long,long,long,long,long,long);
+    long Font(LPCTSTR,LPCTSTR,double,BOOL,BOOL,BOOL,BOOL,short,short);
+    long Text(LPCTSTR,LPCTSTR,long,long,long,long,long,BOOL);
+    long TextWidth(LPCTSTR,LPCTSTR,BOOL);
+};
+using MiniWindowMap=std::map<std::string,CMiniWindow *>;
+using MiniWindowMapIterator=MiniWindowMap::iterator;
+using MiniWindowOrder=std::vector<std::pair<std::string,CMiniWindow *>>;
+struct OwnedMiniWindows : MiniWindowMap {
+    ~OwnedMiniWindows(){for (auto &entry:*this) delete entry.second;}
+};

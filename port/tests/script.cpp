@@ -237,6 +237,21 @@ int main(){
         "assert(lpeg.match(grammar,'torch,42')==nil and lpeg.version()=='1.0.0')",
         "Bundled Lua modules"),"original bit, PCRE rex and LPeg modules");
     require(!engine.Parse(R"lua(
+        assert(WindowList()==nil)
+        assert(WindowCreate('',0,0,4,4,0,0,0)==error_code.eNoNameSpecified)
+        assert(WindowCreate('map',0,0,-1,4,0,0,0)==error_code.eBadParameter)
+        assert(WindowCreate('map',0,0,6,5,miniwin.pos_bottom_right,0,0x123456)==0)
+        assert(WindowList()[1]=='map' and WindowGetPixel('map',1,2)==0x123456)
+        assert(WindowRectOp('map',miniwin.rect_fill,1,1,-1,-1,0x111111)==0)
+        assert(WindowGetPixel('map',4,3)==0x111111 and WindowGetPixel('map',5,4)==0x123456)
+        assert(WindowRectOp('map',miniwin.rect_invert,1,1,2,2,0)==0)
+        assert(WindowGetPixel('map',1,1)==0xeeeeee and WindowGetPixel('map',6,0)==-1)
+        assert(WindowSetPixel('map',5,4,0xaabbcc)==0 and WindowSetZOrder('map',-3)==0)
+        assert(WindowResize('map',8,6,0xff)==0)
+        assert(WindowGetPixel('map',5,4)==0xaabbcc and WindowGetPixel('map',6,4)==0xff)
+        assert(WindowPosition('map',5,6,4,miniwin.create_absolute_location)==0)
+        assert(WindowShow('map',true)==0 and WindowDelete('map')==0)
+        assert(WindowList()==nil and WindowGetPixel('map',1,1)==-2)
         assert(colour_names.red==0xff and extended_colours[196]==0xff)
         assert(ColourNameToRGB("blue")==0xff0000 and ColourNameToRGB("invalid")==-1)
         assert(ColourNameToRGB(RGBColourToName(0x123456))==0x123456)

@@ -1,0 +1,151 @@
+// X fonts and pen strokes supply a one-bit coverage mask. The document retains
+// the actual RGB pixels so scripts can sample and edit them on an 8-bit TCX.
+using mushworld::CMiniWindow;
+using mushworld::MiniRect;
+struct XMiniDrawing : mushworld::MiniDrawing {
+    Display *display;
+    Window output;
+    XMiniDrawing(Display *d,Window w):display(d),output(w){}
+    template<typename Draw>
+    void mask(CMiniWindow &window,MiniRect bounds,COLORREF colour,Draw draw) {
+        long x=std::max(0L,bounds.left),y=std::max(0L,bounds.top);
+        long w=std::min(bounds.right,window.m_iWidth)-x;
+        long h=std::min(bounds.bottom,window.m_iHeight)-y;
+        if(w<=0 || h<=0) return;
+        // Tile large operations within X11's drawable size limits.
+        for(long ty=0;ty<h;ty+=1024) for(long tx=0;tx<w;tx+=1024) {
+            unsigned width=std::min(1024L,w-tx),height=std::min(1024L,h-ty);
+            Pixmap bits=XCreatePixmap(display,output,width,height,1);
+            GC brush=XCreateGC(display,bits,0,nullptr);
+            XSetForeground(display,brush,0);
+            XFillRectangle(display,bits,brush,0,0,width,height);
+            XSetForeground(display,brush,1);
+            draw(bits,brush,x+tx,y+ty);
+            XImage *image=XGetImage(display,bits,0,0,width,height,1,ZPixmap);
+            if(image) {
+                for(unsigned row=0;row<height;++row) for(unsigned col=0;col<width;++col)
+                    if(XGetPixel(image,col,row)) window.SetPixel(x+tx+col,y+ty+row,colour);
+                XDestroyImage(image);
+            }
+            XFreeGC(display,brush);XFreePixmap(display,bits);
+        }
+    }
+    struct Font : mushworld::MiniFont {
+        XMiniDrawing &owner;
+        XFontSet set;
+        bool underline,strike;
+        Font(XMiniDrawing &draw,XFontSet value,bool u,bool s):owner(draw),set(value),underline(u),strike(s){}
+        ~Font(){XFreeFontSet(owner.display,set);}
+        long text(CMiniWindow *window,const char *bytes,bool unicode,MiniRect box,COLORREF colour) override {
+            if(!*bytes) return 0;
+            int errorOffset=0;
+            if(unicode && _pcre_valid_utf(reinterpret_cast<const unsigned char*>(bytes),strlen(bytes),&errorOffset)!=0)
+                return -3;
+            string local=unicode?encoding(bytes,"UTF-8",nl_langinfo(CODESET)):bytes;
+            long width=XmbTextEscapement(set,local.data(),local.size());
+            if(!window) return width;
+            long clipped=std::min(width,box.right-box.left);
+            auto logical=XExtentsOfFontSet(set)->max_logical_extent;
+            MiniRect ink=box;
+            ink.bottom=std::min(box.bottom,box.top+logical.height);
+            owner.mask(*window,ink,colour,[&](Pixmap bits,GC gc,long x,long y){
+                int baseline=box.top-y-logical.y,left=box.left-x;
+                XmbDrawString(owner.display,bits,set,gc,left,baseline,local.data(),local.size());
+                if(underline) XDrawLine(owner.display,bits,gc,left,baseline+1,left+width-1,baseline+1);
+                if(strike) XDrawLine(owner.display,bits,gc,left,baseline+logical.y/3,left+width-1,baseline+logical.y/3);
+            });
+            return clipped;
+        }
+    };
+    std::unique_ptr<mushworld::MiniFont> font(const char *name,double size,bool bold,bool italic,
+                                              bool underline,bool strike,short,short pitch) override {
+        string family=name;
+        if(family.empty()) family=(pitch&3)==1?"courier":"helvetica";
+        if(!strcasecmp(name,"Courier New")) family="courier";
+        if(!strcasecmp(name,"Arial")) family="helvetica";
+        if(!strcasecmp(name,"Times New Roman")) family="times";
+        string pattern="-*-"+family+"-"+(bold?"bold":"medium")+"-"+(italic?"i":"r")+
+            "-*-*-*-"+std::to_string(long((size?size:10)*10))+"-*-*-*-*-*-*";
+        for(const auto &candidate:{pattern,string("fixed")}) {
+            char **missing=nullptr,*replacement=nullptr;int count=0;
+            XFontSet set=XCreateFontSet(display,candidate.c_str(),&missing,&count,&replacement);
+            if(missing) XFreeStringList(missing);
+            if(set) return std::make_unique<Font>(*this,set,underline,strike);
+        }
+        return nullptr;
+    }
+    void line(CMiniWindow &window,long x1,long y1,long x2,long y2,COLORREF colour,long style,long width) override {
+        long pen=std::min(65535L,std::max(1L,width)),margin=pen/2+1;
+        MiniRect box(std::min(x1,x2)-margin,std::min(y1,y2)-margin,
+                     std::max(x1,x2)+margin+1,std::max(y1,y2)+margin+1);
+        mask(window,box,colour,[&](Pixmap bits,GC gc,long x,long y){
+            int base=style&15;
+            bool dashed=base>=1 && base<=4;
+            int cap=(style&0xf00)==256?CapProjecting:((style&0xf00)==512?CapButt:CapRound);
+            XSetLineAttributes(display,gc,pen==1?0:pen,dashed?LineOnOffDash:LineSolid,pen==1?CapNotLast:cap,JoinRound);
+            if(dashed){
+                static const char patterns[][6]={{6,2},{1,2},{6,2,1,2},{6,2,1,2,1,2}};
+                static const int lengths[]={2,2,4,6};
+                XSetDashes(display,gc,0,patterns[base-1],lengths[base-1]);
+            }
+            XDrawLine(display,bits,gc,x1-x,y1-y,x2-x,y2-y);
+        });
+    }
+};
+
+static void paintMiniwindows(mushworld::WorldOptions *doc,Widget draw,Widget frame,GC gc,
+                             OutputColours &colours,bool underneath) {
+    if(!doc || doc->m_MiniWindows.empty()) return;
+    Dimension width,height,frameWidth,frameHeight;
+    XtVaGetValues(draw,XmNwidth,&width,XmNheight,&height,NULL);
+    XtVaGetValues(frame,XmNwidth,&frameWidth,XmNheight,&frameHeight,NULL);
+    doc->LayoutMiniWindows({0,0,width,height},{0,0,frameWidth,frameHeight},underneath);
+    Display *d=XtDisplay(draw);
+    Window target=XtWindow(draw);
+    XWindowAttributes attr{};
+    XGetWindowAttributes(d,target,&attr);
+    for(auto &entry:doc->m_MiniWindowsOrder) {
+        auto &mw=*entry.second;
+        if(!mw.m_bShow || mw.m_bTemporarilyHide || !mw.m_iWidth || !mw.m_iHeight ||
+           bool(mw.m_iFlags & MINIWINDOW_DRAW_UNDERNEATH)!=underneath) continue;
+        bool tile=mw.m_iPosition==13;
+        long left=tile?0:mw.m_rect.left,top=tile?0:mw.m_rect.top;
+        long x=std::max(0L,left),y=std::max(0L,top);
+        long w=tile?width:std::min<long long>(width,(long long)left+mw.m_iWidth)-x;
+        long h=tile?height:std::min<long long>(height,(long long)top+mw.m_iHeight)-y;
+        if(w<=0 || h<=0) continue;
+        XImage *image=XCreateImage(d,attr.visual,attr.depth,ZPixmap,0,nullptr,w,h,32,0);
+        if(!image) continue;
+        image->data=static_cast<char*>(calloc(h,image->bytes_per_line));
+        if(!image->data){XDestroyImage(image);continue;}
+        bool transparent=!tile && (mw.m_iFlags & MINIWINDOW_TRANSPARENT);
+        size_t stride=(w+7)/8;
+        std::vector<char> mask(transparent?stride*h:0);
+        for(long row=0;row<h;++row) {
+            size_t sy=((long long)y-top+row)%mw.m_iHeight;
+            const COLORREF *source=mw.pixels.data()+sy*mw.m_iWidth;
+            for(long col=0;col<w;) {
+                size_t sx=((long long)x-left+col)%mw.m_iWidth;
+                COLORREF colour=source[sx];
+                long count=1,available=std::min<long>(w-col,mw.m_iWidth-sx);
+                while(count<available && source[sx+count]==colour) ++count;
+                auto pixel=colours.pixel(colour);
+                if(image->bits_per_pixel==8)
+                    memset(image->data+row*image->bytes_per_line+col,pixel,count);
+                else
+                    for(long i=0;i<count;++i) XPutPixel(image,col+i,row,pixel);
+                if(transparent && colour!=mw.m_iBackgroundColour)
+                    for(long i=col;i<col+count;++i) mask[row*stride+i/8]|=1<<(i%8);
+                col+=count;
+            }
+        }
+        Pixmap clip=None;
+        if(transparent) {
+            clip=XCreateBitmapFromData(d,target,mask.data(),w,h);
+            XSetClipOrigin(d,gc,x,y);XSetClipMask(d,gc,clip);
+        }
+        XPutImage(d,target,gc,image,0,0,x,y,w,h);
+        if(clip){XSetClipMask(d,gc,None);XSetClipOrigin(d,gc,0,0);XFreePixmap(d,clip);}
+        XDestroyImage(image);
+    }
+}

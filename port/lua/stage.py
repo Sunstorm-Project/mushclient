@@ -85,6 +85,9 @@ names = ['AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','Ge
          'DatabaseTotalChanges', 'DatabaseChanges', 'DatabaseLastInsertRowid',
          'DatabaseList', 'DatabaseInfo', 'DatabaseExec', 'DatabaseColumnNames',
          'DatabaseColumnValues', 'DatabaseGetField', 'DatabaseReset',
+         'WindowCreate','WindowDelete','WindowShow','WindowPosition','WindowResize','WindowList',
+         'WindowSetPixel','WindowGetPixel','WindowSetZOrder','WindowRectOp','WindowLine',
+         'WindowFont','WindowText','WindowTextWidth','Repaint',
          'BlendPixel', 'FilterPixel', 'MtSrand', 'MtRand', 'ColourNameToRGB', 'RGBColourToName',
          'ImportXML', 'ExportXML', 'GetEntity', 'SetEntity', 'GetXMLEntity',
          'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
@@ -95,6 +98,7 @@ entries = []
 for name in names:
     start = 'static int L_' + name + ' (lua_State *L)'
     end = '} // end of L_' + name
+    if name=='WindowTextWidth': end='} // end of WindowTextWidth'
     wrapper=span('scripting/lua_methods.cpp', start, end) + end
     if name=='CallPlugin':
         wrapper=wrapper.replace('pPlugin->m_ScriptEngine->L', 'static_cast<CScriptEngine*>(pPlugin->m_ScriptEngine)->L')
@@ -124,6 +128,7 @@ bindings = [
     span('scripting/lua_methods.cpp', 'int DisableDLLs (', '  } // end of DisableDLLs') + '  } // end of DisableDLLs',
     span('scripting/lua_methods.cpp', 'static void GetDatabaseColumnValue (', '  }  // end of GetDatabaseColumnValue')+'  }  // end of GetDatabaseColumnValue',
     'static flags_pair miniwindow_flags[] = {\n' +
+    span('scripting/lua_methods.cpp', '  {  "pos_stretch_to_view"', '  // WindowRectOp colour1 parameter') +
     span('scripting/lua_methods.cpp', '  {  "filter_noise"', '  // WindowAddHotspot cursor modes') +
     '{NULL, 0}};',
     *wrappers,
@@ -147,7 +152,7 @@ register += '\n  return 0;\n}\n'
     span('scripting/methods/methods_utilities.cpp', 'void CMUSHclientDoc::MtSrand(',
          '}   // end of CMUSHclientDoc::MtRand') + '}\n' +
     span('scripting/methods/methods_miniwindows.cpp', 'long CMUSHclientDoc::FilterPixel(',
-         'long CMUSHclientDoc::WindowMergeImageAlpha(') + '\n}\n')
+         'long CMUSHclientDoc::WindowMergeImageAlpha(') + '\n#include "miniwindow_pen.inc"\n#include "../display/miniwindow_bitmap.inc"\n#include "miniwindow_original.inc"\n}\n')
 (out / 'lua_bindings_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n'
     '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define BSTR CString\n'

@@ -17,6 +17,7 @@ def between(name,start,end):
     assert s.count(start)==1,(name,start)
     a=s.index(start);b=s.index(end,a)
     return s[a:b]
+subprocess.run([sys.executable,str(root/'port/display/stage-miniwindows.py'),str(out)],check=True)
 s=read('xml/xmlparse.cpp')
 for include in ['#include "stdafx.h"','#include "..\\MUSHclient.h"','#include "..\\doc.h"']:
     assert s.count(include)==1,include

@@ -17,6 +17,8 @@ CString GetUniqueID();
 CString Replace(CString,CString,CString,bool bAll=true);
 namespace mushworld {
 #include "world_constants.h"
+#include "miniwindow_flags.h"
+#include "../display/miniwindow.h"
 #include "array_types.h"
 #include "database_types.h"
 struct NativeDatabaseMap : tDatabaseMap {
@@ -161,6 +163,14 @@ void LoadMapDirections();
 class WorldOptions {
 public:
 #include "world_fields.h"
+#include "miniwindow_methods.h"
+    OwnedMiniWindows m_MiniWindows;
+    MiniWindowOrder m_MiniWindowsOrder;
+    MiniDrawing *miniDrawing=nullptr;
+    std::function<void()> onRepaint;
+    void Repaint(){if(onRepaint)onRepaint();}
+    void SortWindows();
+    void LayoutMiniWindows(MiniRect,MiniRect,bool);
     COLORREF m_normalcolour[8]{},m_boldcolour[8]{},m_customtext[MAX_CUSTOM]{},m_customback[MAX_CUSTOM]{};
     CString m_strCustomColourName[MAX_CUSTOM];
     UINT Load_Colours_XML(CXMLelement &,unsigned long);

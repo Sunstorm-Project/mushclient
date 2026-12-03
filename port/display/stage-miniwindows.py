@@ -1,0 +1,64 @@
+"""Select the original document dispatch and view layout for native miniwindows."""
+from pathlib import Path
+import re
+import sys
+
+root = Path(__file__).resolve().parents[2]
+out = Path(sys.argv[1])
+names = ('WindowCreate WindowDelete WindowShow WindowPosition WindowResize WindowList '
+         'WindowSetPixel WindowGetPixel WindowSetZOrder WindowRectOp WindowLine '
+         'WindowFont WindowText WindowTextWidth').split()
+doc = (root/'doc.h').read_text()
+declarations = []
+source = (root/'scripting/methods/methods_miniwindows.cpp').read_text()
+parts = []
+for name in names:
+    declaration, = re.findall(r'afx_msg (.*? '+name+r'\([^;]*\);)', doc)
+    declarations.append(declaration.replace('VARIANT','NativeStringVariant'))
+    start = re.search(r'^\w+ CMUSHclientDoc::'+name+r'\(',source,re.M).start()
+    # Upstream closing braces are indented differently across these methods.
+    end = re.search(r'\n(?:\}|  \}\s*//[^\n]*end of CMUSHclientDoc::'+name+r'\b)', source[start:]).end()
+    body = source[start:start+end]
+    if name == 'WindowCreate':
+        # Allocate the bitmap before publishing a new window or replacing its contents.
+        body = body.replace('CMiniWindow * pMiniWindow = NULL;',
+                            'CMiniWindow * pMiniWindow = NULL;\n  std::unique_ptr<CMiniWindow> created;')
+        body = body.replace('pMiniWindow = new CMiniWindow ();\n    m_MiniWindows [Name] = pMiniWindow;',
+                            'created.reset(new CMiniWindow);\n    pMiniWindow = created.get();')
+        body = body.replace('pMiniWindow->Create (', 'pMiniWindow->drawing = miniDrawing;\n  pMiniWindow->Create (')
+        body = body.replace('  SortWindows ();','  if(created){m_MiniWindows.emplace(Name,pMiniWindow);created.release();}\n  SortWindows ();')
+        body = body.replace('Width < 0 || Height < 0','!CMiniWindowSizeFits(Width, Height)')
+    if name == 'WindowResize':
+        body = body.replace('Width < 0 || Height < 0','!CMiniWindowSizeFits(Width, Height)')
+    if name in ('WindowCreate','WindowResize'):
+        body = body.replace('{', 'try {', 1) + ' catch(const std::bad_alloc &){return eBadParameter;}'
+    parts.append(body.replace('UpdateAllViews (NULL);','Repaint();'))
+(out/'miniwindow_methods.h').write_text('\n'.join(declarations)+'\n')
+
+def section(file, start, end):
+    text=(root/file).read_text()
+    assert text.count(start)==1
+    return text[text.index(start):text.index(end,text.index(start))]
+parts += [section('doc.cpp','bool lessWindow (','void CMUSHclientDoc::FixInputWrap'),
+          section('miniwindow.cpp','long CMiniWindow::Position(', '/*'),
+          section('miniwindow.cpp','void  CMiniWindow::Show (','/*'),
+          section('miniwindow.cpp','long CMiniWindow::SetZOrder(', 'long CMiniWindow::GetPixel')]
+layout = section('mushview.cpp','  MiniWindowVectorIterator mwit;\n\n  // record here',
+                 '  } // end of CMUSHView::Calculate_MiniWindow_Rectangles')
+parts.append('void WorldOptions::LayoutMiniWindows(MiniRect clientrect, MiniRect ownerrect,bool bUnderneath){\n'
+             +layout.replace('pDoc->','').replace('MiniWindowVectorIterator','MiniWindowOrder::iterator')
+                    .replace('CPoint','MiniPoint').replace('CRect','MiniRect')+'}')
+flags= '\n'.join(
+    line for line in (root/'miniwindow.h').read_text().splitlines() if line.startswith('#define MINIWINDOW_'))
+(out/'miniwindow_flags.h').write_text(flags + """
+enum {
+    PS_SOLID=0, PS_DASH=1, PS_DOT=2, PS_DASHDOT=3, PS_DASHDOTDOT=4, PS_NULL=5,
+    PS_INSIDEFRAME=6, PS_STYLE_MASK=15, PS_ENDCAP_ROUND=0, PS_ENDCAP_SQUARE=256,
+    PS_ENDCAP_FLAT=512, PS_ENDCAP_MASK=0xf00, PS_JOIN_ROUND=0, PS_JOIN_BEVEL=4096,
+    PS_JOIN_MITER=8192, PS_JOIN_MASK=0xf000, FF_DONTCARE=0
+};
+""")
+(out/'miniwindow_pen.inc').write_text(section('miniwindow.cpp','static long ValidatePenStyle (','long ValidateBrushStyle ('))
+(out/'miniwindow_original.inc').write_text('\n#define VARIANT NativeStringVariant\n'
+    '#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'
+    'using std::pair; using std::make_pair;\n'+'\n'.join(parts))
