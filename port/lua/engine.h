@@ -39,5 +39,7 @@ void CloseNativePlugin(CPlugin &);
 bool GetNestedFunction(lua_State *,const char *,bool);
 int DisableDLLs(lua_State *);
 void InitializeLuaEnvironment(CScriptEngine &);
-void InvokeWorldHandler(WorldOptions &,DISPID &,const CString &,LPCTSTR,LPCTSTR);
+bool InvokeWorldHandler(WorldOptions &,DISPID &,const CString &,LPCTSTR,LPCTSTR,
+                        list<double> numbers={},list<string> strings={},
+                        map<string,string> *arguments=nullptr,bool wantResult=false);
 }

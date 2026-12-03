@@ -4,6 +4,17 @@
 local started,entity=false,''
 function OnPluginMXPstart() started=true end
 function OnPluginMXPsetEntity(text) entity=text end
+function OnPluginMXPopenTag(text)
+  if text=="u,'plugin veto'" then Send('plugin-veto');return false end
+  return true
+end
+function OnPluginMXPerror(text)
+  if text:match('^E,%d+,%d+,Unknown MXP element: <gallerymissing>$') then
+    Send('plugin-error')
+  elseif text:find('<galleryhidden>',1,true) then
+    Send('unexpected hidden diagnostic')
+  end
+end
 function received(name,line,wildcards,styles)
   assert(started and entity=='lamp=<torch>' and wildcards[1]=='<torch>!')
   assert(GetEntity('lamp')=='<torch>')

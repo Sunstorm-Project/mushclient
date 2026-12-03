@@ -40,13 +40,16 @@ void BindLuaCallbacks(WorldOptions &doc) {
     doc.onTriggerScript=[&doc](CTrigger *trigger,const CString &text,CPaneLine &line){doc.InvokeLuaTrigger(trigger,text,line);};
     doc.onTimerScript=[&doc](CTimer *timer,const CString &name){return doc.InvokeLuaTimer(timer,name);};
 }
-void InvokeWorldHandler(WorldOptions &doc,DISPID &dispatch,const CString &name,
-                        LPCTSTR type,LPCTSTR reason) {
+bool InvokeWorldHandler(WorldOptions &doc,DISPID &dispatch,const CString &name,
+                        LPCTSTR type,LPCTSTR reason,list<double> numbers,list<string> strings,
+                        map<string,string> *arguments,bool wantResult) {
     struct Restore {WorldOptions &doc;CPlugin *plugin;~Restore(){doc.m_CurrentPlugin=plugin;}} restore{doc,doc.m_CurrentPlugin};
     doc.m_CurrentPlugin=nullptr;
-    if(!doc.m_ScriptEngine||!doc.SeeIfHandlerCanExecute(name))return;
-    list<double> numbers;list<string> strings;long count=0;
-    doc.m_ScriptEngine->ExecuteLua(dispatch,name,eWorldAction,type,reason,numbers,strings,count);
+    if(!doc.m_ScriptEngine||!doc.SeeIfHandlerCanExecute(name))return false;
+    long count=0;bool result=false;
+    doc.m_ScriptEngine->ExecuteLua(dispatch,name,eWorldAction,type,reason,numbers,strings,count,
+                                   nullptr,arguments,nullptr,wantResult?&result:nullptr);
+    return result;
 }
 // Windows' Lua error dialog is replaced by the document's native notification
 // hook. Keep the original protected-call error and its traceback intact.

@@ -327,9 +327,8 @@ public:
     void MXP_unterminated_element(const char *);
     CString MXP_GetEntity(CString &);
     void MXP_Entity(CString,CString);
-    void MXP_error(int level,int number,const CString &message){
-        if(onMxpDiagnostic)onMxpDiagnostic(level,number,message);
-    }
+    void MXP_error(int level,int number,const CString &message);
+    std::function<bool(const CString &,const CString &,const CArgumentList &)> onMxpOpenTag;
     std::function<void(int,int,const CString &)> onMxpDiagnostic;
     std::function<void(bool)> onMxpWorldEvent;
     CMapStringToString localEntities;

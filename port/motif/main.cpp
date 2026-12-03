@@ -432,7 +432,30 @@ public:
             if(start)runWorldHandler(world->m_dispidOnMXP_Start,world->m_strOnMXP_Start,"MXP startup","starting MXP");
             else runWorldHandler(world->m_dispidOnMXP_Stop,world->m_strOnMXP_Stop,"MXP shutdown","stopping MXP");
         };
+        telnet->onMxpOpenTag=[this](const CString &tag,const CString &args,const CMUSHclientDoc::CArgumentList &parsed){
+            if(world->m_bPluginProcessesOpenTag &&
+               !world->SendToAllPluginCallbacks("OnPluginMXPopenTag",
+                   mushworld::CFormat("%s,%s",(LPCTSTR)tag,(LPCTSTR)args),true))return true;
+            if(world->m_dispidOnMXP_OpenTag==mushworld::DISPID_UNKNOWN)return false;
+            std::map<string,string> values;
+            for(POSITION pos=parsed.GetHeadPosition();pos;){
+                auto *arg=parsed.GetNext(pos);
+                values[arg->strName.IsEmpty()?std::to_string(arg->iPosition):arg->strName.str()]=arg->strValue.str();
+            }
+            return mushworld::InvokeWorldHandler(*world,world->m_dispidOnMXP_OpenTag,world->m_strOnMXP_OpenTag,
+                "MXP open tag",CString("opening MXP tag ")+tag,{}, {tag.str(),args.str()},&values,true);
+        };
         telnet->onMxpDiagnostic=[this](int level,int number,const CString &text){
+            const char levels[]=" EWIA";
+            string severity(1,level>=0 && level<5?levels[level]:'?');
+            long line=long(lines.size()+telnet->readyLines.size())+1;
+            if(world->m_dispidOnMXP_Error!=mushworld::DISPID_UNKNOWN &&
+               mushworld::InvokeWorldHandler(*world,world->m_dispidOnMXP_Error,world->m_strOnMXP_Error,
+                   "MXP Error","processing MXP error",{double(number),double(line)},
+                   {severity,text.str()},nullptr,true))return;
+            if(world->m_bPluginProcessesError)
+                world->SendToAllPluginCallbacks("OnPluginMXPerror",mushworld::CFormat("%s,%d,%ld,%s",
+                    severity.c_str(),number,line,(LPCTSTR)text),false);
             if(level<=world->m_iMXPdebugLevel)world->Note(mushworld::CFormat("MXP %d: %s",number,(LPCTSTR)text));
         };
     }

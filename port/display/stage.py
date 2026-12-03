@@ -129,3 +129,6 @@ close=('void CMUSHclientDoc::MXP_CloseOpenTags'+close).replace('MXP_CloseTag (st
 (out/'mxp_format.inc').write_text('namespace {\n'+mxp_version+'\n'+tags+getter+keyword+split+'\n}\n'+args+endtag+close)
 (out/'mxp_expand_arguments.inc').write_text(expand)
 (out/'mxp_format_effects.inc').write_text(effects)
+
+callback_args=between('mxp/mxpOpenAtomic.cpp','    CArgument * pArgument;', '    bool bNotWanted')
+(out/'mxp_callback_arguments.inc').write_text(callback_args.replace('CFormat (','TFormat ('))

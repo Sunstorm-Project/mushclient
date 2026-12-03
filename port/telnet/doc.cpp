@@ -187,6 +187,11 @@ enum {DBG_NONE,DBG_ERROR,DBG_WARNING,DBG_INFO,DBG_ALL};
 #include "mxp_receive.inc"
 #include "mxp_format.inc"
 
+void CMUSHclientDoc::MXP_error(int level,int number,const CString &message){
+    if(level==DBG_ERROR)MXP_Restore_Mode();
+    if(onMxpDiagnostic)onMxpDiagnostic(level,number,message);
+}
+
 void CMUSHclientDoc::MXP_collected_element(){
     m_strMXPstring.TrimLeft();m_strMXPstring.TrimRight();
     if(m_strMXPstring.Left(1)=="/"){MXP_EndTag(m_strMXPstring.Mid(1));return;}
@@ -231,9 +236,8 @@ static bool handlesMxpAction(int action){
 void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
     CString name;GetWord(name,text);name.MakeLower();
     const auto *tag=findMxpTag(name);
-    if(!tag){MXP_error(DBG_ERROR,errMXP_UnknownElement,name);return;}
-    if(!(tag->iFlags&TAG_OPEN) && !secure){MXP_error(DBG_ERROR,errMXP_ElementWhenNotSecure,name);return;}
-    if(!handlesMxpAction(tag->iAction)){MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,name);return;}
+    if(!tag){MXP_error(DBG_ERROR,errMXP_UnknownElement,TFormat("Unknown MXP element: <%s>",(LPCTSTR)name));return;}
+    if(!(tag->iFlags&TAG_OPEN) && !secure){MXP_error(DBG_ERROR,errMXP_ElementWhenNotSecure,TFormat("Secure MXP tag ignored when not in secure mode: <%s>",(LPCTSTR)name));return;}
     struct Arguments : CArgumentList {~Arguments(){DELETE_LIST((*this));}} ArgumentList;
     if(BuildArgumentList(ArgumentList,text))return;
 #include "mxp_expand_arguments.inc"
@@ -244,7 +248,18 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
         saved->flags=prior->iFlags;saved->fore=prior->iForeColour;saved->back=prior->iBackColour;
         m_ActiveTagList.AddTail(saved.get());saved.release();
     }
-    CStyle *pStyle=AddStyle(prior->iFlags&STYLE_BITS,prior->iForeColour,prior->iBackColour,0,nullptr);
+    const auto flags=prior->iFlags&STYLE_BITS;
+    const COLORREF fore=prior->iForeColour,back=prior->iBackColour;
+    CStyle *pStyle=AddStyle(flags,fore,back,0,nullptr);
+    if(onMxpOpenTag && name!="afk"){
+        CString strArgument;
+#include "mxp_callback_arguments.inc"
+        bool veto=onMxpOpenTag(name,strArgument,ArgumentList);
+        pStyle=m_pCurrentLine->styleList.GetTail();
+        pStyle->iFlags=flags;pStyle->iForeColour=fore;pStyle->iBackColour=back;
+        if(veto){RememberStyle(pStyle);return;}
+    }
+    if(!handlesMxpAction(tag->iAction)){MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,name);return;}
     COLORREF colour1,colour2;GetStyleRGB(pStyle,colour1,colour2);
     CString strArgument;
     auto SetColour=[this](const CString &colour,COLORREF &value){

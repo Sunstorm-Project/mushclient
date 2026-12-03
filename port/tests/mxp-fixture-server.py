@@ -25,6 +25,10 @@ def main():
                          b"\x1b[4z<!EN lamp '&lt;torch&gt;'>Seen: "
                          b"<color fore='#123456'><b>&lamp;</b></color><i>&#33;</i>\r\n")
             expect(stream.readline(), b"mxp-trigger-ok\r\n")
+            peer.sendall(b"<u 'plugin veto'>x</u>\x1b[4z<version 'world veto' fore=test>"
+                         b"<galleryhidden><gallerymissing>")
+            for event in (b"plugin-veto", b"world-veto", b"world-error", b"plugin-error"):
+                expect(stream.readline(), event + b"\r\n")
             # Open-mode VERSION must be ignored. Secure requests reply in wire order.
             peer.sendall(b"<version>\x1b[1z<support COLOR.fore 'color.*' send unknown>"
                          b"<version><support>")
