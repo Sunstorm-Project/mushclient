@@ -420,11 +420,22 @@ public:
         };
         d.onCancelSound=[this]{frameSound.cancel();};
     }
-    void bind(){auto &d=*world;
-        bindSound(d);
+    void bindProtocol(){
         telnet->onPluginNotify=[this](const string &name){world->SendToAllPluginCallbacks(name);};
         telnet->onPluginText=[this](const string &name,const char *text,bool stop){return world->SendToAllPluginCallbacks(name,text,stop);};
         telnet->onPluginNumberText=[this](const string &name,long argument,const string &text,bool yes,bool no){return world->SendToAllPluginCallbacks(name,argument,text,yes,no);};
+        telnet->globalEntities=&App.m_EntityMap;telnet->customEntities=&world->m_CustomEntityMap;
+        telnet->m_iUseMXP=world->m_iUseMXP;
+        telnet->onMxpWorldEvent=[this](bool start){
+            if(start)runWorldHandler(world->m_dispidOnMXP_Start,world->m_strOnMXP_Start,"MXP startup","starting MXP");
+            else runWorldHandler(world->m_dispidOnMXP_Stop,world->m_strOnMXP_Stop,"MXP shutdown","stopping MXP");
+        };
+        telnet->onMxpDiagnostic=[this](int level,int number,const CString &text){
+            if(level<=world->m_iMXPdebugLevel)world->Note(mushworld::CFormat("MXP %d: %s",number,(LPCTSTR)text));
+        };
+    }
+    void bind(){auto &d=*world;
+        bindSound(d);bindProtocol();
         mushworld::BindLuaCallbacks(d);
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
         d.onConfirmScriptReload=[this](const CString &text){return confirmQuestion(text);};
@@ -517,7 +528,7 @@ public:
     }
     void quickConnect(){prompt(shell,"Enter host:port",address,[this](string s){if(!s.empty())connectTo(s);});}
     void disconnect(bool manual=false){bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
-        if(status){setLabel(fields[0],"Ready");if(had)append("--- disconnected ---");refreshMenus();}if(wasConnected){runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
+        if(status){setLabel(fields[0],"Ready");if(had)append("--- disconnected ---");refreshMenus();}if(wasConnected){if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
     void connectTo(const string &endpoint){auto &d=document();if(d.m_bUseSSL||d.m_iSocksProcessing!=mushworld::eProxyServerNone){message(shell,"TLS and proxy connections are not available in this development build.");return;}
         size_t colon=endpoint.rfind(':');string host=endpoint.substr(0,colon),port=colon==string::npos?"23":endpoint.substr(colon+1);char *end=nullptr;long number=strtol(port.c_str(),&end,10);
         if(host.empty()||!end||*end||number<=0||number>65535){message(shell,"Bad host or port number.");return;}
@@ -525,7 +536,7 @@ public:
         sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(number);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
         disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;d.m_iConnectPhase=mushworld::eConnectConnectingToMud;
         pending.clear();redraw();
-        telnet.reset(new CMUSHclientDoc);telnet->onRawLog=[this](const char *text,int size){if(world&&world->m_bLogRaw)world->WriteToLog(text,size);};telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
+        telnet.reset(new CMUSHclientDoc);bindProtocol();telnet->onRawLog=[this](const char *text,int size){if(world&&world->m_bLogRaw)world->WriteToLog(text,size);};telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
         telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;
         telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
         std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
@@ -536,7 +547,7 @@ public:
             auto *a=static_cast<Client*>(p);a->connectWatch=0;if(a->connecting){a->disconnect();message(a->shell,"Connection timed out.");}
         },this);}else{string error=strerror(errno);disconnect();message(shell,error);}refreshMenus();
     }
-    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);world->StartAutomaticLog();append("--- connected ---");readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);refreshMenus();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");world->SendToAllPluginCallbacks("OnPluginConnect");}
+    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();append("--- connected ---");readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);refreshMenus();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");world->SendToAllPluginCallbacks("OnPluginConnect");}
     void watchWrite(){if(!writeWatch&&fd>=0)writeWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputWriteMask),writeReady,this);}
     static void writeReady(XtPointer p,int*,XtInputId*){auto *a=static_cast<Client*>(p);if(a->connecting){int error=0;socklen_t length=sizeof error;if(getsockopt(a->fd,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&length)<0)error=errno;if(error){a->disconnect();message(a->shell,strerror(error));return;}a->connected();}else a->flush();}
     void wire(const char *data,size_t size){if(fd<0)return;output.append(data,size);flush();}

@@ -58,3 +58,27 @@ pump=pump.replace('DisplayMsg (buff, count, 0);','FilterTelnet (buff, count);').
 transition=between('doc.cpp','        case HAVE_COMPRESS_WILL:  ','        // MXP phases')
 assert transition.count('return;  // done with this loop')==2
 (out/'mccp_transition.inc').write_text(transition.replace('return;  // done with this loop','return written;  // done with this loop'))
+
+# Incoming MXP uses the original collection phases, word grammar, entity
+# definition and lookup. The connection borrows the world's entity maps.
+mxp_words=between('mxp/mxputils.cpp','bool GetWord (CString','// builds an argument list')
+mxp_words=mxp_words.replace('str = ++p;', 'str = *p ? p + 1 : p;')
+mxp_names=between('mxp/mxputils.cpp','bool IsValidName (','  // finds an action')
+mxp_entity=read('mxp/mxpEntities.cpp').split('// here when entity collection complete',1)[1]
+mxp_entity=mxp_entity.replace('                m_strMXPstring));','                (LPCTSTR) m_strMXPstring));')
+mxp_entity=mxp_entity.replace('DisplayMsg (strEntityContents, strEntityContents.GetLength (), 0, true);',
+                              'for (unsigned char c : strEntityContents.str()) { DisplayByte(c); DispatchDisplayLines(); }')
+mxp_def=read('mxp/mxpDefs.cpp').split('void CMUSHclientDoc::MXP_Entity (',1)[1]
+mxp_def='void CMUSHclientDoc::MXP_Entity ('+mxp_def
+mxp_def=mxp_def.replace('if (m_bPluginProcessesSetEntity)','if (onPluginText)').replace('ON_PLUGIN_MXP_SETENTITY','"OnPluginMXPsetEntity"').replace('(LPCTSTR) strFixedValue));','(LPCTSTR) strFixedValue), false);').replace('    m_CurrentPlugin = NULL;', '')
+mxp_body=(mxp_entity+mxp_def).replace('App.m_EntityMap.Lookup','globalEntities->Lookup').replace('m_CustomEntityMap.', 'customEntities->')
+mxp_body=mxp_body.replace('if (globalEntities->Lookup','if (globalEntities && globalEntities->Lookup')
+# Check the byte range before another decimal digit could overflow.
+mxp_body=mxp_body.replace('        iResult *= 10;', '        if (iResult > 255) break;\n        iResult *= 10;')
+mxp_body=mxp_body.replace('CFormat ("%s=%s"', 'TFormat ("%s=%s"')
+mxp_codes=read('mxp/mxp.h').split('// MXP error numbers',1)[1]
+mxp_interrupt=read('mxp/mxpError.cpp').split('void CMUSHclientDoc::MXP_unterminated_element (',1)[1]
+mxp_modes=between('mxp/mxpMode.cpp','  switch (iNewMode)','  } // end of CMUSHclientDoc::MXP_mode_change')
+(out/'mxp_receive.inc').write_text(mxp_codes+'\nnamespace {\n'+mxp_words+mxp_names+'\n}\n'+
+    unit('mxp/mxp_phases.cpp')+'\n'+mxp_body+'\nvoid CMUSHclientDoc::MXP_unterminated_element ('+mxp_interrupt+
+    '\nvoid CMUSHclientDoc::MXP_mode_change(int iNewMode){\nif(iNewMode==-1)iNewMode=m_iMXP_defaultMode;\n'+mxp_modes+'}\n')

@@ -304,6 +304,27 @@ public:
     bool     m_bSupports_MCCP_2  = false;
 
     // Connection / negotiation flags.
+    void Phase_MXP_ELEMENT(unsigned char);
+    void Phase_MXP_COMMENT(unsigned char);
+    void Phase_MXP_QUOTE(unsigned char);
+    void Phase_MXP_ENTITY(unsigned char);
+    void Phase_MXP_COLLECT_SPECIAL(unsigned char);
+    void MXP_collected_element();
+    void MXP_collected_entity();
+    void MXP_unterminated_element(const char *);
+    CString MXP_GetEntity(CString &);
+    void MXP_Entity(CString,CString);
+    void MXP_error(int level,int number,const CString &message){
+        if(onMxpDiagnostic)onMxpDiagnostic(level,number,message);
+    }
+    std::function<void(int,int,const CString &)> onMxpDiagnostic;
+    std::function<void(bool)> onMxpWorldEvent;
+    CMapStringToString localEntities;
+    CMapStringToString *globalEntities=nullptr,*customEntities=&localEntities;
+    CString m_strMXPstring;
+    int m_iMXP_mode=eMXP_open,m_iMXP_defaultMode=eMXP_open,m_iMXP_previousMode=eMXP_open;
+    unsigned long m_iMXPentities=0;
+    char m_cMXPquoteTerminator=0;
     bool  m_bMXP                 = false;
     int   m_iUseMXP              = eNoMXP;
     bool  m_bSSL_Connected       = false;

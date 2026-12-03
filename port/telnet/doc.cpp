@@ -4,9 +4,8 @@
 // port-side helper functions stdafx.h forward-declares.
 //
 // Plugin callbacks cross into the native world's original dispatcher when
-// attached. Wire methods use the native transport. MXP_* set
-// the relevant CMUSHclientDoc fields so future linkage of the MXP
-// renderer sees consistent state, but they don't render anything.
+// attached. Wire methods use the native transport. Incoming MXP entity
+// definitions and references share the active world's custom entity map.
 //
 #include "stdafx.h"
 #include "doc.h"        // resolves to port/telnet/doc.h via curdir lookup
@@ -71,11 +70,28 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
     std::size_t written = 0;
     for (char *p=data; size>0; ++p,--size) {
         unsigned char c = static_cast<unsigned char>(*p);
+        if(m_phase>=HAVE_MXP_ELEMENT && m_phase<=HAVE_MXP_ENTITY &&
+           (c=='\n' || c=='\r' || c==27 || c==IAC)){
+            MXP_unterminated_element(c==IAC?"got <IAC>":c==27?"got <ESC>":"got <NEWLINE>");
+            m_phase=NONE;
+        }
         switch (m_phase) {
+            case HAVE_MXP_ELEMENT:Phase_MXP_ELEMENT(c);continue;
+            case HAVE_MXP_COMMENT:Phase_MXP_COMMENT(c);continue;
+            case HAVE_MXP_QUOTE:Phase_MXP_QUOTE(c);continue;
+            case HAVE_MXP_ENTITY:Phase_MXP_ENTITY(c);continue;
             case NONE:
                 if (c == IAC) {
                     m_phase = HAVE_IAC;
                     continue;
+                }
+                if(displayEnabled && m_bMXP){
+                    if(c=='\n')MXP_mode_change(-1);
+                    bool collect=m_iMXP_mode==eMXP_open || m_iMXP_mode==eMXP_perm_open ||
+                                 m_iMXP_mode==eMXP_secure || m_iMXP_mode==eMXP_secure_once || m_iMXP_mode==eMXP_perm_secure;
+                    if(collect && (c=='<' || c=='&')){
+                        m_strMXPstring.Empty();m_phase=c=='<'?HAVE_MXP_ELEMENT:HAVE_MXP_ENTITY;continue;
+                    }
                 }
                 if(displayEnabled&&c==27){m_phase=HAVE_ESC;continue;}
                 break;
@@ -166,23 +182,42 @@ bool CMUSHclientDoc::SendToAllPluginCallbacks(const std::string &name,
 }
 
 // ───────────────────────────────────────────────────────────────────────
-// MXP — set state but don't render. mushview port will replace these.
-// ───────────────────────────────────────────────────────────────────────
+enum {DBG_NONE,DBG_ERROR,DBG_WARNING,DBG_INFO,DBG_ALL};
+#include "mxp_receive.inc"
 
-void CMUSHclientDoc::MXP_Off(const bool /*bCompletely*/) {
-    m_bMXP = false;
+void CMUSHclientDoc::MXP_collected_element(){
+    m_strMXPstring.TrimLeft();m_strMXPstring.TrimRight();
+    bool secure=m_iMXP_mode==eMXP_secure || m_iMXP_mode==eMXP_secure_once || m_iMXP_mode==eMXP_perm_secure;
+    if(m_iMXP_mode==eMXP_secure_once)m_iMXP_mode=m_iMXP_previousMode;
+    if(m_strMXPstring.Left(1)=="!"){
+        CString text=m_strMXPstring.Mid(1),kind,name;
+        GetWord(kind,text);kind.MakeLower();
+        if(kind=="en" || kind=="entity"){
+            if(!secure){MXP_error(DBG_ERROR,errMXP_DefinitionWhenNotSecure,"Entity definition outside secure mode");return;}
+            GetWord(name,text);
+            if(!IsValidName(name)){MXP_error(DBG_ERROR,errMXP_InvalidEntityName,name);return;}
+            MXP_Entity(name,text);return;
+        }
+    }
+    MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,m_strMXPstring);
+}
+void CMUSHclientDoc::MXP_Off(bool completely){
+    if(m_pCurrentLine)InterpretANSIcode(0);
+    if(!m_bMXP || !completely)return;
+    MXP_mode_change(eMXP_open);
+    if(m_phase>=HAVE_MXP_ELEMENT && m_phase<=HAVE_MXP_ENTITY)m_phase=NONE;
+    m_bMXP=false;
+    if(onMxpWorldEvent)onMxpWorldEvent(false);
+    SendToAllPluginCallbacks("OnPluginMXPstop");
+}
+void CMUSHclientDoc::MXP_On(bool,bool manual){
+    if(m_bMXP)return;
+    if(onMxpWorldEvent)onMxpWorldEvent(true);
+    SendToAllPluginCallbacks("OnPluginMXPstart");
+    m_bMXP=true;m_iMXPentities=0;
+    if(!manual){MXP_mode_change(eMXP_open);customEntities->RemoveAll();}
 }
 
-void CMUSHclientDoc::MXP_On(const bool /*bPueblo*/, const bool /*bManual*/) {
-    m_bMXP = true;
-}
-
-void CMUSHclientDoc::MXP_mode_change(int /*iNewMode*/) {
-    // No-op — MXP modes drive line-class parsing in mushview, which
-    // isn't ported yet.
-}
-
-// ───────────────────────────────────────────────────────────────────────
 // Display storage boundary. ANSI semantics, styles, palettes and line ownership
 // and text accumulation are upstream. Line allocation/notifications are native.
 void CMUSHclientDoc::EnableDisplay() {
@@ -263,10 +298,10 @@ void CMUSHclientDoc::OnConnectionDisconnect() {
 CString TFormat(const char * fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    char buf[1024];
-    std::vsnprintf(buf, sizeof buf, fmt, ap);
+    CString text;
+    text.FormatV(fmt,ap);
     va_end(ap);
-    return CString(buf);
+    return text;
 }
 
 CString Translate(LPCTSTR english) {

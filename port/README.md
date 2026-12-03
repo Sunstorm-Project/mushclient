@@ -62,7 +62,7 @@ Telnet, trigger, alias, or script engines.
   flow, with original global/item entry-point lookup, named alias/trigger/timer
   invocation and open/connect/disconnect/close events. The native file watcher
   invokes the original reload policy, and the original Reprocess Script File
-  menu command is connected. World save callbacks run before serialization. Focus and MXP event delivery remain pending.
+  menu command is connected. World save callbacks run before serialization. MXP start and stop callbacks run on the connected world. Focus and remaining MXP events are pending.
   `port/xml/script_value.h` owns native text results for the original
   EMPTY/NULL/BSTR-returning methods. Their original Lua conversion arms are
   reused; this is internal text storage, not an external COM ABI.

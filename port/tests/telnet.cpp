@@ -15,11 +15,35 @@ void CMUSHclientDoc::SendPacket(const char *data, int size) {
 
 #include <stdexcept>
 #include "mccp.h"
+static void testMxpEntities(){
+    const unsigned char start[]={IAC,SB,TELOPT_MXP,IAC,SE},stop[]={IAC,DONT,TELOPT_MXP};
+    std::string input(reinterpret_cast<const char*>(start),sizeof start);
+    input+="<!EN denied 'no'>\x1b[4z<!ENTITY lamp '&lt;lit&gt;'>"
+           "<!-- > skipped -->&LAMP;&#65;&#x42;\x1b[2z&amp;\n&lamp;\x1b[3z&#67;";
+    input.append(reinterpret_cast<const char*>(stop),sizeof stop);input+="&lamp;";
+    for(size_t split=0;split<=input.size();++split){
+        CMUSHclientDoc doc;doc.m_iUseMXP=eOnCommandMXP;doc.EnableDisplay();
+        CMapStringToString globals;globals.SetAt("lt","<");globals.SetAt("gt",">");doc.globalEntities=&globals;
+        std::string display,events,entity;
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){display.append(line->text,line->len);display+='\n';};
+        doc.onPluginNotify=[&](const std::string &name){events+=name+" ";};
+        doc.onPluginText=[&](const std::string &name,const char *text,bool){
+            if(name=="OnPluginMXPsetEntity")entity=text;
+            return true;
+        };
+        doc.Receive(input.data(),split);doc.Receive(input.data()+split,input.size()-split);
+        display.append(doc.m_pCurrentLine->text,doc.m_pCurrentLine->len);
+        CString value;
+        if(display!="<lit>AB&amp;\n<lit>C&lamp;" || events!="OnPluginMXPstart OnPluginMXPstop " ||
+           entity!="lamp=<lit>" || doc.localEntities.Lookup("denied",value) || doc.m_bMXP)
+            throw std::runtime_error("MXP negotiation, modes and entity replay: "+display+" / "+events+" / "+entity);
+    }
+}
 int main() {
 #if defined(__sun)
     sst_sol7_run_init_array();
 #endif
-    try{testMccp();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
+    try{testMccp();testMxpEntities();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD
