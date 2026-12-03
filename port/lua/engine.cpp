@@ -6,6 +6,7 @@ CScriptEngine::CScriptEngine(WorldOptions &doc):m_pDoc(&doc) {
     luaL_openlibs(L);
     lua_pushlightuserdata(L,m_pDoc);
     lua_setfield(L,LUA_REGISTRYINDEX,"mushclient.document");
+    RegisterNativeLuaRoutines(L);
 }
 CScriptEngine::~CScriptEngine() { CloseLua(); }
 // Windows' Lua error dialog is replaced by the document's native notification

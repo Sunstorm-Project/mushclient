@@ -36,8 +36,12 @@ Telnet, trigger, alias, or script engines.
   protected-call/traceback helpers and original `ParseLua`, dotted function
   lookup, both `ExecuteLua` overloads, and close routines. Native code supplies
   state lifetime and error notification. Callback marshaling is tested with
-  real PCRE captures and original output style runs. World bindings and script
-  lifecycle attachment are still pending; world scripts are not enabled yet.
+  real PCRE captures and original output style runs. Original Lua wrappers now
+  connect Execute, Send/SendImmediate/SendNoEcho, SetVariable/DeleteVariable,
+  GetVariableList, GetOption/SetOption, and GetWorld/GetWorldById. The original
+  global fallback, world userdatum dispatch, stale-world checks, error codes
+  and trigger/alias/timer/send-to constants are reused. Remaining world APIs
+  and lifecycle attachment are pending; world scripts are not enabled yet.
 * `port/xml/world.h`: native document and notification boundary. The general
   world loader still performs the original validation, defaults handling,
   password encoding, comments and duplicate-world-ID handling. Original colour
@@ -115,6 +119,8 @@ style tables, string/boolean/numeric results, invocation counts, script timing
 including plugin contexts, compile/runtime errors, disabled callbacks and close.
 It also runs the original `SendTo` script path against independent real Lua
 states for the world and a plugin context; this does not yet load plugins.
+World-wrapper checks exercise real sender bytes, original option/variable
+validation, cross-world calls, and rejection of userdata for a closed world.
 
 ## Local PennMUSH integration backend
 

@@ -163,6 +163,10 @@ public:
     void ShowStatusLine(bool=false){if(onStatus)onStatus(m_strStatusMessage);}
     void WriteToLog(const char *text,int size=-1){if(m_logfile)std::fwrite(text,1,size<0?std::strlen(text):size,m_logfile);}
     long SetVariable(LPCTSTR,LPCTSTR);
+    long DeleteVariable(LPCTSTR);
+    long Send(LPCTSTR);
+    long SendImmediate(LPCTSTR);
+    long SendNoEcho(LPCTSTR);
     long Execute(LPCTSTR);
     void SendTo(unsigned short,CString,bool,bool,CString,CString,CString &);
     CVariableMap m_VariableMap;
@@ -256,6 +260,9 @@ public:
     long SetOptionItem(int,long,bool,bool);
     long SetAlphaOptionItem(int,const char *,bool,bool);
     long GetOptionItem(int);
+    long GetOptionIndex(LPCTSTR);
+    long GetOption(LPCTSTR);
+    long SetOption(LPCTSTR,long);
     CString GetAlphaOptionItem(int);
     void SetDefaults(bool);
     void SetAlphaDefaults(bool);

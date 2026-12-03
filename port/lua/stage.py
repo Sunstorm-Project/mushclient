@@ -46,3 +46,42 @@ constants = [
     '#include "engine.h"\nnamespace mushworld {\n'
     '#define UMessageBox PortMessageBox\n' + '\n'.join(constants + pieces) +
     '\n#undef UMessageBox\n}\n')
+
+# Export only document methods already connected to their original native
+# implementation. Each Lua wrapper and table entry still comes from upstream.
+import re
+methods = (root / 'scripting/lua_methods.cpp').read_text()
+names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
+         'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
+         'GetWorld', 'GetWorldById']
+wrappers = []
+entries = []
+for name in names:
+    start = 'static int L_' + name + ' (lua_State *L)'
+    end = '} // end of L_' + name
+    wrappers.append(span('scripting/lua_methods.cpp', start, end) + end)
+    found = re.findall(r'^\s*\{"' + name + r'", L_' + name + r'\},', methods, re.M)
+    assert len(found) == 1, name
+    entries.append(found[0])
+bindings = [
+    span('scripting/lua_methods.cpp', 'const char mushclient_typename[]', '/*---'),
+    span('scripting/lua_methods.cpp', 'LUALIB_API void *isudata', '// helper function for pushing results'),
+    span('scripting/lua_methods.cpp', 'string concatArgs (', '//----- My checking routines'),
+    span('scripting/lua_methods.cpp', 'LUALIB_API int my_argerror', '//----------------------------------------\n//  world.Accelerator'),
+    *wrappers,
+    'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{NULL,NULL}};',
+    span('scripting/lua_methods.cpp', 'int world2string (', 'static flags_pair miniwindow_flags []'),
+]
+register = span('scripting/lua_methods.cpp', 'int RegisterLuaRoutines (lua_State *L)', '  // our print function')
+register = register.replace('RegisterLuaRoutines', 'RegisterNativeLuaRoutines')
+register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclient_typename)', '  // colour names')
+register += '\n  return 0;\n}\n'
+register = register.replace('  MakeFlagsTable (L, "miniwin", miniwindow_flags);', '')
+(out / 'lua_bindings_original.cpp').write_text(
+    '#include "engine.h"\nnamespace mushworld {\n'
+    '#define CMUSHclientDoc WorldOptions\n'
+    '#define DOCUMENT_STATE "mushclient.document"\n#define WORLD_LIBRARY "world"\n'
+    '#define Translate_NoOp(s) s\n'
+    'typedef struct { const char *key; int val; } flags_pair;\n'
+    'typedef struct { int key; const char *val; } int_flags_pair;\n' +
+    '\n'.join(bindings) + '\n' + register + '\n}\n')

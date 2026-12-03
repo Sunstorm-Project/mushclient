@@ -27,4 +27,5 @@ public:
                     CString,long &,CString &);
 };
 void LuaError(lua_State *,LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,WorldOptions *);
+int RegisterNativeLuaRoutines(lua_State *);
 }

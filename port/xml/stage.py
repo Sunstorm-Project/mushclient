@@ -63,6 +63,9 @@ automation_types=between('OtherTypes.h','class CAlias : public CObject','//  CTi
 (out/'alias_context.h').write_text(between('doc.h','class OneShotItem \n','// option get/set stuff'))
 (out/'alias_maps.h').write_text(between('doc.h','  CAliasMap & GetAliasMap (void)','  CTimerMap & GetTimerMap (void)')+between('doc.h','  CVariableMap & GetVariableMap (void)','  CScriptEngine * GetScriptEngine (void)'))
 chunks=[options,
+ between('scriptingoptions.cpp','long FindBaseOption (','long FindBaseAlphaOption ('),
+ between('scriptingoptions.cpp','long CMUSHclientDoc::GetOptionIndex (','long CMUSHclientDoc::GetAlphaOptionIndex ('),
+ between('scriptingoptions.cpp','long CMUSHclientDoc::SetOption(','long SetBaseAlphaOptionItem ('),
  between('xml/xml_load_world.cpp','#define DEFAULTS_LIT','#ifdef _DEBUG'),
  between('xml/xml_load_world.cpp','long GetDateAndVersion (','#define TIMER_TEST'),
  between('xml/xml_load_world.cpp','void CMUSHclientDoc::CheckUsed (','void CMUSHclientDoc::Load_Includes_XML'),
@@ -79,13 +82,15 @@ chunks=[options,
 ]
 # SetAlphaDefaults is the last function needed; isolate through its own closing marker.
 a=read('scriptingoptions.cpp');start=a.index('void CMUSHclientDoc::SetAlphaDefaults (');end=a.index('// end of CMUSHclientDoc::SetAlphaDefaults',start)
-chunks[10]=a[start:end+len('// end of CMUSHclientDoc::SetAlphaDefaults')]
+chunks[13]=a[start:end+len('// end of CMUSHclientDoc::SetAlphaDefaults')]
 chunks += [
  between('doc.cpp','void CMUSHclientDoc::setupstrings (','// end of CMUSHclientDoc::setupstrings')+'// end of CMUSHclientDoc::setupstrings',
  between('evaluate.cpp','BOOL CMUSHclientDoc::EvaluateCommand (','// wildcard fixer'),
  between('evaluate.cpp','bool CMUSHclientDoc::ProcessOneAliasSequence (','// ==============================================================================='),
  between('doc.cpp','void CMUSHclientDoc::SendTo (','bool CMUSHclientDoc::LookupHostName ('),
  between('scripting/methods/methods_variables.cpp','long CMUSHclientDoc::SetVariable(','// world.GetVariable ('),
+ between('scripting/methods/methods_variables.cpp','long CMUSHclientDoc::DeleteVariable(', '} // end of DeleteVariable')+'} // end of DeleteVariable',
+ between('scripting/methods/methods_sending.cpp','long CMUSHclientDoc::Send(', 'void CMUSHclientDoc::AddToCommandHistory'),
  between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::Execute(','long CMUSHclientDoc::DoCommand('),
  between('mapping.cpp','CMapDirectionsMap MapDirectionsMap;','void CMUSHclientDoc::OnGameMapper'),
  between('scripting/methods/methods_speedwalks.cpp','CString MakeSpeedWalkErrorString','BSTR CMUSHclientDoc::EvaluateSpeedwalk'),

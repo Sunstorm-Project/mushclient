@@ -2,6 +2,7 @@
 #include "../solaris/startup.h"
 #include <memory>
 #include <stdexcept>
+#include <unistd.h>
 using namespace mushworld;
 static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why);}
 int main(){
@@ -12,12 +13,44 @@ int main(){
     WorldOptions world;std::string error;
     world.onScriptError=[&](const CString &text){error=text.str();};
     CScriptEngine engine(world);
-    require(!engine.ParseLua("callbacks={}; function callbacks.trigger(n,s,w,extra,styles) "
+    // Counter resolution does not guarantee that a tiny callback spans a tick.
+    // Use a real wait when asserting non-zero timing, as the time regression does.
+    lua_pushcfunction(engine.L,[](lua_State *)->int{usleep(20000);return 0;});
+    lua_setglobal(engine.L,"test_wait");
+    world.m_mush_name="Script test world";
+    require(!engine.Parse("assert(world and error_code.eOK==0); "
+        "assert(Send('closed')==error_code.eWorldClosed); "
+        "assert(SetVariable('Torch','lit')==error_code.eOK); "
+        "assert(GetVariableList().torch=='lit'); "
+        "assert(SetVariable('bad name','x')==error_code.eInvalidObjectLabel); "
+        "assert(DeleteVariable('torch')==error_code.eOK); "
+        "assert(DeleteVariable('torch')==error_code.eVariableNotFound); "
+        "assert(SetOption('enable_triggers',false)==error_code.eOK); "
+        "assert(GetOption('enable_triggers')==0); "
+        "assert(SetOption('enable_triggers',true)==error_code.eOK); "
+        "assert(GetWorld('SCRIPT TEST WORLD'):SetVariable('self','yes')==error_code.eOK)",
+        "World bindings"),"original option, variable and world-userdata wrappers");
+    std::string wire;world.onPacket=[&](const std::string &text){wire+=text;};
+    world.m_iConnectPhase=eConnectConnectedToMud;world.m_pSocket=&world;world.m_display_my_input=false;
+    require(!engine.Parse("assert(Send('say ',42)==error_code.eOK); "
+        "assert(world.SendImmediate('look')==error_code.eOK); "
+        "assert(SendNoEcho('north')==error_code.eOK)","Sending bindings"),"original sender wrappers");
+    require(wire=="say 42\r\nlook\r\nnorth\r\n","Lua calls use original network sender");
+    {
+        WorldOptions other;other.m_mush_name="Other script world";
+        require(!engine.Parse("held=GetWorld('Other script world'); assert(tostring(held)=='world'); "
+            "assert(held:SetVariable('cross','yes')==error_code.eOK)","Cross-world bindings"),"original cross-world userdata dispatch");
+        CVariable *value=nullptr;
+        require(other.GetVariableMap().Lookup("cross",value)&&value->strContents=="yes","cross-world variable target");
+    }
+    require(!engine.Parse("local ok,err=pcall(function() held:SetVariable('gone','x') end); "
+        "assert(not ok and err:find('world is no longer available'))", "Closed world userdata"),"original stale-world check");
+    require(!engine.ParseLua("callbacks={}; function callbacks.trigger(n,s,w,extra,styles) test_wait(); "
         "assert(n==17 and s=='say torch'); assert(w[0]=='say torch' and w[1]=='torch' and w.item=='torch'); "
         "assert(extra.context=='world'); assert(#styles==1 and styles[1].text=='torch'); "
         "assert(styles[1].length==5 and styles[1].textcolour==255 and styles[1].backcolour==0 and styles[1].style==1); "
         "return false end; function callbacks.transform(s) return s..string.char(0)..'done' end; "
-        "function callbacks.zero() return 0 end; function callbacks.yes() return true end; "
+        "function callbacks.zero() return 0 end; function callbacks.yes() test_wait(); return true end; "
         "function callbacks.fail() error('CALLBACK_ERROR') end", "Callback definitions"),"script definitions");
     require(engine.GetLuaDispid("callbacks.trigger")==1,"original dotted function lookup");
     require(engine.GetLuaDispid("callbacks.nope")==DISPID_UNKNOWN,"missing function lookup");
