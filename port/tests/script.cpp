@@ -7,6 +7,82 @@
 #include <utime.h>
 using namespace mushworld;
 static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why);}
+static void testPluginCallbacks(){
+    WorldOptions doc;std::string notes,error;
+    doc.onTell=[&](const CString &text){notes+=text.str();};
+    doc.onScriptError=[&](const CString &text){error=text.str();};
+    {
+        PluginImportContext first,second,disabled,sentinel;
+        const char *source=R"lua(
+function notify() assert(GetVariable('tag')==tag); Note(tag); end
+function veto(text) SetVariable('text',text); return tag~='A'; end
+function pair(n,text) assert(n==17 and text=='x'..string.char(0)..'y'); return tag=='B'; end
+function triple(n,m,text) assert(n==2 and m==3 and text=='text'); return false; end
+function many(n,a,b,c) assert(n==42 and a=='one' and b=='two' and c=='three'); return true; end
+function transform(text) return text..tag; end
+function broken() error('PLUGIN_CALLBACK_ERROR'); end
+function OnPluginSend(text) SetVariable('sending',text); return not(text=='veto' and tag=='A'); end
+function OnPluginSent(text) SetVariable('sent',text); end
+shutdown=newproxy(true)
+getmetatable(shutdown).__gc=function() Note('closed-'..GetVariable('tag')) end
+)lua";
+        int index=0;const char *names[]={"A","B","disabled"};
+        for(CPlugin *plugin:{&first,&second,&disabled}){
+            plugin->m_pDoc=&doc;plugin->m_strName=names[index++];
+            doc.m_CurrentPlugin=plugin;
+            plugin->m_nativeScriptOwner.reset(new CScriptEngine(doc));
+            plugin->m_ScriptEngine=plugin->m_nativeScriptOwner.get();
+            require(!plugin->m_ScriptEngine->CreateScriptEngine(),"owned plugin engine creation");
+            auto *engine=static_cast<CScriptEngine*>(plugin->m_ScriptEngine);
+            lua_pushstring(engine->L,plugin->m_strName);lua_setglobal(engine->L,"tag");
+            doc.SetVariable("tag",plugin->m_strName);
+            require(!engine->Parse(source,"Plugin callback fixture"),"plugin callback definitions");
+            for(const char *name:{"notify","veto","pair","triple","many","transform","broken","OnPluginSend","OnPluginSent"})
+                plugin->m_PluginCallbacks[name]._dispid=plugin->GetPluginDispid(name);
+        }
+        disabled.m_bEnabled=false;doc.m_PluginList={&first,&second,&disabled};doc.m_CurrentPlugin=&sentinel;
+        doc.m_iCurrentActionSource=eTriggerFired;
+        doc.SendToAllPluginCallbacks("notify");
+        require(notes=="A\r\nB\r\n"&&first.m_PluginCallbacks["notify"]._count==1&&
+            second.m_PluginCallbacks["notify"]._count==1&&disabled.m_PluginCallbacks["notify"]._count==0,
+            "original ordered callback dispatch and disabled-plugin filtering");
+        require(doc.m_CurrentPlugin==&sentinel&&!doc.m_bNotesNotWantedNow&&doc.m_iCurrentActionSource==eTriggerFired,
+            "plugin context batch and action restoration");
+        require(!doc.SendToAllPluginCallbacks("veto","stop",true)&&second.m_PluginCallbacks["veto"]._count==0,
+            "original veto stops on first false");
+        require(!doc.SendToAllPluginCallbacks("veto","all",false)&&second.m_PluginCallbacks["veto"]._count==1,
+            "original all-plugin veto aggregation");
+        require(!doc.SendToAllPluginCallbacks("veto",CString("default"))&&second.m_PluginCallbacks["veto"]._count==2,
+            "CString bridge retains original all-plugin default");
+        std::string packets;doc.onPacket=[&](const std::string &text){packets+=text;};
+        doc.m_pSocket=&doc;doc.m_iConnectPhase=eConnectConnectedToMud;doc.m_display_my_input=false;
+        require(doc.Send("veto")==eOK&&packets.empty()&&second.m_PluginCallbacks["OnPluginSend"]._count==1,
+            "original sender consults every plugin and obeys veto");
+        require(doc.Send("go")==eOK&&packets=="go\r\n"&&first.m_PluginCallbacks["OnPluginSent"]._count==1&&
+            second.m_PluginCallbacks["OnPluginSent"]._count==1,"sender notifies plugins after actual transmission");
+        std::string binary("x\0y",3);
+        require(doc.SendToAllPluginCallbacks("pair",17,binary,true,false),"number/string callback preserves embedded null");
+        require(!doc.SendToAllPluginCallbacks("pair",17,binary,false,true),"numeric callback stop-on-false");
+        require(!doc.SendToAllPluginCallbacks("missing",17,binary,true,false),"missing callbacks cannot claim a request");
+        require(doc.SendToAllPluginCallbacks("missing","text",true),"missing veto callback allows action");
+        require(!doc.SendToAllPluginCallbacks("triple",2,3,std::string("text"),false,true),"two-number callback argument order");
+        CString transformed(binary);doc.SendToAllPluginCallbacksRtn("transform",transformed);
+        require(transformed.str()==binary+"AB","original chained binary string transformation");
+        CScriptCallInfo call("many",first.m_PluginCallbacks["many"]);
+        require(first.ExecutePluginScript(call,42,"one","two","three")&&call._dispid_info._count==1,
+            "original number and three-string callback");
+        doc.SendToAllPluginCallbacks("broken");
+        require(error.find("PLUGIN_CALLBACK_ERROR")!=std::string::npos&&
+            first.m_PluginCallbacks["broken"]._dispid==DISPID_UNKNOWN,"callback error disables failing handler");
+        doc.SendToAllPluginCallbacks("broken");
+        require(first.m_PluginCallbacks["broken"]._count==1&&second.m_PluginCallbacks["broken"]._count==1,
+            "disabled callback does not run again");
+        require(doc.m_CurrentPlugin==&sentinel&&!doc.m_bNotesNotWantedNow,"callback error restores context and batch flag");
+        doc.m_PluginList.clear();doc.m_CurrentPlugin=nullptr;
+    }
+    require(notes.find("closed-A")!=std::string::npos&&notes.find("closed-B")!=std::string::npos,
+        "owned plugin finalizers retain their own variable context and live maps");
+}
 static void loadCallbacks(WorldOptions &world,const char *xml){
     char path[]="/tmp/mush-lua-callback-XXXXXX";int fd=mkstemp(path);require(fd>=0,"callback fixture file");close(fd);
     {std::ofstream out(path);out<<xml;}
@@ -20,6 +96,7 @@ int main(){
  sst_sol7_run_init_array();
 #endif
  try {
+    testPluginCallbacks();
     WorldOptions world;std::string error;
     world.onScriptError=[&](const CString &text){error=text.str();};
     CScriptEngine engine(world);

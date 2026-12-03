@@ -171,6 +171,18 @@ Script lifecycle checks cover file startup, global entry lookup, real named
 alias/trigger/timer callbacks, missing-script one-shot behavior, reload into a
 fresh VM, document access during finalization, parse-error shutdown and the
 original standard-library overrides.
+Original plugin callback dispatch is staged from `plugins.cpp`, with its Lua
+branches, dispatch IDs/counts, argument order, result conversion and world
+iteration. Tests cover disabled plugins/handlers, veto aggregation and early
+stops, number/binary-string arguments, chained binary returns, real sender veto
+and sent events, and context restoration after errors. Owned plugin engines
+close while their own variable maps and document context remain available to
+Lua finalizers. Native Telnet hooks reach the same world dispatcher. Every
+packet split is checked for binary subnegotiation and the original
+`OnPlugin_IAC_GA` spelling; the previous native spelling failed this check.
+Original outstanding-note output now flushes startup notes and restores notes
+deferred during callbacks at the paragraph boundary. XML plugin loading,
+install/close lifecycle events and state persistence remain pending.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.

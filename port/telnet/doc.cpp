@@ -3,9 +3,8 @@
 // ON_PLUGIN_* string constants telnet_phases.cpp references and the
 // port-side helper functions stdafx.h forward-declares.
 //
-// The stubs default to "no-op" for anything plugin-related (we have no
-// plugins yet) and to the smallest-correct write for things that
-// actually go on the wire (SendPacket, SendWindowSizes). MXP_* set
+// Plugin callbacks cross into the native world's original dispatcher when
+// attached. Wire methods use the native transport. MXP_* set
 // the relevant CMUSHclientDoc fields so future linkage of the MXP
 // renderer sees consistent state, but they don't render anything.
 //
@@ -19,10 +18,10 @@
 
 // ───────────────────────────────────────────────────────────────────────
 // Plugin callback name constants. telnet_phases.cpp references these by
-// name only — we don't dispatch anything off them yet.
+// their original plugins.cpp spelling.
 // ───────────────────────────────────────────────────────────────────────
 
-const std::string ON_PLUGIN_IAC_GA              ("OnPluginIacGa");
+const std::string ON_PLUGIN_IAC_GA              ("OnPlugin_IAC_GA");
 const std::string ON_PLUGIN_TELNET_REQUEST      ("OnPluginTelnetRequest");
 const std::string ON_PLUGIN_TELNET_SUBNEGOTIATION("OnPluginTelnetSubnegotiation");
 const std::string ON_PLUGIN_TELNET_OPTION       ("OnPluginTelnetOption");
@@ -142,26 +141,26 @@ void CMUSHclientDoc::SendWindowSizes(const int iNewWidth) {
 }
 
 // ───────────────────────────────────────────────────────────────────────
-// Plugin callback hooks — stubs. Returning false means "no plugin
-// claimed/handled this", which is the correct semantic for a
-// no-plugins build.
+// Native plugin hooks. Default results match the original dispatcher:
+// absent veto handlers allow an action; absent request handlers do not claim it.
 // ───────────────────────────────────────────────────────────────────────
 
-void CMUSHclientDoc::SendToAllPluginCallbacks(const std::string & /*sName*/) {
+void CMUSHclientDoc::SendToAllPluginCallbacks(const std::string &name) {
+    if(onPluginNotify)onPluginNotify(name);
 }
 
-bool CMUSHclientDoc::SendToAllPluginCallbacks(const std::string & /*sName*/,
-                                              const char * /*sText*/,
-                                              const bool /*bStopOnFalse*/) {
-    return false;
+bool CMUSHclientDoc::SendToAllPluginCallbacks(const std::string &name,
+                                              const char *text,
+                                              const bool stopOnFalse) {
+    return onPluginText?onPluginText(name,text,stopOnFalse):true;
 }
 
-bool CMUSHclientDoc::SendToAllPluginCallbacks(const std::string & /*sName*/,
-                                              const long /*arg1*/,
-                                              const std::string /*sText*/,
-                                              const bool /*bStopOnTrue*/,
-                                              const bool /*bStopOnFalse*/) {
-    return false;
+bool CMUSHclientDoc::SendToAllPluginCallbacks(const std::string &name,
+                                              const long argument,
+                                              const std::string text,
+                                              const bool stopOnTrue,
+                                              const bool stopOnFalse) {
+    return onPluginNumberText?onPluginNumberText(name,argument,text,stopOnTrue,stopOnFalse):!stopOnTrue;
 }
 
 // ───────────────────────────────────────────────────────────────────────
@@ -189,6 +188,7 @@ void CMUSHclientDoc::EnableDisplay() {
     m_pLinePositions=this; // Native display storage exists; original Tell tests this sentinel.
     currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
     m_pCurrentLine=currentLine.get();
+    OutputOutstandingLines();
 }
 void CMUSHclientDoc::StartNewLine(bool hardReturn,int flags) {
     m_pCurrentLine->hard_return=hardReturn;

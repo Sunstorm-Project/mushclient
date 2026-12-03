@@ -60,20 +60,35 @@ public:
     virtual bool ExecuteLua(DISPID &,LPCTSTR,unsigned short,LPCTSTR,LPCTSTR,
         list<double> &,list<string> &,long &,const t_regexp * = nullptr,
         map<string,string> * = nullptr,CPaneLine * = nullptr,bool * = nullptr)=0;
+    virtual bool ExecuteLua(DISPID &,LPCTSTR,unsigned short,LPCTSTR,LPCTSTR,
+        CString,long &,CString &)=0;
 };
-// Native storage boundary for the original evaluator's plugin context. Loading
-// plugins and attaching the original script engine are separate, pending work.
+#include "plugin_dispatch.h"
+class WorldOptions;
+// Native storage/ownership boundary for the original evaluator and plugin
+// dispatcher. XML plugin loading is a separate integration step.
 struct PluginImportContext {
+    WorldOptions *m_pDoc=nullptr;
     bool m_bSendToScriptUsed=false,m_bEnabled=true;
     int m_iSequence=0;
     CString m_strLanguage="lua";
+    CString m_strName;
+    CScriptDispatchIDsMap m_PluginCallbacks;
+    DISPID GetPluginDispid(const char *);
+    void ExecutePluginScript(CScriptCallInfo &);
+    bool ExecutePluginScript(CScriptCallInfo &,const char *);
+    bool ExecutePluginScript(CScriptCallInfo &,long,string);
+    bool ExecutePluginScript(CScriptCallInfo &,long,long,string);
+    bool ExecutePluginScript(CScriptCallInfo &,long,const char *,const char *,const char *);
+    void ExecutePluginScriptRtn(CScriptCallInfo &,CString &);
     CAliasMap m_AliasMap;CAliasArray m_AliasArray;CAliasRevMap m_AliasRevMap;
     CVariableMap m_VariableMap;
     CTimerMap m_TimerMap;CTimerRevMap m_TimerRevMap;
     CTriggerMap m_TriggerMap;CTriggerArray m_TriggerArray;CTriggerRevMap m_TriggerRevMap;
     NativeScriptEngine *m_ScriptEngine=nullptr;
+    std::unique_ptr<NativeScriptEngine> m_nativeScriptOwner;
     long long m_iScriptTimeTaken=0;
-    ~PluginImportContext(){DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);DELETE_MAP(m_VariableMap,CVariable);}
+    ~PluginImportContext();
 };
 using CPlugin=PluginImportContext;
 using PluginListIterator=std::list<CPlugin*>::iterator;
@@ -135,7 +150,18 @@ public:
     std::function<void(const std::string &,int)> onDisplay;
     std::function<void(unsigned)> onQueueChanged;
     std::function<bool(const std::string &,const CString &)> onPluginSend;
-    bool SendToAllPluginCallbacks(const string &name,const CString &text){return onPluginSend?onPluginSend(name,text):true;}
+    bool SendToAllPluginCallbacks(const string &name,const CString &text){
+        if(onPluginSend&&!onPluginSend(name,text))return false;
+        return SendToAllPluginCallbacks(name,(LPCTSTR)text,false);
+    }
+    bool m_bNotesNotWantedNow=false;
+    std::function<void()> onFlushOutstandingNotes;
+    void SendToAllPluginCallbacks(const string &);
+    bool SendToFirstPluginCallbacks(const string &,const char *);
+    bool SendToAllPluginCallbacks(const string &,const char *,bool=false);
+    void SendToAllPluginCallbacksRtn(const string &,CString &);
+    bool SendToAllPluginCallbacks(const string &,long,string,bool,bool);
+    bool SendToAllPluginCallbacks(const string &,long,long,string,bool,bool);
     void SendPacket(const char *data,int size){if(onPacket)onPacket(std::string(data,size));}
     void DisplayMsg(const char *data,int size,int flags){if(onDisplay)onDisplay(std::string(data,size),flags);}
     void LogCommand(const char *text){if(onLog)onLog(text);}

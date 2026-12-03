@@ -309,12 +309,13 @@ public:
         telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
         std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
         std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
-        if(!telnet->displayEnabled)telnet->EnableDisplay();
         telnet->onDisplayLine=[this](std::unique_ptr<CLine> line){acceptLine(std::move(line));};
         telnet->onDisplayChanged=[this]{pending=spans(*telnet->m_pCurrentLine);changed();};
         telnet->onBell=[this]{if(world->m_enable_beeps)XBell(display,0);};
+        if(!telnet->displayEnabled)telnet->EnableDisplay();
     }
     void syncNoteState(){auto &d=*world;
+        telnet->m_bNotesNotWantedNow=d.m_bNotesNotWantedNow;
         telnet->m_bNotesInRGB=d.m_bNotesInRGB;telnet->m_iNoteStyle=d.m_iNoteStyle;
         telnet->m_iNoteTextColour=d.m_iNoteTextColour;telnet->m_iNoteColourFore=d.m_iNoteColourFore;telnet->m_iNoteColourBack=d.m_iNoteColourBack;
         telnet->m_echo_colour=d.m_echo_colour;telnet->m_bKeepCommandsOnSameLine=d.m_bKeepCommandsOnSameLine;
@@ -349,10 +350,14 @@ public:
     }
     void closeScriptWorld(){watchScript(false);if(world)runWorldHandler(world->m_dispidWorldClose,world->m_strWorldClose,"world close","closing world");}
     void bind(){auto &d=*world;
+        telnet->onPluginNotify=[this](const string &name){world->SendToAllPluginCallbacks(name);};
+        telnet->onPluginText=[this](const string &name,const char *text,bool stop){return world->SendToAllPluginCallbacks(name,text,stop);};
+        telnet->onPluginNumberText=[this](const string &name,long argument,const string &text,bool yes,bool no){return world->SendToAllPluginCallbacks(name,argument,text,yes,no);};
         mushworld::BindLuaCallbacks(d);
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
         d.onConfirmScriptReload=[this](const CString &text){return confirmScriptReload(text);};
         d.onScriptError=[this](const CString &text){if(world)world->ColourNote("white","red",text);};
+        d.onFlushOutstandingNotes=[this]{prepareOutput();syncNoteState();telnet->OutputOutstandingLines();};
         d.onPacket=[this](const string &s){wire(s.data(),s.size());};
         d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};
         d.onTell=[this](const CString &s){prepareOutput();syncNoteState();telnet->Tell(s);world->m_iNoteStyle=telnet->m_iNoteStyle;};

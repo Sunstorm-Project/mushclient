@@ -31,6 +31,9 @@ chunks=[unit('ansi.cpp'),
  between('scripting/methods/methods_noting.cpp','void CMUSHclientDoc::Note(','short CMUSHclientDoc::GetNoteColour()'),
 ]
 (out/'output_original.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n#include "Color.h"\n'+'\n'.join(chunks))
+with (out/'output_original.cpp').open('a') as file:
+    outstanding=between('doc.cpp','void CMUSHclientDoc::OutputOutstandingLines (','void CMUSHclientDoc::SetUpOutputWindow (')
+    file.write(outstanding.replace('list<CPaneStyle>::iterator','std::vector<CPaneStyle>::iterator'))
 (out/'Color.h').write_bytes((root/'Color.h').read_bytes())
 (out/'output_color.cpp').write_text('#include "display_boundary.h"\n#include "Color.h"\n#include <cmath>\n'+unit('Color.cpp'))
 

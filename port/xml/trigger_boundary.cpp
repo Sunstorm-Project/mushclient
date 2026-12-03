@@ -34,6 +34,7 @@ void WorldOptions::FinishParagraph(ParagraphTriggers &result) {
     CPaneLine &StyledLine=result.styled;CTriggerList &triggerList=result.scripts;
     OneShotItemMap &mapOneShotItems=result.oneShots;
     POSITION pos;CTrigger *trigger_item;
+    if(onFlushOutstandingNotes)onFlushOutstandingNotes();
     if(!strExtraOutput.IsEmpty())DisplayMsg(strExtraOutput,strExtraOutput.GetLength(),COMMENT);
     m_bInSendToScript=false;
     for(const auto &deferred:result.deferred){

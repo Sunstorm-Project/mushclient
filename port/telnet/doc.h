@@ -193,6 +193,7 @@ public:
 
     // Optional native display sink; ANSI interpretation uses the original engine.
     void EnableDisplay();
+    void OutputOutstandingLines();
     void DisplayByte(unsigned char c);
     void DispatchDisplayLines();
     void StartNewLine(bool hardReturn,int flags);
@@ -253,6 +254,9 @@ public:
     void SendPacket                 (const char * lpBuf, const int nBufLen);
     void SendPacket                 (const unsigned char * lpBuf, const int nBufLen);
     void SendToAllPluginCallbacks   (const std::string & sName);
+    std::function<void(const std::string &)> onPluginNotify;
+    std::function<bool(const std::string &,const char *,bool)> onPluginText;
+    std::function<bool(const std::string &,long,const std::string &,bool,bool)> onPluginNumberText;
     bool SendToAllPluginCallbacks   (const std::string & sName, const char * sText, const bool bStopOnFalse = false);
     bool SendToAllPluginCallbacks   (const std::string & sName, const long arg1, const std::string sText, const bool bStopOnTrue, const bool bStopOnFalse);
     void MXP_Off                    (const bool bCompletely = false);

@@ -18,7 +18,7 @@ int main() {
     sst_sol7_run_init_array();
 #endif
     const unsigned char stream[] = {
-        'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', IAC, IAC, 'y', IAC, SE,
+        'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD
     };
     const unsigned char expectedReply[] = {
@@ -28,6 +28,12 @@ int main() {
         CMUSHclientDoc doc;
         doc.m_bNAWS = true;
         doc.m_bConvertGAtoNewline = true;
+        unsigned subnegotiations=0,goAheads=0;bool validCallbacks=true;
+        doc.onPluginNumberText=[&](const std::string &name,long option,const std::string &text,bool yes,bool no){
+            ++subnegotiations;validCallbacks=validCallbacks&&name=="OnPluginTelnetSubnegotiation"&&option==201&&
+                text==std::string("x\0\xffy",4)&&!yes&&!no;return true;
+        };
+        doc.onPluginNotify=[&](const std::string &name){++goAheads;validCallbacks=validCallbacks&&name=="OnPlugin_IAC_GA";};
         reply.clear();
         char buf[sizeof stream];
         std::memcpy(buf, stream, sizeof stream);
@@ -35,7 +41,7 @@ int main() {
         std::string visible(buf, first);
         const auto second = doc.FilterTelnet(buf + split, sizeof stream - split);
         visible.append(buf + split, second);
-        if (visible != "A\x1b[31mB\xff\n" ||
+        if (!validCallbacks||subnegotiations!=1||goAheads!=1||visible != "A\x1b[31mB\xff\n" ||
             reply != std::string(reinterpret_cast<const char *>(expectedReply), sizeof expectedReply)) {
             std::fprintf(stderr, "Telnet replay failed at split %zu\n", split);
             return 1;
@@ -147,6 +153,16 @@ int main() {
     {
         CMUSHclientDoc doc;doc.Note("deferred");
         if(doc.m_OutstandingLines.size()!=1||doc.m_OutstandingLines[0].m_sText!="deferred\r\n")return 1;
+        std::vector<std::unique_ptr<CLine>> output;
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){output.push_back(std::move(line));};
+        doc.EnableDisplay();
+        if(!doc.m_OutstandingLines.empty()||output.size()!=1||std::string(output[0]->text,output[0]->len)!="deferred")return 1;
+        char partial[]="partial MUD line";doc.FilterTelnet(partial,sizeof(partial)-1);
+        doc.m_bNotesNotWantedNow=true;doc.Note("queued callback note");
+        if(doc.m_OutstandingLines.size()!=1||std::string(doc.m_pCurrentLine->text,doc.m_pCurrentLine->len)!=partial)return 1;
+        doc.m_bNotesNotWantedNow=false;char newline[]="\n";doc.FilterTelnet(newline,1);doc.OutputOutstandingLines();
+        if(!doc.m_OutstandingLines.empty()||output.size()!=3||std::string(output[1]->text,output[1]->len)!=partial||
+           std::string(output[2]->text,output[2]->len)!="queued callback note")return 1;
     }
     {
         CMUSHclientDoc doc;

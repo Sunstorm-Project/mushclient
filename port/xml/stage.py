@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import subprocess
 subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/"core/stage-regexp.py"),sys.argv[1]],check=True)
+subprocess.run([sys.executable,str(Path(__file__).resolve().parent/"stage-plugins.py"),sys.argv[1]],check=True)
 root=Path(__file__).resolve().parents[2]
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 def read(name):return (root/name).read_text()
@@ -88,6 +89,7 @@ chunks=[options,
 a=read('scriptingoptions.cpp');start=a.index('void CMUSHclientDoc::SetAlphaDefaults (');end=a.index('// end of CMUSHclientDoc::SetAlphaDefaults',start)
 chunks[13]=a[start:end+len('// end of CMUSHclientDoc::SetAlphaDefaults')]
 chunks += [
+ '#include "plugin_callbacks.inc"',
  between('xml/xml_serialize.cpp','#define COMPARE_MEMORY(arg)','void SeeIfBase64 ('),
  between('doc.cpp','void CMUSHclientDoc::setupstrings (','// end of CMUSHclientDoc::setupstrings')+'// end of CMUSHclientDoc::setupstrings',
  between('evaluate.cpp','BOOL CMUSHclientDoc::EvaluateCommand (','// wildcard fixer'),
