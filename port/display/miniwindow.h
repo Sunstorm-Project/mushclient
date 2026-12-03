@@ -57,6 +57,16 @@ public:
     long GetPixel(long,long) const;
     long RectOp(short,long,long,long,long,long,long);
     long Line(long,long,long,long,long,long,long);
+    struct Image {
+        long bmWidth=0,bmHeight=0,bmWidthBytes=0;
+        enum {bmType=0,bmPlanes=1,bmBitsPixel=32};
+        std::vector<COLORREF> pixels;
+    };
+    std::map<std::string,Image> m_Images;
+    long ImageFromWindow(LPCTSTR,CMiniWindow *);
+    long DrawImage(LPCTSTR,long,long,long,long,short,long,long,long,long);
+    void ImageList(NativeStringVariant &);
+    void ImageInfo(LPCTSTR,long,NativeStringVariant &);
     long Write(LPCTSTR);
     void Info(long,NativeStringVariant &);
     void FontList(NativeStringVariant &);

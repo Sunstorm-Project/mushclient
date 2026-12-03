@@ -7,6 +7,7 @@ root = Path(__file__).resolve().parents[2]
 out = Path(sys.argv[1])
 names = ('WindowCreate WindowDelete WindowShow WindowPosition WindowResize WindowList '
          'WindowSetPixel WindowGetPixel WindowSetZOrder WindowRectOp WindowLine '
+         'WindowDrawImage WindowImageFromWindow WindowImageList WindowImageInfo '
          'WindowWrite WindowInfo WindowFontList WindowFontInfo WindowFont WindowText WindowTextWidth').split()
 doc = (root/'doc.h').read_text()
 declarations = []
@@ -55,6 +56,11 @@ a=font_info.index('  CFont* oldFont')
 b=font_info.index('  switch (InfoType)',a)
 font_info=font_info[:a]+'  const auto &tm=it->second->metrics;\n  const CString &rString=it->second->face;\n'+font_info[b:]
 parts.append(font_info.replace('FontMapIterator','auto').replace('m_Fonts','fonts').replace('  pdc->SelectObject(oldFont);',''))
+parts.append(section('miniwindow.cpp','void CMiniWindow::ImageList(','// return info about the selected image').replace('ImageMapIterator','auto'))
+image_info=section('miniwindow.cpp','void CMiniWindow::ImageInfo (','}  // end of CMiniWindow::ImageInfo')+'}'
+a=image_info.index('  CBitmap * bitmap')
+b=image_info.index('  switch (InfoType)',a)
+parts.append((image_info[:a]+'  const auto &bi=it->second;\n'+image_info[b:]).replace('ImageMapIterator','auto'))
 layout = section('mushview.cpp','  MiniWindowVectorIterator mwit;\n\n  // record here',
                  '  } // end of CMUSHView::Calculate_MiniWindow_Rectangles')
 parts.append('void WorldOptions::LayoutMiniWindows(MiniRect clientrect, MiniRect ownerrect,bool bUnderneath){\n'

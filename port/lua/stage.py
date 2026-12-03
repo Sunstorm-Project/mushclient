@@ -87,6 +87,7 @@ names = ['AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','Ge
          'DatabaseColumnValues', 'DatabaseGetField', 'DatabaseReset',
          'WindowCreate','WindowDelete','WindowShow','WindowPosition','WindowResize','WindowList',
          'WindowSetPixel','WindowGetPixel','WindowSetZOrder','WindowRectOp','WindowLine',
+         'WindowDrawImage','WindowImageFromWindow','WindowImageList','WindowImageInfo',
          'WindowWrite','WindowInfo','WindowFontList','WindowFontInfo','WindowFont','WindowText','WindowTextWidth','Repaint',
          'BlendPixel', 'FilterPixel', 'MtSrand', 'MtRand', 'ColourNameToRGB', 'RGBColourToName',
          'ImportXML', 'ExportXML', 'GetEntity', 'SetEntity', 'GetXMLEntity',

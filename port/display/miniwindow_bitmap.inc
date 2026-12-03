@@ -78,3 +78,65 @@ long CMiniWindow::TextWidth(LPCTSTR id,LPCTSTR text,BOOL unicode) {
     auto font=fonts.find(id);
     return font==fonts.end()?-2:font->second->text(nullptr,text,unicode,{},0);
 }
+
+long CMiniWindow::ImageFromWindow(LPCTSTR id,CMiniWindow *source) {
+    try {
+        Image image;
+        image.bmWidth=source->GetWidth();
+        image.bmHeight=source->GetHeight();
+        if(image.bmWidth>LONG_MAX/4) return eBadParameter;
+        image.bmWidthBytes=image.bmWidth*4;
+        image.pixels=source->pixels;
+        m_Images[id]=std::move(image);
+    } catch(const std::bad_alloc &) {
+        return eBadParameter;
+    }
+    return eOK;
+}
+
+// Average the source area covered by one destination pixel for a halftone stretch.
+static COLORREF sampleMiniImage(const CMiniWindow::Image &image,double x0,double y0,double x1,double y1) {
+    double red=0,green=0,blue=0;
+    for(long y=long(y0);y<y1;++y) {
+        double height=std::min(y1,double(y+1))-std::max(y0,double(y));
+        for(long x=long(x0);x<x1;++x) {
+            double weight=height*(std::min(x1,double(x+1))-std::max(x0,double(x)));
+            COLORREF c=image.pixels[size_t(y)*image.bmWidth+x];
+            red+=weight*GetRValue(c); green+=weight*GetGValue(c); blue+=weight*GetBValue(c);
+        }
+    }
+    double area=(x1-x0)*(y1-y0);
+    return RGB(int(red/area+0.5),int(green/area+0.5),int(blue/area+0.5));
+}
+
+long CMiniWindow::DrawImage(LPCTSTR id,long left,long top,long right,long bottom,short mode,
+                            long srcLeft,long srcTop,long srcRight,long srcBottom) {
+    auto it=m_Images.find(id);
+    if(it==m_Images.end()) return eImageNotInstalled;
+    const Image &image=it->second;
+    double sourceWidth=(srcRight<=0?double(image.bmWidth)+srcRight:srcRight)-srcLeft;
+    double sourceHeight=(srcBottom<=0?double(image.bmHeight)+srcBottom:srcBottom)-srcTop;
+    if(sourceWidth<=0 || sourceHeight<=0) return eOK;
+    if(mode<1 || mode>3) return eBadParameter;
+    double endX=mode==2?FixRight(right):left+sourceWidth;
+    double endY=mode==2?FixBottom(bottom):top+sourceHeight;
+    if(endX==left || endY==top || image.pixels.empty()) return eOK;
+    double scaleX=sourceWidth/(endX-left),scaleY=sourceHeight/(endY-top);
+    long firstX=long(std::max(0.0,std::min(double(left),endX)));
+    long firstY=long(std::max(0.0,std::min(double(top),endY)));
+    for(long y=firstY;y<std::min(double(m_iHeight),std::max(double(top),endY));++y) {
+        double sy=srcTop+(double(y)-top)*scaleY;
+        double y0=std::max(0.0,std::min(sy,sy+scaleY));
+        double y1=std::min(double(image.bmHeight),std::max(sy,sy+scaleY));
+        if(y0>=y1) continue;
+        for(long x=firstX;x<std::min(double(m_iWidth),std::max(double(left),endX));++x) {
+            double sx=srcLeft+(double(x)-left)*scaleX;
+            double x0=std::max(0.0,std::min(sx,sx+scaleX));
+            double x1=std::min(double(image.bmWidth),std::max(sx,sx+scaleX));
+            if(x0>=x1) continue;
+            COLORREF c=mode==2?sampleMiniImage(image,x0,y0,x1,y1):image.pixels[size_t(y0)*image.bmWidth+long(x0)];
+            if(mode!=3 || c!=image.pixels.front()) pixels[size_t(y)*m_iWidth+x]=c;
+        }
+    }
+    return eOK;
+}
