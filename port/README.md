@@ -197,8 +197,14 @@ Nested metadata rejection previously deleted the enclosing plugin; the focused
 Solaris check failed before the small ownership fix in `xml/xml_load_world.cpp`.
 The loader now destroys only a context it created and restores its caller's
 context on failure.
-Management/inter-plugin APIs, a state-folder chooser/preferences and the plugin
-manager UI remain pending. Missing/unwritable state directories report failure.
+Original load/reload/unload, enable/disable, identity, support/installed checks,
+variable access, SaveState, broadcast and Lua CallPlugin methods are connected.
+Solaris regressions cover binary/multiple primitive arguments and results,
+dotted function names, self-calls, unsupported cross-state types, runtime errors,
+disabled plugins, callbacks, caller-context restoration and owned reload/unload.
+Plugin info/list and other management APIs, a state-folder chooser/preferences
+and the plugin manager UI remain pending. Missing/unwritable state directories
+report failure.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.
@@ -427,9 +433,9 @@ splits, multiline matches, plugin/world ordering and plugin-context isolation.
 A CDE fixture verified omission/replacement of a wrapped paragraph, restyling,
 and pasting a trigger-captured wildcard from the Motif clipboard.
 
-Trigger scripts, audio, Lua deferred-style metadata and recursive simulated-input
-processing remain dependent on the pending script/audio/full-receive integration.
-Native plugin storage contexts are tested; a plugin loader is still required.
+Named Lua trigger scripts and original plugin loading are connected as described
+above. Audio, Lua deferred-style metadata and recursive simulated-input
+processing still require the remaining audio/full-receive integration.
 
 
 ## Original timer checkpoint

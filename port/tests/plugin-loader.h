@@ -34,6 +34,14 @@ function OnPluginSaveState() SetVariable('saved','state & <torch>') end
 function on_alias(name,text,wildcards) SetVariable('alias_result',wildcards[1]) end
 function on_trigger(name,text,wildcards,styles) SetVariable('trigger_result',wildcards[1]) end
 function on_timer(name) SetVariable('timer_result',name) end
+function OnPluginEnable() SetVariable('enabled_callback','yes') end
+function OnPluginDisable() SetVariable('disabled_callback','yes') end
+function OnPluginBroadcast(n,id,name,text) SetVariable('broadcast',n..':'..id..':'..name..':'..text) end
+api={echo=function(...) return ... end}
+function broken_api() error('PLUGIN_API_ERROR') end
+function table_api() return {} end
+function identity_api() return GetPluginID(),GetPluginName() end
+function self_api() local t={}; local code,result=CallPlugin(GetPluginID(),'api.echo',t); assert(code==0 and result==t); return true end
 ]]></script></muclient>)xml");
     doc.InternalLoadPlugin(plugin.c_str());
     doc.PluginListChanged();
@@ -46,6 +54,36 @@ function on_timer(name) SetVariable('timer_result',name) end
         "original install callback after state restoration and script setup");
     auto value=[&](CPlugin *which,const char *name){CVariable *variable=nullptr;return which->m_VariableMap.Lookup(name,variable)?variable->strContents:CString();};
     require(value(first,"persist")=="restored & ready"&&value(first,"list_changed")=="yes"&&doc.m_VariableMap.IsEmpty(),"plugin state and callbacks are isolated from world variables");
+    {
+        CScriptEngine caller(doc);require(!caller.CreateScriptEngine(),"plugin API caller engine");
+        require(!caller.Parse(R"lua(
+local id='abcdef000000000000000001'
+assert(GetPluginID()=='' and GetPluginName()=='')
+assert(IsPluginInstalled(id) and not IsPluginInstalled('missing'))
+assert(PluginSupports(id,'api.echo')==0)
+assert(PluginSupports(id,'absent')==error_code.eNoSuchRoutine)
+assert(GetPluginVariable(id,'persist')=='restored & ready')
+assert(GetPluginVariableList(id).helper=='included')
+assert(select('#',GetPluginVariableList('missing'))==0)
+local code,a,b,c,d=CallPlugin(id,'api.echo',nil,true,17,'x'..string.char(0)..'y')
+assert(code==0 and a==nil and b==true and c==17 and d=='x'..string.char(0)..'y')
+local code,pid,name=CallPlugin(id,'identity_api')
+assert(code==0 and pid==id and name=='First_Plugin')
+local code,result=CallPlugin(id,'self_api'); assert(code==0 and result==true)
+assert(CallPlugin(id,'api.echo',{})==error_code.eBadParameter)
+assert(CallPlugin(id,'table_api')==error_code.eErrorCallingPluginRoutine)
+assert(CallPlugin(id,'broken_api')==error_code.eErrorCallingPluginRoutine)
+assert(EnablePlugin(id,false)==0)
+assert(GetPluginVariable(id,'disabled_callback')=='yes')
+assert(CallPlugin(id,'api.echo')==error_code.ePluginDisabled)
+assert(EnablePlugin(id,true)==0 and GetPluginVariable(id,'enabled_callback')=='yes')
+assert(BroadcastPlugin(7,'hello')==1)
+assert(GetPluginVariable(id,'broadcast')=='7:::hello')
+assert(SaveState()==error_code.eNotAPlugin)
+assert(UnloadPlugin('missing')==error_code.eNoSuchPlugin)
+)lua","Original plugin API regression"),"original Lua plugin API behavior");
+        require(doc.m_CurrentPlugin==nullptr,"inter-plugin API restores world context");
+    }
     doc.m_iConnectPhase=eConnectConnectedToMud;doc.m_pSocket=&doc;
     require(doc.Execute("plug torch")==eOK&&value(first,"alias_result")=="torch","loaded plugin alias reaches original Lua callback");
     require(!first->SaveState()&&value(first,"saved")=="state & <torch>","original scripted state-save callback and serializer");
@@ -55,6 +93,19 @@ function on_timer(name) SetVariable('timer_result',name) end
     const std::string plain=write("plain.xml","<muclient><plugin name='Plain_Plugin' id='abcdef000000000000000003'/><variables><variable name='plain'>yes</variable></variables></muclient>");
     doc.InternalLoadPlugin(plain.c_str());CPlugin *last=doc.m_PluginList.back();
     require(last->m_iSequence==5000&&!last->m_ScriptEngine&&value(last,"plain")=="yes","scriptless plugin and original default sequence");
+    const std::string managed=write("managed.xml","<muclient><plugin name='Managed_Plugin' id='abcdef000000000000000007'/></muclient>");
+    require(doc.LoadPlugin(managed.c_str())==eOK&&doc.m_ownedPlugins.size()==4,"public plugin load adopts owner");
+    doc.m_CurrentPlugin=doc.GetPlugin("abcdef000000000000000007");
+    require(doc.UnloadPlugin("Managed_Plugin")==eBadParameter&&doc.ReloadPlugin("Managed_Plugin")==eBadParameter,
+        "original management APIs reject unloading or reloading current plugin");
+    doc.m_CurrentPlugin=first;
+    require(doc.ReloadPlugin("managed_plugin")==eOK&&doc.m_CurrentPlugin==first&&doc.m_ownedPlugins.size()==4,
+        "public case-insensitive reload replaces owner and restores calling plugin");
+    require(doc.UnloadPlugin("MANAGED_PLUGIN")==eOK&&doc.m_CurrentPlugin==first&&doc.m_ownedPlugins.size()==3,
+        "public unload removes owner and restores calling plugin");
+    require(doc.LoadPlugin((files.folder+"/absent.xml").c_str())==ePluginFileNotFound&&doc.m_CurrentPlugin==first,
+        "public load failure preserves calling plugin");
+    doc.m_CurrentPlugin=nullptr;
     auto reject=[&](const std::string &name,const std::string &body){const auto count=doc.m_PluginList.size();bool rejected=false;
         try{doc.InternalLoadPlugin(write(name,body).c_str());}catch(CArchiveException *e){rejected=true;e->Delete();}
         require(rejected&&doc.m_CurrentPlugin==nullptr&&doc.m_PluginList.size()==count&&doc.m_ownedPlugins.size()==count,"failed plugin load restores context and ownership");};

@@ -375,6 +375,19 @@ public:
     void PluginListChanged();
     void Load_Plugin_XML(CXMLelement &);void Load_Scripts_XML(CXMLelement &);
     void InternalLoadPlugin(const CString &);
+    CPlugin *GetPlugin(LPCTSTR);
+    CString GetPluginID();CString GetPluginName();
+    NativeStringVariant GetPluginVariable(LPCTSTR,LPCTSTR);
+    long LoadPlugin(LPCTSTR);long ReloadPlugin(LPCTSTR);long UnloadPlugin(LPCTSTR);
+    long EnablePlugin(LPCTSTR,BOOL);long PluginSupports(LPCTSTR,LPCTSTR);
+    BOOL IsPluginInstalled(LPCTSTR);
+    long SaveState();long BroadcastPlugin(long,LPCTSTR);long CallPlugin(LPCTSTR,LPCTSTR,LPCTSTR);
+    void DeleteOwnedPlugin(CPlugin *plugin){
+        for(auto it=m_ownedPlugins.begin();it!=m_ownedPlugins.end();++it)if(it->get()==plugin){
+            auto owner=std::move(*it);m_ownedPlugins.erase(it);owner.reset();return;
+        }
+        delete plugin;
+    }
     UINT Load_World_XML(CArchive &,unsigned long,unsigned long=0,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr);
     void Load_Includes_XML(CXMLelement &,unsigned long,unsigned long,bool,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*);
     void Load_One_Include_XML(CXMLelement &,unsigned long,unsigned long,bool,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*);

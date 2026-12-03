@@ -2,6 +2,8 @@
 """Stage original XML orchestration, plugin lifecycle and state serialization."""
 from pathlib import Path
 import sys
+import subprocess
+subprocess.run([sys.executable,str(Path(__file__).with_name('stage-plugin-methods.py')),sys.argv[1]],check=True)
 
 root=Path(__file__).resolve().parents[2];out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 def span(file,start,end):
@@ -47,7 +49,8 @@ pieces=[constants,span('xml/xml_load_world.cpp','#define DEFAULTS_LIT','#ifdef _
         span('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_World_XML (','void Save_XML_number ('),
         (root/'xml/xml_save_world.cpp').read_text().split('void CMUSHclientDoc::Save_Includes_XML (',1)[1],
         span('plugins.cpp','void  CMUSHclientDoc::PluginListChanged (','void CMUSHclientDoc::SendToAllPluginCallbacks ('),state,
-        'void CloseNativePlugin(CPlugin &plugin) {\n'+close+'\n}\n']
+        'void CloseNativePlugin(CPlugin &plugin) {\n'+close+'\n}\n',
+        '#include "plugin_methods_original.inc"']
 pieces[7]='void CMUSHclientDoc::Save_Includes_XML ('+pieces[7]
 pieces[7]=pieces[7].replace('if ((strSource.Left (strPluginsPath.GetLength ()).CompareNoCase (strPluginsPath)) == 0)',
                           'if (strSource.Left (strPluginsPath.GetLength ()) == strPluginsPath)')

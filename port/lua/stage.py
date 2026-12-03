@@ -57,13 +57,19 @@ names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
          'GetWorld', 'GetWorldById', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
-         'NoteStyle', 'GetNoteStyle']
+         'NoteStyle', 'GetNoteStyle', 'GetPluginID', 'GetPluginName',
+         'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',
+         'UnloadPlugin', 'EnablePlugin', 'PluginSupports', 'IsPluginInstalled',
+         'SaveState', 'BroadcastPlugin', 'CallPlugin']
 wrappers = []
 entries = []
 for name in names:
     start = 'static int L_' + name + ' (lua_State *L)'
     end = '} // end of L_' + name
-    wrappers.append(span('scripting/lua_methods.cpp', start, end) + end)
+    wrapper=span('scripting/lua_methods.cpp', start, end) + end
+    if name=='CallPlugin':
+        wrapper=wrapper.replace('pPlugin->m_ScriptEngine->L', 'static_cast<CScriptEngine*>(pPlugin->m_ScriptEngine)->L')
+    wrappers.append(wrapper)
     found = re.findall(r'^\s*\{"' + name + r'", L_' + name + r'\},', methods, re.M)
     assert len(found) == 1, name
     entries.append(found[0])
@@ -71,6 +77,7 @@ bindings = [
     span('scripting/lua_methods.cpp', 'const char mushclient_typename[]', '/*---'),
     span('scripting/lua_methods.cpp', 'LUALIB_API void *isudata', '// helper function for pushing results'),
     span('scripting/lua_methods.cpp', 'string concatArgs (', '//----- My checking routines'),
+    span('scripting/lua_methods.cpp','int pushBstr (','// helper function for things like print'),
     span('scripting/lua_methods.cpp', 'LUALIB_API int my_argerror', '//----------------------------------------\n//  world.Accelerator'),
     # Native owned-text storage replaces COM allocation. Preserve the original
     # Lua conversion arms used by these string-valued document methods.
@@ -94,7 +101,8 @@ register += '\n  return 0;\n}\n'
 register = register.replace('  MakeFlagsTable (L, "miniwin", miniwindow_flags);', '')
 (out / 'lua_bindings_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n'
-    '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n'
+    '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define BSTR CString\n'
+    '#define SysFreeString(value) (value).Empty()\n'
     '#define DOCUMENT_STATE "mushclient.document"\n#define WORLD_LIBRARY "world"\n'
     '#define Translate_NoOp(s) s\n'
     'typedef struct { const char *key; int val; } flags_pair;\n'
