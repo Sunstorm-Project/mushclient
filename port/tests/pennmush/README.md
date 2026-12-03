@@ -94,3 +94,5 @@ workflow additionally exercises client rendering, plugin callbacks, timers and
 playback. MXP negotiation, compressed stream boundaries, TLS, proxies, chat and
 UDP need their own protocol peers. The PennMUSH room does not simulate those
 network services.
+
+For incoming MXP, run `python3 port/tests/mxp-fixture-server.py` on the QEMU host. Open `mxp-fixture.mcl` with its adjacent `mxp-fixture.xml` on the Solaris guest and connect. The peer checks Telnet negotiation and waits for the Lua trigger to confirm the expanded text, colour and emphasis.

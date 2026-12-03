@@ -309,6 +309,19 @@ public:
     void Phase_MXP_QUOTE(unsigned char);
     void Phase_MXP_ENTITY(unsigned char);
     void Phase_MXP_COLLECT_SPECIAL(unsigned char);
+    #include "mxp_types.inc"
+    CActiveTagList m_ActiveTagList;
+    bool MXP_Open() const{return m_iMXP_mode==eMXP_open || m_iMXP_mode==eMXP_perm_open;}
+    bool MXP_Secure() const{return m_iMXP_mode==eMXP_secure || m_iMXP_mode==eMXP_secure_once || m_iMXP_mode==eMXP_perm_secure;}
+    void MXP_Restore_Mode(){if(m_iMXP_mode==eMXP_secure_once)m_iMXP_mode=m_iMXP_previousMode;}
+    void MXP_EndTag(CString);
+    void MXP_CloseOpenTags();
+    void MXP_CloseAllTags();
+    void RestoreMxpStyle(const CActiveTag &);
+    bool BuildArgumentList(CArgumentList &,CString);
+    void OpenMxpFormat(CString,bool);
+    bool m_bIgnoreMXPcolourChanges=false;
+    std::function<bool(const CString &,COLORREF &)> resolveMxpColour;
     void MXP_collected_element();
     void MXP_collected_entity();
     void MXP_unterminated_element(const char *);

@@ -426,6 +426,8 @@ public:
         telnet->onPluginNumberText=[this](const string &name,long argument,const string &text,bool yes,bool no){return world->SendToAllPluginCallbacks(name,argument,text,yes,no);};
         telnet->globalEntities=&App.m_EntityMap;telnet->customEntities=&world->m_CustomEntityMap;
         telnet->m_iUseMXP=world->m_iUseMXP;
+        telnet->resolveMxpColour=::SetColour;
+        telnet->m_bIgnoreMXPcolourChanges=world->m_bIgnoreMXPcolourChanges;
         telnet->onMxpWorldEvent=[this](bool start){
             if(start)runWorldHandler(world->m_dispidOnMXP_Start,world->m_strOnMXP_Start,"MXP startup","starting MXP");
             else runWorldHandler(world->m_dispidOnMXP_Stop,world->m_strOnMXP_Stop,"MXP shutdown","stopping MXP");

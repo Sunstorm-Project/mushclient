@@ -1,0 +1,1 @@
+<muclient><world defaults="y" name="Incoming MXP Acceptance" use_mxp="0" site="10.0.2.2" port="4067"/><include name="$WORLDDIR/mxp-fixture.xml" plugin="y"/></muclient>

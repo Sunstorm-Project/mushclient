@@ -1,0 +1,19 @@
+<muclient><plugin name="MXP_Acceptance" language="Lua" id="bb0011223344556677889900"/>
+<triggers><trigger name="incoming" match="Seen: *" enabled="y" script="received"/></triggers>
+<script><![CDATA[
+local started,entity=false,''
+function OnPluginMXPstart() started=true end
+function OnPluginMXPsetEntity(text) entity=text end
+function received(name,line,wildcards,styles)
+  assert(started and entity=='lamp=<torch>' and wildcards[1]=='<torch>!')
+  assert(GetEntity('lamp')=='<torch>')
+  local torch,exclamation=false,false
+  for _,run in ipairs(styles) do
+    if run.text=='<torch>' then torch=run.style==1 and run.textcolour==0x563412 end
+    if run.text=='!' then exclamation=run.style~=0 end
+  end
+  assert(torch and exclamation)
+  Send('mxp-trigger-ok')
+end
+function OnPluginMXPstop() assert(started);Send('mxp-stop-ok') end
+]]></script></muclient>

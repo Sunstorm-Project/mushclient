@@ -45,6 +45,7 @@ CMUSHclientDoc::CMUSHclientDoc() {
 }
 
 CMUSHclientDoc::~CMUSHclientDoc() {
+    DELETE_LIST(m_ActiveTagList);
     readyLines.clear();currentLine.reset();
     if(m_bCompressInitOK)inflateEnd(&m_zCompress);
     std::free(m_CompressInput);
@@ -86,10 +87,8 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
                     continue;
                 }
                 if(displayEnabled && m_bMXP){
-                    if(c=='\n')MXP_mode_change(-1);
-                    bool collect=m_iMXP_mode==eMXP_open || m_iMXP_mode==eMXP_perm_open ||
-                                 m_iMXP_mode==eMXP_secure || m_iMXP_mode==eMXP_secure_once || m_iMXP_mode==eMXP_perm_secure;
-                    if(collect && (c=='<' || c=='&')){
+                    if(c=='\n'){if(!MXP_Open())MXP_CloseOpenTags();MXP_mode_change(-1);}
+                    if((MXP_Open() || MXP_Secure()) && (c=='<' || c=='&')){
                         m_strMXPstring.Empty();m_phase=c=='<'?HAVE_MXP_ELEMENT:HAVE_MXP_ENTITY;continue;
                     }
                 }
@@ -183,12 +182,15 @@ bool CMUSHclientDoc::SendToAllPluginCallbacks(const std::string &name,
 
 // ───────────────────────────────────────────────────────────────────────
 enum {DBG_NONE,DBG_ERROR,DBG_WARNING,DBG_INFO,DBG_ALL};
+#include "Color.h"
 #include "mxp_receive.inc"
+#include "mxp_format.inc"
 
 void CMUSHclientDoc::MXP_collected_element(){
     m_strMXPstring.TrimLeft();m_strMXPstring.TrimRight();
-    bool secure=m_iMXP_mode==eMXP_secure || m_iMXP_mode==eMXP_secure_once || m_iMXP_mode==eMXP_perm_secure;
-    if(m_iMXP_mode==eMXP_secure_once)m_iMXP_mode=m_iMXP_previousMode;
+    if(m_strMXPstring.Left(1)=="/"){MXP_EndTag(m_strMXPstring.Mid(1));return;}
+    bool secure=MXP_Secure();
+    MXP_Restore_Mode();
     if(m_strMXPstring.Left(1)=="!"){
         CString text=m_strMXPstring.Mid(1),kind,name;
         GetWord(kind,text);kind.MakeLower();
@@ -198,12 +200,54 @@ void CMUSHclientDoc::MXP_collected_element(){
             if(!IsValidName(name)){MXP_error(DBG_ERROR,errMXP_InvalidEntityName,name);return;}
             MXP_Entity(name,text);return;
         }
+        MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,m_strMXPstring);
+        return;
     }
-    MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,m_strMXPstring);
+    OpenMxpFormat(m_strMXPstring,secure);
+}
+void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
+    RememberStyle(AddStyle(saved.flags,saved.fore,saved.back,0,nullptr));
+}
+
+void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
+    CString name;GetWord(name,text);name.MakeLower();
+    auto *tag=std::find_if(std::begin(MXP_elements),std::end(MXP_elements),
+                           [&](const tMXP_element &e){return name==e.pName;});
+    if(tag==std::end(MXP_elements)){MXP_error(DBG_ERROR,errMXP_UnknownElement,name);return;}
+    if(!(tag->iFlags&TAG_OPEN) && !secure){MXP_error(DBG_ERROR,errMXP_ElementWhenNotSecure,name);return;}
+    switch(tag->iAction){
+    case MXP_ACTION_BOLD:case MXP_ACTION_ITALIC:case MXP_ACTION_UNDERLINE:
+    case MXP_ACTION_COLOR:case MXP_ACTION_HIGH:case MXP_ACTION_FONT:
+    case MXP_ACTION_H1:case MXP_ACTION_H2:case MXP_ACTION_H3:case MXP_ACTION_H4:
+    case MXP_ACTION_H5:case MXP_ACTION_H6:case MXP_ACTION_BR:case MXP_ACTION_RESET:break;
+    default:MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,name);return;
+    }
+    struct Arguments : CArgumentList {~Arguments(){DELETE_LIST((*this));}} ArgumentList;
+    if(BuildArgumentList(ArgumentList,text))return;
+#include "mxp_expand_arguments.inc"
+    CStyle *prior=m_pCurrentLine->styleList.GetTail();
+    if(!(tag->iFlags&TAG_COMMAND)){
+        auto saved=std::make_unique<CActiveTag>();
+        saved->strName=name;saved->bSecure=secure;saved->bNoReset=(tag->iFlags&TAG_NO_RESET)!=0;
+        saved->flags=prior->iFlags;saved->fore=prior->iForeColour;saved->back=prior->iBackColour;
+        m_ActiveTagList.AddTail(saved.get());saved.release();
+    }
+    CStyle *pStyle=AddStyle(prior->iFlags&STYLE_BITS,prior->iForeColour,prior->iBackColour,0,nullptr);
+    COLORREF colour1,colour2;GetStyleRGB(pStyle,colour1,colour2);
+    CString strArgument;
+    auto SetColour=[this](const CString &colour,COLORREF &value){
+        return resolveMxpColour?resolveMxpColour(colour,value):!colour.IsEmpty();
+    };
+    switch(tag->iAction){
+#include "mxp_format_effects.inc"
+    }
+    RememberStyle(m_pCurrentLine->styleList.GetTail());
 }
 void CMUSHclientDoc::MXP_Off(bool completely){
     if(m_pCurrentLine)InterpretANSIcode(0);
-    if(!m_bMXP || !completely)return;
+    if(!m_bMXP)return;
+    MXP_CloseAllTags();
+    if(!completely)return;
     MXP_mode_change(eMXP_open);
     if(m_phase>=HAVE_MXP_ELEMENT && m_phase<=HAVE_MXP_ENTITY)m_phase=NONE;
     m_bMXP=false;

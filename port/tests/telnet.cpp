@@ -39,11 +39,31 @@ static void testMxpEntities(){
             throw std::runtime_error("MXP negotiation, modes and entity replay: "+display+" / "+events+" / "+entity);
     }
 }
+static void testMxpFormatting(){
+    const std::string input="<b>A<i>B</b>C\x1b[1z<u>D\n</u>E\x1b[1z</u>F<br>G\x1b[1z<br>H";
+    for(size_t split=0;split<=input.size();++split){
+        CMUSHclientDoc doc;doc.EnableDisplay();doc.MXP_On();
+        std::string visible;std::vector<unsigned> flags;
+        auto record=[&](CLine &line){
+            visible.append(line.text,line.len);
+            for(POSITION pos=line.styleList.GetHeadPosition();pos;){
+                auto *style=line.styleList.GetNext(pos);
+                for(int i=0;i<style->iLength;++i)flags.push_back(style->iFlags&(HILITE|BLINK|UNDERLINE));
+            }
+        };
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){record(*line);visible+='\n';};
+        doc.Receive(input.data(),split);doc.Receive(input.data()+split,input.size()-split);
+        record(*doc.m_pCurrentLine);
+        const std::vector<unsigned> expected={HILITE,HILITE|BLINK,0,UNDERLINE,UNDERLINE,0,0,0};
+        if(visible!="ABCD\nEF\nG\nH"||flags!=expected)
+            throw std::runtime_error("MXP formatting and secure tag lifetime: "+visible);
+    }
+}
 int main() {
 #if defined(__sun)
     sst_sol7_run_init_array();
 #endif
-    try{testMccp();testMxpEntities();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
+    try{testMccp();testMxpEntities();testMxpFormatting();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD

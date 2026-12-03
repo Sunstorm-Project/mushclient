@@ -78,7 +78,37 @@ mxp_body=mxp_body.replace('        iResult *= 10;', '        if (iResult > 255) 
 mxp_body=mxp_body.replace('CFormat ("%s=%s"', 'TFormat ("%s=%s"')
 mxp_codes=read('mxp/mxp.h').split('// MXP error numbers',1)[1]
 mxp_interrupt=read('mxp/mxpError.cpp').split('void CMUSHclientDoc::MXP_unterminated_element (',1)[1]
-mxp_modes=between('mxp/mxpMode.cpp','  switch (iNewMode)','  } // end of CMUSHclientDoc::MXP_mode_change')
+mxp_modes=between('mxp/mxpMode.cpp','  // close open tags','  } // end of CMUSHclientDoc::MXP_mode_change')
 (out/'mxp_receive.inc').write_text(mxp_codes+'\nnamespace {\n'+mxp_words+mxp_names+'\n}\n'+
     unit('mxp/mxp_phases.cpp')+'\n'+mxp_body+'\nvoid CMUSHclientDoc::MXP_unterminated_element ('+mxp_interrupt+
     '\nvoid CMUSHclientDoc::MXP_mode_change(int iNewMode){\nif(iNewMode==-1)iNewMode=m_iMXP_defaultMode;\n'+mxp_modes+'}\n')
+
+# Retain the upstream tag table, argument grammar, and formatting operations.
+# The Solaris receiver transfers completed lines to the view, so open tags own
+# their saved style independently of the lifetime of a delivered line.
+types=between('OtherTypes.h','class CArgument :','/////////////////////////////////////////////////////////////////////////////')
+types+=between('OtherTypes.h','class CActiveTag :','// for storing map directions')
+types=types.replace('  bool    bSecure;', '  unsigned short flags; COLORREF fore,back;\n  bool    bSecure;')
+(out/'mxp_types.inc').write_text(types)
+tags=between('mxp/mxp.h','// MXP actions','// structure for loading colours')
+tags+=between('mxp/mxpinit.cpp','tMXP_element MXP_elements []','  };')+'  };\n'
+args=between('mxp/mxputils.cpp','bool CMUSHclientDoc::BuildArgumentList','// get an argument by name')
+getter=between('mxp/mxputils.cpp','CString GetArgument (','} // end of GetArgument')+'}'
+getter=getter.replace('const CArgumentList &','const CMUSHclientDoc::CArgumentList &').replace('CArgument *','CMUSHclientDoc::CArgument *')
+expand=between('mxp/mxpStart.cpp','// atomic element?  (looked-up earlier)','    MXP_OpenAtomicTag (strName,')
+expand=expand[expand.index('    CArgument * pArgument;'):]
+expand=expand.replace('for (atompos =','for (POSITION atompos =')
+effects=between('mxp/mxpOpenAtomic.cpp','    // temporarily make headlines','    case MXP_ACTION_SEND:')
+effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_FONT:', '    case MXP_ACTION_VERSION:')
+effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_BR:', '    case MXP_ACTION_MXP:')
+effects=effects.replace('StringToList (','MxpStringToList (').replace('&& PUEBLO_ACTIVE','').replace('bIgnoreUnusedArgs = true;', '')
+split=between('mxp/mxputils.cpp','void StringToList (','// takes a list of strings').replace('void StringToList (','static void MxpStringToList (')
+endtag=read('mxp/mxpEnd.cpp').split('void CMUSHclientDoc::MXP_EndTag',1)[1]
+endtag='void CMUSHclientDoc::MXP_EndTag'+endtag
+endtag=endtag.replace('                m_strMXPstring));','                (LPCTSTR) m_strMXPstring));')
+endtag=endtag.replace('    delete pTag;', '').replace('    MXP_CloseTag (strTag);','    RestoreMxpStyle(*pTag);\n    delete pTag;')
+close=read('mxp/mxpClose.cpp').split('void CMUSHclientDoc::MXP_CloseOpenTags',1)[1]
+close=('void CMUSHclientDoc::MXP_CloseOpenTags'+close).replace('MXP_CloseTag (strTag);','RestoreMxpStyle(*pTag);').replace('MXP_CloseTag (pTag->strName);','RestoreMxpStyle(*pTag);')
+(out/'mxp_format.inc').write_text('namespace {\n'+tags+getter+split+'\n}\n'+args+endtag+close)
+(out/'mxp_expand_arguments.inc').write_text(expand)
+(out/'mxp_format_effects.inc').write_text(effects)
