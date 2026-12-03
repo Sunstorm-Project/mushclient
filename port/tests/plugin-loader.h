@@ -15,6 +15,8 @@ static void testPluginLoader(){
     App.m_strPluginsDirectory=(files.folder+"/").c_str();App.m_strDefaultStateFilesDirectory=(files.folder+"/state/").c_str();App.m_strDefaultWorldFileDirectory=(files.folder+"/").c_str();
     std::string notes,error;WorldOptions doc;BindLuaCallbacks(doc);
     doc.onTell=[&](const CString &text){notes+=text.str();};doc.onScriptError=[&](const CString &text){error=text.str();};
+    {CScriptEngine empty(doc);require(!empty.CreateScriptEngine(),"empty plugin list engine");
+     require(!empty.Parse("assert(GetPluginList()==nil and GetPluginInfo('missing',1)==nil)","Empty plugin results"),"original empty plugin results");}
     const std::string id="abcdef000000000000000001";
     const std::string state=files.folder+"/state/"+doc.m_strWorldID.str()+"-"+id+"-state.xml";files.names.push_back(state);
     {std::ofstream out(state);out<<"<muclient><variables><variable name='persist'>restored &amp; ready</variable></variables></muclient>";}
@@ -41,7 +43,12 @@ api={echo=function(...) return ... end}
 function broken_api() error('PLUGIN_API_ERROR') end
 function table_api() return {} end
 function identity_api() return GetPluginID(),GetPluginName() end
-function self_api() local t={}; local code,result=CallPlugin(GetPluginID(),'api.echo',t); assert(code==0 and result==t); return true end
+function caller_api() return GetPluginInfo(GetPluginID(),23) end
+function self_api()
+  local id=GetPluginID(); local before=GetPluginInfo(id,23)
+  local code,caller=CallPlugin(id,'caller_api'); assert(code==0 and caller==id and GetPluginInfo(id,23)==before)
+  local t={}; local code,result=CallPlugin(id,'api.echo',t); assert(code==0 and result==t); return true
+end
 ]]></script></muclient>)xml");
     doc.InternalLoadPlugin(plugin.c_str());
     doc.PluginListChanged();
@@ -55,10 +62,27 @@ function self_api() local t={}; local code,result=CallPlugin(GetPluginID(),'api.
     auto value=[&](CPlugin *which,const char *name){CVariable *variable=nullptr;return which->m_VariableMap.Lookup(name,variable)?variable->strContents:CString();};
     require(value(first,"persist")=="restored & ready"&&value(first,"list_changed")=="yes"&&doc.m_VariableMap.IsEmpty(),"plugin state and callbacks are isolated from world variables");
     {
+        first->m_tDateWritten=CTime(2020,2,29,12,34,56);
         CScriptEngine caller(doc);require(!caller.CreateScriptEngine(),"plugin API caller engine");
         require(!caller.Parse(R"lua(
 local id='abcdef000000000000000001'
 assert(GetPluginID()=='' and GetPluginName()=='')
+local list=GetPluginList(); assert(#list==1 and list[1]==id)
+assert(GetPluginInfo(id,1)=='First_Plugin' and GetPluginInfo(id,2)=='')
+assert(GetPluginInfo(id,3)=='original description')
+assert(GetPluginInfo(id,4):find('function identity_api',1,true))
+assert(GetPluginInfo(id,5)=='lua' and GetPluginInfo(id,6):match('/first.xml$'))
+assert(GetPluginInfo(id,7)==id and GetPluginInfo(id,8)=='')
+assert(GetPluginInfo(id,9)==1 and GetPluginInfo(id,10)==1 and GetPluginInfo(id,11)==1)
+assert(GetPluginInfo(id,12)==3)
+assert(os.date('%Y-%m-%d %H:%M:%S',GetPluginInfo(id,13))=='2020-02-29 12:34:56')
+assert(GetPluginInfo(id,14)==nil)
+assert(GetPluginInfo(id,15)==true and GetPluginInfo(id,16)==true and GetPluginInfo(id,17)==true)
+assert(GetPluginInfo(id,18)==5 and GetPluginInfo(id,19)==1.25)
+assert(GetPluginInfo(id,20):match('/$') and GetPluginInfo(id,21)==1)
+assert(type(GetPluginInfo(id,22))=='number' and GetPluginInfo(id,22)<=os.time())
+assert(GetPluginInfo(id,23)=='' and GetPluginInfo(id,24)>=0 and GetPluginInfo(id,25)==-10)
+assert(GetPluginInfo(id,0)==nil and GetPluginInfo(id,26)==nil)
 assert(IsPluginInstalled(id) and not IsPluginInstalled('missing'))
 assert(PluginSupports(id,'api.echo')==0)
 assert(PluginSupports(id,'absent')==error_code.eNoSuchRoutine)
@@ -74,6 +98,7 @@ assert(CallPlugin(id,'api.echo',{})==error_code.eBadParameter)
 assert(CallPlugin(id,'table_api')==error_code.eErrorCallingPluginRoutine)
 assert(CallPlugin(id,'broken_api')==error_code.eErrorCallingPluginRoutine)
 assert(EnablePlugin(id,false)==0)
+assert(GetPluginInfo(id,17)==false)
 assert(GetPluginVariable(id,'disabled_callback')=='yes')
 assert(CallPlugin(id,'api.echo')==error_code.ePluginDisabled)
 assert(EnablePlugin(id,true)==0 and GetPluginVariable(id,'enabled_callback')=='yes')
@@ -93,6 +118,8 @@ assert(UnloadPlugin('missing')==error_code.eNoSuchPlugin)
     const std::string plain=write("plain.xml","<muclient><plugin name='Plain_Plugin' id='abcdef000000000000000003'/><variables><variable name='plain'>yes</variable></variables></muclient>");
     doc.InternalLoadPlugin(plain.c_str());CPlugin *last=doc.m_PluginList.back();
     require(last->m_iSequence==5000&&!last->m_ScriptEngine&&value(last,"plain")=="yes","scriptless plugin and original default sequence");
+    {CScriptEngine list(doc);require(!list.CreateScriptEngine(),"ordered plugin list engine");
+     require(!list.Parse("local p=GetPluginList(); assert(#p==3 and p[1]=='abcdef000000000000000002' and p[2]=='abcdef000000000000000001' and p[3]=='abcdef000000000000000003'); assert(GetPluginInfo(p[1],21)==1 and GetPluginInfo(p[2],21)==2 and GetPluginInfo(p[3],21)==3 and GetPluginInfo(p[3],16)==false)","Ordered plugin list"),"original plugin list order and scriptless info");}
     const std::string managed=write("managed.xml","<muclient><plugin name='Managed_Plugin' id='abcdef000000000000000007'/></muclient>");
     require(doc.LoadPlugin(managed.c_str())==eOK&&doc.m_ownedPlugins.size()==4,"public plugin load adopts owner");
     doc.m_CurrentPlugin=doc.GetPlugin("abcdef000000000000000007");

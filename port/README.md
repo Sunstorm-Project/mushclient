@@ -202,7 +202,11 @@ variable access, SaveState, broadcast and Lua CallPlugin methods are connected.
 Solaris regressions cover binary/multiple primitive arguments and results,
 dotted function names, self-calls, unsupported cross-state types, runtime errors,
 disabled plugins, callbacks, caller-context restoration and owned reload/unload.
-Plugin info/list and other management APIs, a state-folder chooser/preferences
+The original plugin list and all 25 plugin-info fields are also connected.
+Native owned values preserve text, numeric and boolean types, nil for absent
+values, epoch-second Lua dates and one-based lists in plugin sequence order.
+Target tests cover every field, empty lists, scriptless plugins and nested-call
+caller identity. Other management APIs, a state-folder chooser/preferences
 and the plugin manager UI remain pending. Missing/unwritable state directories
 report failure.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures

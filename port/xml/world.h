@@ -378,6 +378,12 @@ public:
     CPlugin *GetPlugin(LPCTSTR);
     CString GetPluginID();CString GetPluginName();
     NativeStringVariant GetPluginVariable(LPCTSTR,LPCTSTR);
+    NativeStringVariant GetPluginList();NativeStringVariant GetPluginInfo(LPCTSTR,short);
+    void SetUpVariantShort(NativeStringVariant &,short);
+    void SetUpVariantLong(NativeStringVariant &,long);
+    void SetUpVariantBool(NativeStringVariant &,BOOL);
+    void SetUpVariantDouble(NativeStringVariant &,double);
+    void SetUpVariantDate(NativeStringVariant &,CTime);
     long LoadPlugin(LPCTSTR);long ReloadPlugin(LPCTSTR);long UnloadPlugin(LPCTSTR);
     long EnablePlugin(LPCTSTR,BOOL);long PluginSupports(LPCTSTR,LPCTSTR);
     BOOL IsPluginInstalled(LPCTSTR);

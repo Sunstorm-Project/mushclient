@@ -60,7 +60,7 @@ names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'NoteStyle', 'GetNoteStyle', 'GetPluginID', 'GetPluginName',
          'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',
          'UnloadPlugin', 'EnablePlugin', 'PluginSupports', 'IsPluginInstalled',
-         'SaveState', 'BroadcastPlugin', 'CallPlugin']
+         'SaveState', 'BroadcastPlugin', 'CallPlugin', 'GetPluginList', 'GetPluginInfo']
 wrappers = []
 entries = []
 for name in names:
@@ -79,10 +79,15 @@ bindings = [
     span('scripting/lua_methods.cpp', 'string concatArgs (', '//----- My checking routines'),
     span('scripting/lua_methods.cpp','int pushBstr (','// helper function for things like print'),
     span('scripting/lua_methods.cpp', 'LUALIB_API int my_argerror', '//----------------------------------------\n//  world.Accelerator'),
-    # Native owned-text storage replaces COM allocation. Preserve the original
-    # Lua conversion arms used by these string-valued document methods.
+    # Keep original primitive conversion arms. Native dates are epoch seconds;
+    # owned vectors replace SAFEARRAY storage without exposing a COM ABI.
     'int pushVariant(lua_State *L, NativeStringVariant &v) { switch(v.vt) {\n' +
-    span('scripting/lua_methods.cpp', '    case VT_BSTR:', '    case VT_I2:') +
+    span('scripting/lua_methods.cpp', '    case VT_BSTR:', '    case VT_DATE:') +
+    '    case VT_DATE: lua_pushnumber(L,v.date); break;\n'
+    '    case (VT_ARRAY + VT_VARIANT): { lua_newtable(L);\n'
+    '      for(size_t i=0;i<v.array->size();++i) {\n'
+    '        pushVariant(L,(*v.array)[i]);lua_rawseti(L,-2,i+1); }\n'
+    '      VariantClear(&v);break; }\n' +
     span('scripting/lua_methods.cpp', '    default:\n      lua_pushnil (L);', '  } // end of pushVariant') +
     '  } // end of pushVariant',
     span('scripting/lua_methods.cpp', 'static int our_exit_function (', 'int DisableDLLs ('),

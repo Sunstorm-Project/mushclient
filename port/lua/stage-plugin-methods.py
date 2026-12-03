@@ -12,6 +12,7 @@ header=(root/'plugins.h').read_text()
 predicates=header[header.index('struct compare_plugin_name'):header.index('// plugin callback routines')]
 parts=[predicates,
        method('BSTR CMUSHclientDoc::GetPluginID()', 'VARIANT CMUSHclientDoc::GetPluginList()').replace('strResult.AllocSysString()','strResult'),
+       method('VARIANT CMUSHclientDoc::GetPluginList()', 'long CMUSHclientDoc::LoadPlugin(').replace('COleDateTime (pPlugin->','CTime (pPlugin->'),
        method('long CMUSHclientDoc::LoadPlugin(', '// Helper routine for getting stuff for other plugins.'),
        method('#define GET_PLUGIN_STUFF(what_to_do)', 'VARIANT CMUSHclientDoc::GetPluginVariableList('),
        method('long CMUSHclientDoc::PluginSupports(', 'VARIANT CMUSHclientDoc::GetPluginTriggerOption('),
@@ -26,8 +27,16 @@ check='if (!pPlugin->m_ScriptEngine->IsLua ()) return eNoSuchRoutine;\n'
 at=call.index('DISPID iDispid =')
 call=call[:at]+check+call[at:]
 parts.append(call)
+doc=(root/'doc.cpp').read_text()
+helpers=doc[doc.index('void CMUSHclientDoc::SetUpVariantShort ('):doc.index('long CMUSHclientDoc::CheckObjectName (')]
+# Lua dates are epoch seconds. Avoid an unnecessary OLE civil-date conversion
+# while preserving the original method's zero-date and type selection rules.
+helpers=helpers.replace('const COleDateTime iContents','const CTime iContents').replace('tVariant.date = iContents;', 'tVariant.date = iContents.GetTime ();')
+parts.append(helpers)
 (out/'plugin_methods_original.inc').write_text('''// Original scripting/methods/methods_plugins.cpp.
 using std::find;using std::find_if;using std::bind2nd;using std::binary_function;
 #define BSTR CString
 #define VARIANT NativeStringVariant
+#define COleSafeArray NativeValueArray
+#define COleVariant NativeStringVariant
 '''+ '\n'.join(parts)+'\n#undef BSTR\n#undef VARIANT\n')
