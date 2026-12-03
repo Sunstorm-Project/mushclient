@@ -14,6 +14,7 @@ CString GetUniqueID() {
 extern UINT iLineLastItemFound;
 namespace mushworld {
 extern UINT iErrorCount;
+CLineList &NativeCommandView::CompletionLines(){return onCompletionLines?*onCompletionLines():document->m_LineList;}
 
 void WorldOptions::LoadError(const char *type,const char *message,UINT line) {
     if(!line)line=::iLineLastItemFound;

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <world defaults="y" name="Original Completion Runtime Test" id="666666666666666666666666"/>
+ <macros>
+  <macro name="F2" type="replace"><send>ob</send></macro>
+  <macro name="F3" type="replace"><send>cast red dragon now</send></macro>
+ </macros>
+ <include name="$WORLDDIR/completion-fixture.xml" plugin="y"/>
+</muclient>

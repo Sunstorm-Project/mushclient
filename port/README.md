@@ -426,7 +426,7 @@ the original sequential/partial recall routines. The original command/history
 Lua wrappers and plugin command-changed notifications share the actual Motif
 text widget. The edit boundary converts Motif locale-character positions to
 original string byte offsets and preserves the active caret for reverse
-selections. Input wrapping/layout and completion remain pending. Original macro send/replace/insert and keypad execution are connected as described below.
+selections. Input wrapping/layout and function-name completion remain pending. Original macro send/replace/insert and keypad execution are connected as described below.
 
 Macro and keypad execution reuse the original `SendMacro`, `OnMacroCommand`
 and `OnKeypadCommand` bodies. This retains macro send/replace/insert modes,
@@ -446,6 +446,22 @@ normal/Control literal keypad input and a NumLock modifier state, with plugin
 change notifications checked after each action. Both diagnostic windows were
 closed normally and confirmed absent from the X window tree.
 
+Tab uses the original `str_prefix`, `TabCompleteOneLine` and `OnKeysTab`
+bodies. Default completion words retain priority over recent output, with the
+original delimiter, case, spacing, selection and line-limit behavior. The native
+output adapter supplies a bounded list of references to completed lines plus
+the current unfinished line; it does not copy text or mutate trigger paragraph
+storage. The original `OnPluginTabComplete` callback can transform a match.
+Ctrl+Backspace and the Recall Last Word menu action use original
+`OnRepeatLastWord`, preserving the preference between last-word recall and
+word deletion. `completion-fixture.mcl` and its Lua plugin exercise defaults,
+output-buffer matching, plugin transformation and native deletion. Dynamic
+accelerators, function-name completion and the remaining editing UI are pending.
+All fourteen core suites passed on Solaris 7 SPARC QEMU. The CDE runtime
+fixture verified default and actual-output matches, plugin transformation,
+repeated Ctrl+Backspace deletion and change notifications on the real Motif
+widget. The diagnostic window closed normally and was confirmed absent.
+
 `port/tests/input-api.h` runs with the script regression. The native runtime
 fixture `port/tests/input-fixture.mcl` includes `input-fixture.xml`; set
 `MUSHCLIENT_TEST_MARKER_DIR` to a fresh writable diagnostic directory. It checks
@@ -463,7 +479,7 @@ serialized; opening a world never overwrites it or discards unported sections.
 
 Next original components to connect:
 
-* Remaining command-view behavior: dynamic accelerators, completion,
+* Remaining command-view behavior: dynamic accelerators, function completion,
   input layout and full editing behavior.
 * Complete original display/receive processing, reflow, selection,
   search, output-font handling and trigger integration around the now-active

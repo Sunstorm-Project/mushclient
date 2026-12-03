@@ -38,6 +38,14 @@ public:
     std::function<void()> onLayout,onWrap,onUnpause;
     bool ConfirmReplace(const CString &text){return onConfirm&&onConfirm(text);}
     void OnChange(){m_bChanged=true;if(onLayout)onLayout();NotifyPluginCommandChanged();if(onWrap)onWrap();}
+    std::function<CLineList *()> onCompletionLines;
+    CLineList &CompletionLines();
+    // Xt batches selection updates until the event handler returns.
+    void LockWindowUpdate(){}
+    void UnlockWindowUpdate(){}
+    bool TabCompleteOneLine(WorldOptions *,int,int,const CString &,const CString &);
+    void OnKeysTab();
+    void OnRepeatLastWord();
     void SendMacro(int);
     BOOL OnMacroCommand(UINT);
     BOOL OnKeypadCommand(UINT);

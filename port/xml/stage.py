@@ -251,6 +251,13 @@ for name in command_ids:
 (out/'input_command_ids.h').write_text('#pragma once\nnamespace inputids {\n'+'\n'.join(ids)+'\n}\n')
 macro_methods=re.sub(r'\bID_\w+',lambda m:'inputids::'+m.group(0),macro_methods)
 view_methods+='\n'+macro_methods
+completion_methods=between('sendvw.cpp','bool str_prefix (','void CSendView::OnDisplayClearCommandHistory()')
+assert completion_methods.count('  for (POSITION pos = pDoc->m_LineList.GetTailPosition (); pos; )')==1
+assert completion_methods.count('pDoc->m_LineList.GetPrev (pos)')==1
+completion_methods=completion_methods.replace('  for (POSITION pos = pDoc->m_LineList.GetTailPosition (); pos; )','  CLineList &completionLines=CompletionLines();\n  for (POSITION pos = completionLines.GetTailPosition (); pos; )').replace('pDoc->m_LineList.GetPrev (pos)','completionLines.GetPrev (pos)')
+completion_methods+=between('sendvw.cpp','void CSendView::OnRepeatLastWord()', 'void CSendView::OnLButtonDown(')
+view_methods+='\n'+completion_methods
+
 view_methods=view_methods.replace('CSendView::','NativeCommandView::').replace('ASSERT_VALID(pDoc);','assert(pDoc);')
 chunks += ['#include <cassert>\n#define BSTR CString\n#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+command_methods+'\n'+view_methods+'\n#undef COleVariant\n#undef COleSafeArray\n#undef BSTR\n']
 constructor='''

@@ -153,6 +153,7 @@ public:
     std::unique_ptr<mushworld::WorldOptions> world;
     std::unique_ptr<CXMLparser> tree;
     std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
+    CLineList completionLines;
     std::vector<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
     std::map<COLORREF,unsigned long> colourCache;std::vector<unsigned long> allocatedColours;
     int top=0,previousCount=0,visibleRows=1,lineHeight=16,ascent=12;
@@ -231,6 +232,9 @@ public:
         XtAddEventHandler(input,KeyPressMask,False,[](Widget,XtPointer p,XEvent *event,Boolean *dispatch){
             auto *a=static_cast<Client*>(p);if(!a->world||event->type!=KeyPress)return;
             KeySym key=XLookupKeysym(&event->xkey,0);unsigned state=event->xkey.state;
+            unsigned modifiers=state&(ControlMask|ShiftMask|Mod1Mask);
+            if(key==XK_Tab&&modifiers==0){a->world->commandView.OnKeysTab();*dispatch=False;return;}
+            if(key==XK_BackSpace&&modifiers==ControlMask){a->world->commandView.OnRepeatLastWord();*dispatch=False;return;}
             // Index zero retains keypad identity even with NumLock disabled.
             switch(key){case XK_KP_Insert:key=XK_KP_0;break;case XK_KP_End:key=XK_KP_1;break;
             case XK_KP_Down:key=XK_KP_2;break;case XK_KP_Next:key=XK_KP_3;break;
@@ -425,6 +429,10 @@ public:
             XmTextPosition caret=localCharacterCount(encoding(edit.text.Left(edit.caret).str(),"UTF-8",nl_langinfo(CODESET)));
             XmTextSetInsertionPosition(input,caret);inputWrite=previous;refreshMenus();
         };
+        d.commandView.onCompletionLines=[this]{completionLines.RemoveAll();
+            size_t count=std::min(lines.size(),size_t(std::max<long>(0,world->m_iTabCompletionLines)));
+            for(size_t i=lines.size()-count;i<lines.size();++i)completionLines.AddTail(lines[i].get());
+            if(telnet&&telnet->m_pCurrentLine)completionLines.AddTail(telnet->m_pCurrentLine);return &completionLines;};
         d.commandView.onConfirm=[this](const CString &text){return confirmQuestion(text,true);};
         d.commandView.onLayout=[this]{refreshMenus();};
         d.commandView.onUnpause=[this]{if(top+visibleRows<total()){top=std::max(0,total()-visibleRows);updateScroll();redraw();}};
@@ -508,6 +516,7 @@ public:
             case ID_FILE_CLOSE:enabled=!worldPath.empty()||fd>=0;break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
             case ID_EDIT_CUT:case ID_EDIT_COPY:enabled=selection;break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
+            case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
             case ID_KEYS_NEXTCOMMAND:case ID_KEYS_PREVCOMMAND:enabled=world&&!world->commandView.m_msgList.IsEmpty();break;
             case ID_GAME_RESETALLTIMERS:enabled=world&&!world->m_TimerMap.IsEmpty();break;
             case ID_INPUT_DISCARDQUEUEDCOMMANDS:enabled=world&&!world->m_QueuedCommandsList.IsEmpty();break;case ID_DISPLAY_CLEAR_OUTPUT:enabled=!lines.empty();break;}
@@ -521,6 +530,7 @@ public:
         switch(id){case ID_FILE_OPEN:openDialog();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugin management UI is in progress.");break;
         case ID_FILE_CLOSE:closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);break;
         case ID_CONNECTION_CONNECT:if(!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect(true);break;
+        case ID_REPEAT_LAST_WORD:document().commandView.OnRepeatLastWord();break;
         case ID_KEYS_NEXTCOMMAND:document().commandView.OnKeysNextcommand();break;case ID_KEYS_PREVCOMMAND:document().commandView.OnKeysPrevcommand();break;
         case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:XmTextCopy(input,time);break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;

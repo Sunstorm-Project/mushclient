@@ -4,6 +4,36 @@ static void testInputApi(){
     {CommandEditor edit;edit.SetWindowText("abcdef");edit.SetSel(5,1);
      require(edit.first==1&&edit.last==5&&edit.caret==1,"reverse selection retains insertion end");
      edit.SetSel(-1,0);require(edit.first==1&&edit.last==1,"selection removal preserves caret");}
+    {WorldOptions completion;auto &input=completion.commandView;
+     completion.m_strTabCompletionDefaults="Amber Amulet";
+     completion.m_bLowerCaseTabCompletion=false;completion.m_bTabCompletionSpace=false;
+     input.SetCommand("am");input.OnKeysTab();require(completion.GetCommand()=="Amber","completion uses first original default prefix match");
+     completion.m_bLowerCaseTabCompletion=true;completion.m_bTabCompletionSpace=true;
+     input.SetCommand("AM");input.OnKeysTab();require(completion.GetCommand()=="amber ","completion case and trailing-space preferences");
+     completion.m_bLowerCaseTabCompletion=false;completion.m_bTabCompletionSpace=false;
+     input.SetCommand("amXYZ");input.editor.SetSel(2,2);input.OnKeysTab();
+     require(completion.GetCommand()=="Amber XYZ"&&!completion.m_bTabCompletionSpace,"mid-word completion adds separator and restores option");
+     input.SetCommand("look (am");input.OnKeysTab();require(completion.GetCommand()=="look (Amber","original global word delimiter");
+     input.SetCommand("am");input.editor.SetSel(0,2);input.OnKeysTab();require(completion.GetCommand()=="am","selection prevents completion");
+     input.SetCommand("Amber");input.OnKeysTab();require(completion.GetCommand()=="Amber","exact word is not a completion");
+     auto old=std::make_unique<CLine>(0,32,0,WHITE,BLACK,false);
+     auto recent=std::make_unique<CLine>(1,32,0,WHITE,BLACK,false);
+     std::memcpy(old->text,"Amethyst",8);old->len=8;
+     std::memcpy(recent->text,"Obsidian",8);recent->len=8;
+     completion.m_LineList.AddTail(old.get());completion.m_LineList.AddTail(recent.get());
+     completion.m_strTabCompletionDefaults="";completion.m_iTabCompletionLines=1;
+     input.SetCommand("am");input.OnKeysTab();require(completion.GetCommand()=="am","completion respects recent-line limit");
+     completion.m_iTabCompletionLines=2;input.OnKeysTab();require(completion.GetCommand()=="Amethyst","completion searches older output within limit");
+     input.SetCommand("ob");input.OnKeysTab();require(completion.GetCommand()=="Obsidian","completion searches recent output first");
+     completion.m_strTabCompletionDefaults="Obelisk";input.SetCommand("ob");input.OnKeysTab();
+     require(completion.GetCommand()=="Obelisk","defaults precede output matches");
+     input.AddToCommandHistory("get silver sword  ");input.SetCommand("hold ");completion.m_bCtrlBackspaceDeletesLastWord=false;
+     input.OnRepeatLastWord();require(completion.GetCommand()=="hold sword","original last-word recall ignores trailing spaces");
+     completion.m_bCtrlBackspaceDeletesLastWord=true;input.SetCommand("cast red dragon now");input.editor.SetSel(15,15);input.OnRepeatLastWord();
+     require(completion.GetCommand()=="cast red now"&&input.editor.caret==8,"word deletion retains text after cursor and restores caret");
+     input.editor.SetSel(5,8);input.OnRepeatLastWord();require(completion.GetCommand()=="cast  now","word deletion removes selection");
+     completion.m_LineList.RemoveAll();
+    }
     std::string error,wire;WorldOptions doc;BindLuaCallbacks(doc);
     doc.onScriptError=[&](const CString &text){error=text.str();};
     doc.onPacket=[&](const std::string &text){wire+=text;};

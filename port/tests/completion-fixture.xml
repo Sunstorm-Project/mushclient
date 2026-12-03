@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <plugin name="Original_Completion_Fixture" id="777777777777777777777777" language="Lua"/>
+ <script><![CDATA[
+local folder=assert(os.getenv('MUSHCLIENT_TEST_MARKER_DIR'))
+local checking=true
+local function write(name,text)
+ local file=assert(io.open(folder..'/'..name,'wb'));file:write(text or 'ok');file:close()
+end
+function OnPluginCommandChanged()
+ if not checking then write('input',GetCommand()) end
+end
+function OnPluginTabComplete(text)
+ write('candidate',text)
+ return text..'_checked'
+end
+function verify_native_completion()
+ local ok,err=pcall(function()
+  assert(SetCommand('am')==0)
+  Note('Obsidian tower')
+  checking=false;OnPluginCommandChanged();write('ready')
+ end)
+ if not ok then write('error',err) end
+end
+function OnPluginInstall()
+ assert(SetAlphaOption('tab_completion_defaults','Amulet')==0)
+ assert(SetOption('lower_case_tab_completion',false)==0)
+ assert(SetOption('tab_completion_space',false)==0)
+ assert(SetOption('ctrl_backspace_deletes_last_word',true)==0)
+ assert(SetOption('confirm_before_replacing_typing',false)==0)
+ assert(AddTimer('verify_completion',0,0,1,'',timer_flag.Enabled+timer_flag.OneShot+timer_flag.ActiveWhenClosed,'verify_native_completion')==0)
+end
+function OnPluginClose() write('closed') end
+ ]]></script>
+</muclient>
