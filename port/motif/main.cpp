@@ -248,6 +248,28 @@ public:
         input=XtVaCreateManagedWidget("input",xmTextWidgetClass,paned,XmNeditMode,XmSINGLE_LINE_EDIT,XmNheight,110,XmNpaneMinimum,60,XmNpaneMaximum,180,NULL);inheritFont(input,true);
         XtAddCallback(draw,XmNexposeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->paint();},this);
         XtAddCallback(draw,XmNresizeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->resize();},this);
+        XtAddEventHandler(draw,PointerMotionMask|ButtonPressMask|ButtonReleaseMask,False,
+            [](Widget,XtPointer data,XEvent *event,Boolean *){
+                auto *client=static_cast<Client*>(data);
+                if(!client->world) return;
+                const long x=event->type==MotionNotify?event->xmotion.x:event->xbutton.x;
+                const long y=event->type==MotionNotify?event->xmotion.y:event->xbutton.y;
+                string windowName;
+                auto &order=client->world->m_MiniWindowsOrder;
+                for(auto it=order.rbegin();it!=order.rend();++it){
+                    auto &mw=*it->second;
+                    if(!mw.m_bShow || mw.m_bTemporarilyHide ||
+                       (mw.m_iFlags&(MINIWINDOW_DRAW_UNDERNEATH|MINIWINDOW_IGNORE_MOUSE))) continue;
+                    const auto &r=mw.m_rect;
+                    if(x<r.left || x>=r.right || y<r.top || y>=r.bottom) continue;
+                    mw.m_last_mouseposition={x-r.left,y-r.top};
+                    ++mw.m_last_mouse_update;
+                    windowName=it->first;
+                    break;
+                }
+                if(event->type==MotionNotify)
+                    client->world->SendToAllPluginCallbacks(mushworld::ON_PLUGIN_MOUSE_MOVED,x,y,windowName,false,false);
+            },this);
         XtAddEventHandler(draw,ButtonPressMask,False,[](Widget,XtPointer p,XEvent *e,Boolean *dispatch){
             if(e->type==ButtonPress&&(e->xbutton.button==Button4||e->xbutton.button==Button5)){
                 static_cast<Client*>(p)->scrollBy(e->xbutton.button==Button4?-3:3);*dispatch=False;

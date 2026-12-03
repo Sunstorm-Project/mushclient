@@ -8,6 +8,14 @@ struct MiniRect {
 class CMiniWindow;
 class MiniFont {
 public:
+    struct Metrics {
+        long tmHeight=0,tmAscent=0,tmDescent=0,tmInternalLeading=0,tmExternalLeading=0;
+        long tmAveCharWidth=0,tmMaxCharWidth=0,tmWeight=0,tmOverhang=0;
+        long tmDigitizedAspectX=0,tmDigitizedAspectY=0,tmFirstChar=0,tmLastChar=0;
+        long tmDefaultChar=0,tmBreakChar=32,tmItalic=0,tmUnderlined=0,tmStruckOut=0;
+        long tmPitchAndFamily=0,tmCharSet=0;
+    } metrics;
+    CString face;
     virtual ~MiniFont()=default;
     virtual long text(CMiniWindow *,const char *,bool,MiniRect,COLORREF)=0;
 };
@@ -20,7 +28,10 @@ public:
 class CMiniWindow {
 public:
     MiniDrawing *drawing=nullptr;
-    MiniPoint m_Location;
+    MiniPoint m_Location,m_last_mouseposition,m_client_mouseposition;
+    long m_last_mouse_update=0;
+    std::string m_sMouseOverHotspot,m_sMouseDownHotspot;
+    std::time_t installed=std::time(nullptr);
     MiniRect m_rect;
     long m_iWidth=0,m_iHeight=0,m_iFlags=0,m_ZOrder=0;
     short m_iPosition=0;
@@ -46,10 +57,15 @@ public:
     long GetPixel(long,long) const;
     long RectOp(short,long,long,long,long,long,long);
     long Line(long,long,long,long,long,long,long);
+    long Write(LPCTSTR);
+    void Info(long,NativeStringVariant &);
+    void FontList(NativeStringVariant &);
+    void FontInfo(LPCTSTR,long,NativeStringVariant &);
     long Font(LPCTSTR,LPCTSTR,double,BOOL,BOOL,BOOL,BOOL,short,short);
     long Text(LPCTSTR,LPCTSTR,long,long,long,long,long,BOOL);
     long TextWidth(LPCTSTR,LPCTSTR,BOOL);
 };
+long WriteMiniBitmap(const CMiniWindow &,LPCTSTR,bool);
 using MiniWindowMap=std::map<std::string,CMiniWindow *>;
 using MiniWindowMapIterator=MiniWindowMap::iterator;
 using MiniWindowOrder=std::vector<std::pair<std::string,CMiniWindow *>>;

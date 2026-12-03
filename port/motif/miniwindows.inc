@@ -58,7 +58,7 @@ struct XMiniDrawing : mushworld::MiniDrawing {
         }
     };
     std::unique_ptr<mushworld::MiniFont> font(const char *name,double size,bool bold,bool italic,
-                                              bool underline,bool strike,short,short pitch) override {
+                                              bool underline,bool strike,short charset,short pitch) override {
         string family=name;
         if(family.empty()) family=(pitch&3)==1?"courier":"helvetica";
         if(!strcasecmp(name,"Courier New")) family="courier";
@@ -70,7 +70,44 @@ struct XMiniDrawing : mushworld::MiniDrawing {
             char **missing=nullptr,*replacement=nullptr;int count=0;
             XFontSet set=XCreateFontSet(display,candidate.c_str(),&missing,&count,&replacement);
             if(missing) XFreeStringList(missing);
-            if(set) return std::make_unique<Font>(*this,set,underline,strike);
+            if(!set) continue;
+            auto result=std::make_unique<Font>(*this,set,underline,strike);
+            XFontStruct **fonts=nullptr;
+            char **names=nullptr;
+            if(XFontsOfFontSet(set,&fonts,&names)<=0) continue;
+            auto *primary=fonts[0];
+            auto property=[&](const char *key,long fallback){
+                unsigned long value=0;
+                Atom atom=XInternAtom(display,key,True);
+                return atom && XGetFontProperty(primary,atom,&value)?long(value):fallback;
+            };
+            auto atomName=[&](const char *key,const string &fallback){
+                Atom atom=property(key,None);
+                char *raw=atom?XGetAtomName(display,atom):nullptr;
+                string value=raw?raw:fallback;
+                if(raw) XFree(raw);
+                return value;
+            };
+            auto &m=result->metrics;
+            const auto logical=XExtentsOfFontSet(set)->max_logical_extent;
+            m.tmHeight=logical.height;m.tmAscent=-logical.y;m.tmDescent=m.tmHeight-m.tmAscent;
+            m.tmInternalLeading=std::max(0L,m.tmHeight-property("PIXEL_SIZE",m.tmHeight));
+            m.tmAveCharWidth=(property("AVERAGE_WIDTH",10*XTextWidth(primary,"x",1))+5)/10;
+            m.tmMaxCharWidth=primary->max_bounds.width;
+            string weight=atomName("WEIGHT_NAME","medium"),slant=atomName("SLANT","r");
+            m.tmWeight=!strcasecmp(weight.c_str(),"bold")?700:400;
+            m.tmItalic=strcasecmp(slant.c_str(),"r")!=0;
+            m.tmUnderlined=underline;m.tmStruckOut=strike;
+            m.tmFirstChar=(primary->min_byte1<<8)|primary->min_char_or_byte2;
+            m.tmLastChar=(primary->max_byte1<<8)|primary->max_char_or_byte2;
+            m.tmDefaultChar=primary->default_char;
+            m.tmPitchAndFamily=(pitch&0xf0)|(primary->min_bounds.width!=primary->max_bounds.width);
+            m.tmCharSet=charset;
+            auto *screen=DefaultScreenOfDisplay(display);
+            m.tmDigitizedAspectX=property("RESOLUTION_X",long(25.4*WidthOfScreen(screen)/std::max(1,WidthMMOfScreen(screen))+0.5));
+            m.tmDigitizedAspectY=property("RESOLUTION_Y",long(25.4*HeightOfScreen(screen)/std::max(1,HeightMMOfScreen(screen))+0.5));
+            result->face=atomName("FAMILY_NAME",candidate=="fixed"?candidate:family).c_str();
+            return result;
         }
         return nullptr;
     }
@@ -110,6 +147,9 @@ static void paintMiniwindows(mushworld::WorldOptions *doc,Widget draw,Widget fra
            bool(mw.m_iFlags & MINIWINDOW_DRAW_UNDERNEATH)!=underneath) continue;
         bool tile=mw.m_iPosition==13;
         long left=tile?0:mw.m_rect.left,top=tile?0:mw.m_rect.top;
+        if(tile) mw.m_rect={0,0,width,height};
+        else mw.m_rect={left,top,long(std::clamp<long long>((long long)left+mw.m_iWidth,LONG_MIN,LONG_MAX)),
+                                 long(std::clamp<long long>((long long)top+mw.m_iHeight,LONG_MIN,LONG_MAX))};
         long x=std::max(0L,left),y=std::max(0L,top);
         long w=tile?width:std::min<long long>(width,(long long)left+mw.m_iWidth)-x;
         long h=tile?height:std::min<long long>(height,(long long)top+mw.m_iHeight)-y;

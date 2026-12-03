@@ -3,7 +3,7 @@
 set -euo pipefail
 source /opt/cross-build-userland/common.sh
 prepare_sysroot
-ensure_staged libsolcompat libgcc libstdcxx zlib libiconv sdl2 sdl2-mixer
+ensure_staged libpng libsolcompat libgcc libstdcxx zlib libiconv sdl2 sdl2-mixer
 root=$(cd "$(dirname "$0")/../.." && pwd)
 stage=/opt/output/build-staged
 core="$stage/xml"
@@ -23,7 +23,7 @@ flags=(--sysroot="$SYSROOT" -std=c++17 -DNDEBUG -DSPARC_SOLARIS7_PORT -Wno-write
  -I"$root/port/lua" -I"$root/port" -I"$root/port/display" -I"$root/port/time" -I"$root/port/telnet" -I"$root/port/xml" -I"$root/port/core" -I"$core" -I"$root" -I"$SYSROOT/opt/sst/include" -I"$SYSROOT/usr/dt/include")
 # The Telnet boundary expects the small MFC value/string umbrella, not MFC UI.
 objects=()
-for unit in "$core/lua_calls.cpp" "$core/lua_engine_original.cpp" "$core/lua_bindings_original.cpp" "$core/pixel_original.cpp" "$core/lua_callbacks_original.cpp" "$core/lua_lifecycle_original.cpp" "$core/plugin_loader_original.cpp" "$root/port/lua/engine.cpp"; do
+for unit in "$core/lua_calls.cpp" "$core/lua_engine_original.cpp" "$core/lua_bindings_original.cpp" "$core/pixel_original.cpp" "$root/port/display/miniwindow_file.cpp" "$core/lua_callbacks_original.cpp" "$core/lua_lifecycle_original.cpp" "$core/plugin_loader_original.cpp" "$root/port/lua/engine.cpp"; do
  obj="/opt/output/native-core-$(basename "$unit" .cpp).o"
  "$CXX" "${flags[@]}" -c "$unit" -o "$obj"
  objects+=("$obj")
@@ -39,7 +39,7 @@ for unit in "$core/timer_datetime.cpp" "$core/output_model.cpp" "$core/output_pa
 done
 "$CXX" --sysroot="$SYSROOT" "${objects[@]}" /opt/output/lua/libmush-lua.a /opt/output/pcre/libmush-pcre.a /opt/output/sqlite/libmush-sqlite.a \
  -L"$SYSROOT/opt/sst/lib" -L"$SYSROOT/usr/dt/lib" -L"$SYSROOT/usr/openwin/lib" \
- -lSDL2_mixer -lSDL2 -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
+ -lpng16 -lSDL2_mixer -lSDL2 -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
  -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/dt/lib:/usr/openwin/lib,-init,sst_sol7_run_init_array \
  -o /opt/output/mushclient
 file /opt/output/mushclient

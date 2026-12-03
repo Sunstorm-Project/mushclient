@@ -7,7 +7,7 @@ root = Path(__file__).resolve().parents[2]
 out = Path(sys.argv[1])
 names = ('WindowCreate WindowDelete WindowShow WindowPosition WindowResize WindowList '
          'WindowSetPixel WindowGetPixel WindowSetZOrder WindowRectOp WindowLine '
-         'WindowFont WindowText WindowTextWidth').split()
+         'WindowWrite WindowInfo WindowFontList WindowFontInfo WindowFont WindowText WindowTextWidth').split()
 doc = (root/'doc.h').read_text()
 declarations = []
 source = (root/'scripting/methods/methods_miniwindows.cpp').read_text()
@@ -43,6 +43,18 @@ parts += [section('doc.cpp','bool lessWindow (','void CMUSHclientDoc::FixInputWr
           section('miniwindow.cpp','long CMiniWindow::Position(', '/*'),
           section('miniwindow.cpp','void  CMiniWindow::Show (','/*'),
           section('miniwindow.cpp','long CMiniWindow::SetZOrder(', 'long CMiniWindow::GetPixel')]
+parts.append(section('miniwindow.cpp','long CMiniWindow::Write (','  // get window data') +
+             '  return WriteMiniBitmap(*this,FileName,strFileName.Right(4).CompareNoCase(".png")==0);\n}')
+helpers=section('miniwindow.cpp','static void SetUpVariantLong (','// return info about the select font')
+parts.append(helpers.replace('strContents.AllocSysString ()','strContents').replace('const COleDateTime iContents','const std::time_t iContents'))
+info=section('miniwindow.cpp','void CMiniWindow::Info (','// loads an image file')
+parts.append(info.replace('COleDateTime (m_tDateInstalled.GetTime ())','installed'))
+parts.append(section('miniwindow.cpp','void CMiniWindow::FontList (','//helper function').replace('FontMapIterator','auto').replace('m_Fonts','fonts'))
+font_info=section('miniwindow.cpp','void CMiniWindow::FontInfo (','// return list of fonts')
+a=font_info.index('  CFont* oldFont')
+b=font_info.index('  switch (InfoType)',a)
+font_info=font_info[:a]+'  const auto &tm=it->second->metrics;\n  const CString &rString=it->second->face;\n'+font_info[b:]
+parts.append(font_info.replace('FontMapIterator','auto').replace('m_Fonts','fonts').replace('  pdc->SelectObject(oldFont);',''))
 layout = section('mushview.cpp','  MiniWindowVectorIterator mwit;\n\n  // record here',
                  '  } // end of CMUSHView::Calculate_MiniWindow_Rectangles')
 parts.append('void WorldOptions::LayoutMiniWindows(MiniRect clientrect, MiniRect ownerrect,bool bUnderneath){\n'

@@ -3,7 +3,7 @@
 set -euo pipefail
 source /opt/cross-build-userland/common.sh
 prepare_sysroot
-ensure_staged zlib libiconv
+ensure_staged libpng zlib libiconv
 root=$(cd "$(dirname "$0")/../.." && pwd)
 stage=/opt/output/test-staged
 bin=/opt/output/test-binaries
@@ -45,7 +45,7 @@ python3 "$root/port/core/stage-regexp.py" "$stage"
     "${xml[@]}" "$root/port/tests/regexp.cpp" "$startup" /opt/output/pcre/libmush-pcre.a "${libs[@]}" -lrt -o "$bin/regexp-test"
 "$CXX" "${flags[@]}" "${xml[@]}" "$stage/timer_datetime.cpp" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" "$root/port/tests/send.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/send-test"
 "$CXX" "${flags[@]}" "${xml[@]}" "$stage/timer_datetime.cpp" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" "$root/port/tests/command.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/command-test"
-"$CXX" "${flags[@]}" "${xml[@]}" "$stage/timer_datetime.cpp" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" -I"$root/port/lua" "$stage/lua_calls.cpp" "$stage/lua_engine_original.cpp" "$stage/lua_bindings_original.cpp" "$stage/pixel_original.cpp" "$stage/output_color.cpp" "$stage/lua_callbacks_original.cpp" "$stage/lua_lifecycle_original.cpp" "$stage/plugin_loader_original.cpp" "$root/port/lua/engine.cpp" "$root/port/tests/script.cpp" "$startup" /opt/output/lua/libmush-lua.a "${libs[@]}" -lrt -o "$bin/script-test" -lm -ldl
+"$CXX" "${flags[@]}" "${xml[@]}" "$stage/timer_datetime.cpp" "$stage/world_options.cpp" "$root/port/xml/trigger_boundary.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$stage/output_model.cpp" "$stage/output_palette.cpp" "$stage/output_pane.cpp" -I"$root/port/lua" "$stage/lua_calls.cpp" "$stage/lua_engine_original.cpp" "$stage/lua_bindings_original.cpp" "$stage/pixel_original.cpp" "$root/port/display/miniwindow_file.cpp" "$stage/output_color.cpp" "$stage/lua_callbacks_original.cpp" "$stage/lua_lifecycle_original.cpp" "$stage/plugin_loader_original.cpp" "$root/port/lua/engine.cpp" "$root/port/tests/script.cpp" "$startup" /opt/output/lua/libmush-lua.a "${libs[@]}" -lrt -o "$bin/script-test" -lpng16 -lm -ldl
 for artifact in "$bin/"*-test; do
     file "$artifact"
     "$CROSS_PREFIX/bin/$TARGET-readelf" -h -d "$artifact" > "$artifact.elf.txt"
