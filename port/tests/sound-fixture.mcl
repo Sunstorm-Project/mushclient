@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <world defaults="y" name="Frame Sound Test" id="dededededededededededede"
+  enable_scripts="y" script_language="Lua" script_filename="sound-fixture.lua" on_world_open="on_open"/>
+</muclient>

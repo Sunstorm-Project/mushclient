@@ -47,6 +47,7 @@
 #include "../lua/engine.h"
 
 #include "../solaris/startup.h"
+#include "../audio/player.h"
 #include "world_menu.h"
 #include "input_keys.h"
 
@@ -150,6 +151,7 @@ public:
     Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr,italic=nullptr,boldItalic=nullptr;
     std::map<int,std::vector<Widget>> menuItems;std::vector<std::unique_ptr<Binding>> bindings;
     std::map<string,Widget> notepads;
+    FrameSound frameSound;
     std::unique_ptr<mushworld::WorldOptions> world;
     std::unique_ptr<CXMLparser> tree;
     std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
@@ -322,7 +324,7 @@ public:
                 x+=width;}}
     }
     void scheduleTimers(){timerWatch=XtAppAddTimeOut(context,App.m_nTimerInterval?App.m_nTimerInterval*1000:MIN_TIMER_INTERVAL,[](XtPointer pointer,XtIntervalId*){
-        auto *client=static_cast<Client*>(pointer);client->timerWatch=0;
+        auto *client=static_cast<Client*>(pointer);client->timerWatch=0;client->frameSound.reap();
         try{if(client->world)client->world->CheckTimers();}
         catch(CException *error){message(client->shell,error->what());error->Delete();}
         catch(const std::exception &error){message(client->shell,error.what());}
@@ -397,7 +399,15 @@ public:
         catch(const std::exception &e){message(shell,e.what());}
     }
     void closeScriptWorld(){watchScript(false);if(world)runWorldHandler(world->m_dispidWorldClose,world->m_strWorldClose,"world close","closing world");}
+    void bindSound(mushworld::WorldOptions &d){
+        d.onSound=[this](const CString &filename){
+            CString path=filename;path.Replace("\\","/");
+            return frameSound.play(path);
+        };
+        d.onCancelSound=[this]{frameSound.cancel();};
+    }
     void bind(){auto &d=*world;
+        bindSound(d);
         telnet->onPluginNotify=[this](const string &name){world->SendToAllPluginCallbacks(name);};
         telnet->onPluginText=[this](const string &name,const char *text,bool stop){return world->SendToAllPluginCallbacks(name,text,stop);};
         telnet->onPluginNumberText=[this](const string &name,long argument,const string &text,bool yes,bool no){return world->SendToAllPluginCallbacks(name,argument,text,yes,no);};
@@ -459,7 +469,7 @@ public:
         string local=encoding(text,"UTF-8",nl_langinfo(CODESET));if(replace)setText(editor,local);else XmTextInsert(editor,XmTextGetLastPosition(editor),const_cast<char*>(local.c_str()));
     }
     bool open(const string &path){std::unique_ptr<mushworld::WorldOptions> next;try{
-            next.reset(new mushworld::WorldOptions);mushworld::BindLuaCallbacks(*next);next->m_nativePathName=Make_Absolute_Path(path.c_str());
+            next.reset(new mushworld::WorldOptions);bindSound(*next);mushworld::BindLuaCallbacks(*next);next->m_nativePathName=Make_Absolute_Path(path.c_str());
             CFile file(next->m_nativePathName,CFile::modeRead);mushworld::CArchive archive(&file,mushworld::CArchive::load);
             next->Load_World_XML(archive,static_cast<unsigned long>(~(XML_PLUGINS|XML_NO_PLUGINS|XML_PASTE_DUPLICATE|XML_IMPORT_MAIN_FILE_ONLY)));
             closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;world=std::move(next);tree.reset();worldPath=path;bind();
@@ -515,7 +525,7 @@ public:
     void refreshMenus(){using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;
         for(const auto &pair:menuItems){bool enabled=false;int id=pair.first;
             switch(id){case ID_FILE_OPEN:case ID_APP_EXIT:case ID_APP_ABOUT:case ID_CONNECTION_QUICK_CONNECT:case ID_KEYS_ACTIVATECOMMANDVIEW:case ID_VIEW_STATUS_BAR:case ID_VIEW_FULLSCREENMODE:case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:case ID_WINDOW_MAXIMIZE:case ID_WINDOW_RESTORE:case ID_TEST_START:case ID_TEST_END:case ID_TEST_PAGEUP:case ID_TEST_PAGEDOWN:case ID_TEST_LINEUP:case ID_TEST_LINEDOWN:case ID_DISPLAY_NOCOMMANDECHO:enabled=true;break;
-            case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=!worldPath.empty()||fd>=0;break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
+            case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=!worldPath.empty()||fd>=0;break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
             case ID_EDIT_CUT:case ID_EDIT_COPY:enabled=selection;break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
@@ -529,7 +539,7 @@ public:
     void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
-        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugin management UI is in progress.");break;
+        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugin management UI is in progress.");break;
         case ID_FILE_CLOSE:closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);break;
         case ID_CONNECTION_CONNECT:if(!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect(true);break;
         case ID_REPEAT_LAST_WORD:document().commandView.OnRepeatLastWord();break;

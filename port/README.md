@@ -323,13 +323,15 @@ For private validation only, with the existing libsolcompat source mounted:
 Transfer `test-runtime` with the artifacts, then in the guest:
 
 ```
-LD_LIBRARY_PATH=/absolute/path/test-runtime
+LD_LIBRARY_PATH=/absolute/path/test-runtime:/opt/sst/lib:/usr/openwin/lib:/usr/dt/lib
 LD_PRELOAD=/absolute/path/test-runtime/libmush-platform.so
 export LD_LIBRARY_PATH LD_PRELOAD
 ```
 
 This builds the existing atomic implementation, an ELF-iterator adapter, and
-copies the compiler's matching C++ runtime libraries. It does not install over
+copies the compiler's matching C++ runtime libraries and the SDK's SDL2_mixer
+library. The OpenWindows search path resolves the installed SDL2 backend's
+transitive libdga dependency. It does not install over
 any shared guest package. The companion runtime records source/artifact hashes.
 Distribution package qualification remains a separate operation.
 
@@ -547,6 +549,22 @@ file should contain the preamble, world-load notes and the close postamble.
 This sequence passed on Solaris 7 SPARC under QEMU using Shift+Ctrl+J and the
 Motif dialogs. The core regression also checks wrap boundaries, omission and
 selection of the last completed line before an unfinished tail.
+
+The native shell links the Solaris SDL2 and SDL2_mixer libraries for frame
+sound. The original world.Sound and trigger playback paths dispatch
+OnPluginPlaySound before reaching the frame. A plugin can call Sound again to
+use the native device without dispatching itself recursively. Stop Sound
+Playing sends the original empty-string plugin callback. The SDL audio
+subsystem opens on demand. WAV playback uses a mixer channel and other
+files use the installed music decoders.
+
+Open `port/tests/sound-fixture.mcl` with its Lua script in a disposable working
+directory. It writes a short stereo WAV and checks the original API results.
+For PCM verification, select SDL_AUDIODRIVER=audio and capture the QEMU
+audio backend attached to the emulated CS4231. The 44.1 kHz QEMU capture
+contained all 11,024 source stereo frames, alternating between (1024, 2048)
+and (-1024, -2048), in order. Numbered sound buffers and the bundled
+MSP plugin's VBScript runtime remain separate integration work.
 
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.

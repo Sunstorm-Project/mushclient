@@ -3,7 +3,7 @@
 set -euo pipefail
 source /opt/cross-build-userland/common.sh
 prepare_sysroot
-ensure_staged libsolcompat libgcc libstdcxx zlib libiconv
+ensure_staged libsolcompat libgcc libstdcxx zlib libiconv sdl2 sdl2-mixer
 root=$(cd "$(dirname "$0")/../.." && pwd)
 stage=/opt/output/build-staged
 core="$stage/xml"
@@ -28,7 +28,7 @@ for unit in "$core/lua_calls.cpp" "$core/lua_engine_original.cpp" "$core/lua_bin
  "$CXX" "${flags[@]}" -c "$unit" -o "$obj"
  objects+=("$obj")
 done
-for unit in "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$root/port/motif/main.cpp"; do
+for unit in "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$root/port/motif/main.cpp" "$root/port/audio/player.cpp"; do
  obj="/opt/output/native-$(basename "$unit" .cpp).o"
  "$CXX" "${flags[@]}" -include "$root/port/stdafx.h" -c "$unit" -o "$obj"
  objects+=("$obj")
@@ -39,7 +39,7 @@ for unit in "$core/timer_datetime.cpp" "$core/output_model.cpp" "$core/output_pa
 done
 "$CXX" --sysroot="$SYSROOT" "${objects[@]}" /opt/output/lua/libmush-lua.a /opt/output/pcre/libmush-pcre.a /opt/output/sqlite/libmush-sqlite.a \
  -L"$SYSROOT/opt/sst/lib" -L"$SYSROOT/usr/dt/lib" -L"$SYSROOT/usr/openwin/lib" \
- -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
+ -lSDL2_mixer -lSDL2 -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
  -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/dt/lib:/usr/openwin/lib,-init,sst_sol7_run_init_array \
  -o /opt/output/mushclient
 file /opt/output/mushclient

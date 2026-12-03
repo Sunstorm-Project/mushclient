@@ -348,7 +348,11 @@ public:
     std::function<bool(const CString &)> onSound;
     std::function<void(CTrigger *,const CString &,CPaneLine &)> onTriggerScript;
     void putontoclipboard(const char *text,bool utf8){if(onClipboardWrite)onClipboardWrite(CString(text),utf8);else ColourNote("white","red","Clipboard write service is unavailable.");}
-    bool PlaySoundFile(const CString &path){if(onSound)return onSound(path);ColourNote("white","red","Sound playback is unavailable.");return false;}
+    bool m_bInPlaySoundFilePlugin=false,m_bInCancelSoundFilePlugin=false;
+    std::function<void()> onCancelSound;
+    long Sound(LPCTSTR);
+    bool PlaySoundFile(CString);
+    void CancelSound();
     void GetStyleRGB(CStyle *,COLORREF &,COLORREF &) const;
     bool FindStyle(const CLine *,int,int &,CStyle *&,POSITION &) const;
     void ProcessOneTriggerSequence(CString &,CPaneLine &,CString &,POSITION,bool &,bool &,bool &,CTriggerList &,CString &,ScriptItemMap &,OneShotItemMap &);

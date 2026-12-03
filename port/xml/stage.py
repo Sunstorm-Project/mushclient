@@ -278,7 +278,15 @@ session=session.replace('  CString filename;','')
 session='CString WorldOptions::SuggestedLogName() {\n'+session+'return suggested_name;\n}\n'
 retro=between('doc.cpp','// no preamble or other crap for a raw log file','} // end of CMUSHclientDoc::OnFileLogsession')
 session+='void WorldOptions::WriteSessionHeader(CLineList &m_LineList,int iLines,bool bAppendToLogFile,bool bWriteWorldName,CString strPreamble) {\n'+retro+'}\n'
-chunks += [logging,colour,session]
+sound=between('scripting/methods/methods_sounds.cpp','long CMUSHclientDoc::Sound(','// start playing sound')
+sound+=between('doc.cpp','bool CMUSHclientDoc::PlaySoundFile (','void CMUSHclientDoc::OnDisplayStopsoundplaying()')
+assert sound.count('return Frame.PlaySoundFile (strSound);')==1
+sound=sound.replace('return Frame.PlaySoundFile (strSound);','return onSound && onSound(strSound);')
+assert sound.count('Frame.CancelSound ();')==1 and sound.count('StopSound (0);')==1
+sound=sound.replace('Frame.CancelSound ();','if(onCancelSound)onCancelSound();')
+# The native cancel hook owns the playback devices.
+sound=sound.replace('  StopSound (0);    // also DirectSound','')
+chunks += [logging,colour,session,sound]
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);

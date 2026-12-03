@@ -30,6 +30,9 @@ function transform(text) return text..tag; end
 function broken() error('PLUGIN_CALLBACK_ERROR'); end
 function OnPluginSend(text) SetVariable('sending',text); return not(text=='veto' and tag=='A'); end
 function OnPluginSent(text) SetVariable('sent',text); end
+function OnPluginPlaySound(text)
+ if text~='' then assert(Sound('nested.wav')==0) end
+end
 shutdown=newproxy(true)
 getmetatable(shutdown).__gc=function() Note('closed-'..GetVariable('tag')) end
 )lua";
@@ -44,11 +47,22 @@ getmetatable(shutdown).__gc=function() Note('closed-'..GetVariable('tag')) end
             lua_pushstring(engine->L,plugin->m_strName);lua_setglobal(engine->L,"tag");
             doc.SetVariable("tag",plugin->m_strName);
             require(!engine->Parse(source,"Plugin callback fixture"),"plugin callback definitions");
-            for(const char *name:{"notify","veto","pair","triple","many","transform","broken","OnPluginSend","OnPluginSent"})
+            for(const char *name:{"notify","veto","pair","triple","many","transform","broken","OnPluginSend","OnPluginSent","OnPluginPlaySound"})
                 plugin->m_PluginCallbacks[name]._dispid=plugin->GetPluginDispid(name);
         }
         disabled.m_bEnabled=false;doc.m_PluginList={&first,&second,&disabled};doc.m_CurrentPlugin=&sentinel;
         doc.m_iCurrentActionSource=eTriggerFired;
+        int nativePlays=0,nativeCancels=0;
+        doc.onSound=[&](const CString &path){++nativePlays;return path=="nested.wav";};
+        doc.onCancelSound=[&]{++nativeCancels;};
+        require(doc.Sound("")==eNoNameSpecified && doc.Sound("plugin.wav")==eOK,"original Sound validation and plugin interception");
+        doc.CancelSound();
+        require(first.m_PluginCallbacks["OnPluginPlaySound"]._count==2 && second.m_PluginCallbacks["OnPluginPlaySound"]._count==0 &&
+                nativePlays==1 && nativeCancels==0 && doc.m_CurrentPlugin==&sentinel,"first plugin handles sound and cancel; nested Sound reaches device");
+        first.m_bEnabled=false;second.m_bEnabled=false;
+        require(doc.Sound("missing.wav")==eCannotPlaySound,"playback failure reaches original Sound API");
+        doc.CancelSound();require(nativeCancels==1,"unhandled cancellation reaches device");
+        first.m_bEnabled=true;second.m_bEnabled=true;
         doc.SendToAllPluginCallbacks("notify");
         require(notes=="A\r\nB\r\n"&&first.m_PluginCallbacks["notify"]._count==1&&
             second.m_PluginCallbacks["notify"]._count==1&&disabled.m_PluginCallbacks["notify"]._count==0,
