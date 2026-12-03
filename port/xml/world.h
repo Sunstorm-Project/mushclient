@@ -46,6 +46,7 @@ public:
     enum {load=0,store=1};
     CArchive()=default;
     CArchive(CFile *source,unsigned mode):file(source),storing(mode==store){}
+    bool IsStoring() const{return storing;}
     CFile *GetFile() const{return file;}
     void WriteString(const char *text) {
         if(!storing)ThrowErrorException("Cannot write to a loading archive");
@@ -472,6 +473,8 @@ public:
     UINT Load_World_XML(CArchive &,unsigned long,unsigned long=0,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr,UINT * =nullptr);
     void Load_Includes_XML(CXMLelement &,unsigned long,unsigned long,bool,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*);
     void Load_One_Include_XML(CXMLelement &,unsigned long,unsigned long,bool,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*,UINT*);
+    bool m_bLoaded=false;
+    void Serialize_World_XML(CArchive &);
     void Save_World_XML(CArchive &,unsigned long,CString="");
     void Save_Includes_XML(CArchive &);void Save_Plugins_XML(CArchive &);
     void SetModifiedFlag(BOOL flag=TRUE) {modified=flag;}

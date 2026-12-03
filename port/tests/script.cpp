@@ -112,6 +112,46 @@ static void loadCallbacks(WorldOptions &world,const char *xml){
     world.Load_Aliases_XML(*root,0,0);world.Load_Triggers_XML(*root,0,0);world.Load_Timers_XML(*root,0,0);
     require(world.errors.empty(),"original callback definition import");
 }
+static void testWorldFileRoundTrip(){
+    char path[]="/tmp/mush-world-save-XXXXXX";
+    int fd=mkstemp(path);
+    require(fd>=0,"create disposable world");
+    close(fd);
+    struct Fixture { const char *path; ~Fixture(){unlink(path);} } fixture{path};
+    const char initial[]=R"xml(<muclient>
+      <world defaults="y" name="Saved world" site="localhost" port="4201" id="1234567890abcdef12345678"/>
+      <aliases><alias name="travel" match="travel *" enabled="y"><send>go %1</send></alias></aliases>
+      <variables><variable name="inventory">lamp &amp; key</variable></variables>
+      <printing><ansi><normal><style seq="2" italic="y"/></normal></ansi></printing>
+    </muclient>)xml";
+    {
+        WorldOptions world;
+        CMemFile input(initial,sizeof(initial)-1);
+        CArchive incoming(&input,CArchive::load);
+        world.Serialize_World_XML(incoming);
+        require(world.m_bLoaded && world.errors.empty(),"load original world before saving");
+        CFile output(path,CFile::modeWrite|CFile::modeCreate);
+        CArchive outgoing(&output,CArchive::store);
+        world.Serialize_World_XML(outgoing);
+        outgoing.Flush();
+        output.Close();
+    }
+    WorldOptions reopened;
+    CFile saved(path,CFile::modeRead);
+    CArchive archive(&saved,CArchive::load);
+    reopened.Serialize_World_XML(archive);
+    for(const auto &message:reopened.errors)std::fprintf(stderr,"%s\n",message.c_str());
+    require(reopened.m_bLoaded && reopened.errors.empty(),"reload serialized world without warnings");
+    require(reopened.m_mush_name=="Saved world" && reopened.m_server=="localhost" && reopened.m_port==4201 &&
+            reopened.m_strWorldID=="1234567890abcdef12345678","saved world identity and connection");
+    require(reopened.GetVariable("inventory").bstrVal=="lamp & key" && reopened.m_nNormalPrintStyle[1]==FONT_ITALIC,
+            "saved variable and printing preferences");
+    std::string sent;
+    reopened.onPacket=[&](const std::string &text){sent+=text;};
+    reopened.m_iConnectPhase=eConnectConnectedToMud;
+    reopened.m_pSocket=&reopened;
+    require(reopened.Execute("travel west")==eOK && sent=="go west\r\n","saved alias executes after reopening");
+}
 static void testXmlTransfer(){
     WorldOptions world;
     world.onScriptError=[](const CString &text){std::fprintf(stderr,"%s\n",static_cast<const char*>(text));};
@@ -169,6 +209,7 @@ int main(){
     testInputApi();
     testLoggingApi();
     testXmlTransfer();
+    testWorldFileRoundTrip();
     WorldOptions world;std::string error;
     world.onScriptError=[&](const CString &text){error=text.str();};
     CScriptEngine engine(world);

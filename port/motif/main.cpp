@@ -476,7 +476,7 @@ public:
     bool open(const string &path){std::unique_ptr<mushworld::WorldOptions> next;try{
             next.reset(new mushworld::WorldOptions);bindSound(*next);mushworld::BindLuaCallbacks(*next);next->m_nativePathName=Make_Absolute_Path(path.c_str());
             CFile file(next->m_nativePathName,CFile::modeRead);mushworld::CArchive archive(&file,mushworld::CArchive::load);
-            next->Load_World_XML(archive,static_cast<unsigned long>(~(XML_PLUGINS|XML_NO_PLUGINS|XML_PASTE_DUPLICATE|XML_IMPORT_MAIN_FILE_ONLY)));
+            next->Serialize_World_XML(archive);
             closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;world=std::move(next);tree.reset();worldPath=path;bind();
             address=world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
             append("World loaded: "+path);for(const auto &error:world->errors)append(error);for(const auto &n:world->importNotes)append(n.second);

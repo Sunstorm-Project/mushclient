@@ -61,6 +61,7 @@ import_xml=span('scripting/methods/methods_xml.cpp','long CMUSHclientDoc::Import
 import_xml=import_xml.replace('(unsigned char *)  XML','XML')
 import_xml=import_xml.replace('catch (CArchiveException* )','catch (CArchiveException* error)').replace('iCount = -1;    // error parsing XML','error->Delete();\n    iCount = -1;    // error parsing XML')
 pieces.append(import_xml)
+pieces.append(span('xml/xml_serialize.cpp','void CMUSHclientDoc::Serialize_World_XML','/*'))
 (out/'plugin_loader_original.cpp').write_text('''#include "engine.h"
 extern UINT iLineLastItemFound;
 namespace mushworld {
