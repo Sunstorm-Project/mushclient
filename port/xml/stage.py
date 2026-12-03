@@ -272,7 +272,13 @@ logging=logging.replace('working_dir','App.m_strWorkingDirectory').replace('TCHA
 colour=between('ProcessPreviousLine.cpp','void CMUSHclientDoc::LogLineInHTMLcolour (','} // end of  CMUSHclientDoc::LogLineInHTMLcolour')+'} // end of  CMUSHclientDoc::LogLineInHTMLcolour\n'
 assert colour.count('(POSITION startpos)')==1 and colour.count('m_LineList')==1
 colour=colour.replace('(POSITION startpos)','(POSITION startpos,CLineList &logLines)').replace('m_LineList','logLines')
-chunks += [logging,colour]
+# Keep the original line-selection, timestamp, style and wrap decisions.
+session=between('doc.cpp','// find the output file name','  CFileDialog filedlg')
+session=session.replace('  CString filename;','')
+session='CString WorldOptions::SuggestedLogName() {\n'+session+'return suggested_name;\n}\n'
+retro=between('doc.cpp','// no preamble or other crap for a raw log file','} // end of CMUSHclientDoc::OnFileLogsession')
+session+='void WorldOptions::WriteSessionHeader(CLineList &m_LineList,int iLines,bool bAppendToLogFile,bool bWriteWorldName,CString strPreamble) {\n'+retro+'}\n'
+chunks += [logging,colour,session]
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);

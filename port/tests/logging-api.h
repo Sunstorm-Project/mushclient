@@ -47,6 +47,22 @@ static void testLoggingApi(){
  doc.m_bLogHTML=true;doc.m_bLogNotes=true;doc.m_strLogLinePreambleNotes="N:";doc.m_strLogLinePostambleNotes="?";
  require(doc.OpenLog(path.c_str(),false)==eOK,"notes log open");paragraph("<note>",true);doc.CloseLog();
  require(content()=="N:&lt;note&gt;?\n","original note logging and escaping");
+ CLineList history;std::vector<std::unique_ptr<CLine>> owned;
+ auto addHistory=[&](const char *text,int flags,bool hard){
+  size_t size=std::strlen(text);auto line=std::make_unique<CLine>(0,size+1,0,WHITE,BLACK,false);
+  std::memcpy(line->text,text,size);line->len=size;line->styleList.GetTail()->iLength=size;
+  line->hard_return=hard;line->flags=flags;history.AddTail(line.get());owned.push_back(std::move(line));
+ };
+ addHistory("hidden",0,true);addHistory("wrap",LOG_LINE,false);addHistory("ped",LOG_LINE,true);
+ addHistory("secret input",USER_INPUT,true);addHistory("last",COMMENT,true);addHistory("",0,false);
+ doc.m_log_input=false;doc.m_bLogHTML=false;
+ require(doc.OpenLog(path.c_str(),false)==eOK,"retrospective open");
+ doc.WriteSessionHeader(history,history.GetCount(),false,false,"begin%n%N");
+ require(content()=="begin\nTest & World\nO:wrapped!\nN:last?\n","retrospective hard wraps, preambles and input/trigger omission");
+ doc.CloseLog();
+ require(doc.OpenLog(path.c_str(),false)==eOK,"retrospective suffix open");
+ doc.WriteSessionHeader(history,1,false,false,"");
+ require(content()=="N:last?\n","retrospective count starts before unfinished tail");doc.CloseLog();
  doc.m_bLogRaw=true;require(doc.OpenLog(path.c_str(),false)==eOK,"raw log open");
  doc.LogCommand("not raw");paragraph("not raw",false);paragraph("not raw",true);
  const char raw[]={'x',0,char(255),'y'};doc.WriteToLog(raw,sizeof raw);doc.CloseLog();

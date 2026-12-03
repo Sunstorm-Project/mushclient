@@ -301,6 +301,8 @@ public:
     BOOL IsLogOpen();
     void LogLineInHTMLcolour(POSITION,CLineList &);
     void StartAutomaticLog();
+    CString SuggestedLogName();
+    void WriteSessionHeader(CLineList &,int,bool,bool,CString);
     void LogNoteParagraph(CLineList &);
     long SetVariable(LPCTSTR,LPCTSTR);
     long DeleteVariable(LPCTSTR);

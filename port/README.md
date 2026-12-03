@@ -517,8 +517,10 @@ callback does not replace the active trigger paragraph. Command logging and raw
 receive logging retain their original separate paths; raw mode bypasses the
 formatted command/output/note paths. All fourteen core suites passed on Solaris 7 SPARC QEMU. The connection handler runs the original automatic log startup before world and
 plugin connect callbacks. The MFC time adapter expands the unpadded 12-hour
-field in the session header. The native Log Session dialog and retrospective
-capture remain pending.
+field in the session header. File > Log Session opens native Motif controls for
+the original line count, preamble, append, world-name, output, command and note
+options. The file chooser passes the final settings and a view of completed lines
+plus the current line to the original retrospective writer in doc.cpp.
 
 `port/tests/logging-api.h` checks the API lifecycle, substitutions, append,
 HTML escaping, output omission, notes and binary writes in the script regression.
@@ -537,6 +539,14 @@ To check automatic logging with the same loopback peer, open
 `auto-logging-fixture.mcl` with `MUSHCLIENT_TEST_LOG_MODE=auto` and set the
 marker directory to the absolute path of `markers` under the launch directory.
 The plugin checks the open log and its header during the connect callback.
+
+For the manual dialog, open `port/tests/session-dialog.mcl` in a fresh working
+directory without connecting. Select File > Log Session and accept the line count
+and suggested `session.txt`. Select Log Session again and confirm close. The
+file should contain the preamble, world-load notes and the close postamble.
+This sequence passed on Solaris 7 SPARC under QEMU using Shift+Ctrl+J and the
+Motif dialogs. The core regression also checks wrap boundaries, omission and
+selection of the last completed line before an unfinished tail.
 
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.

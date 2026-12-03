@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <world defaults="y" name="Retrospective Log Test" id="cdcdcdcdcdcdcdcdcdcdcdcd"
+   auto_log_file_name="session.txt" log_output="y" log_notes="y" log_input="y" write_world_name_to_log="n">
+   <log_file_preamble>Session history</log_file_preamble>
+   <log_file_postamble>Session end</log_file_postamble>
+ </world>
+</muclient>
