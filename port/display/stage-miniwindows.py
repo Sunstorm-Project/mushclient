@@ -7,6 +7,8 @@ root = Path(__file__).resolve().parents[2]
 out = Path(sys.argv[1])
 names = ('WindowCreate WindowDelete WindowShow WindowPosition WindowResize WindowList '
          'WindowSetPixel WindowGetPixel WindowSetZOrder WindowRectOp WindowLine '
+         'WindowAddHotspot WindowDeleteHotspot WindowDeleteAllHotspots WindowHotspotList WindowHotspotInfo '
+         'WindowMoveHotspot WindowHotspotTooltip WindowDragHandler WindowScrollwheelHandler '
          'WindowLoadImage WindowLoadImageMemory WindowDrawImageAlpha WindowGetImageAlpha '
          'WindowDrawImage WindowImageFromWindow WindowImageList WindowImageInfo '
          'WindowWrite WindowInfo WindowFontList WindowFontInfo WindowFont WindowText WindowTextWidth').split()
@@ -22,6 +24,10 @@ for name in names:
     # Upstream closing braces are indented differently across these methods.
     end = re.search(r'\n(?:\}|  \}\s*//[^\n]*end of CMUSHclientDoc::'+name+r'\b)', source[start:]).end()
     body = source[start:start+end]
+    if name == 'WindowAddHotspot':
+        a=body.index('  // in mouse was over hotspot')
+        b=body.index('  bInWindowAddHotspot = false;',a)
+        body=body[:a]+'  if(status==eOK && onHotspotAdded) onHotspotAdded(*mw,HotspotId);\n'+body[b:]
     if name == 'WindowCreate':
         # Allocate the bitmap before publishing a new window or replacing its contents.
         body = body.replace('CMiniWindow * pMiniWindow = NULL;',
@@ -63,6 +69,22 @@ image_info=section('miniwindow.cpp','void CMiniWindow::ImageInfo (','}  // end o
 a=image_info.index('  CBitmap * bitmap')
 b=image_info.index('  switch (InfoType)',a)
 parts.append((image_info[:a]+'  const auto &bi=it->second;\n'+image_info[b:]).replace('ImageMapIterator','auto'))
+hotspots=section('miniwindow.h','class CHotspot','\n// flags\n').replace('CRect','MiniRect')
+(out/'miniwindow_hotspot_types.h').write_text(hotspots)
+for name in ('AddHotspot','DeleteHotspot','DeleteAllHotspots','HotspotList','HotspotInfo','MoveHotspot',
+             'HotspotTooltip','DragHandler','ScrollwheelHandler'):
+    method=re.search(r'^(?:void|long) CMiniWindow::'+name+r'\(.*?\n  \}[^\n]*end of CMiniWindow::'+name+r'\b',
+                     (root/'miniwindow.cpp').read_text(),re.M|re.S).group()
+    parts.append(method.replace('CRect','MiniRect'))
+world_call=section('doc.cpp','void CMUSHclientDoc::ExecuteHotspotScript (','  // prepare for the arguments:')
+parts.append(world_call+'}')
+send=section('mushview.cpp','void CMUSHView::Send_Mouse_Event_To_Plugin (','CMiniWindow * CMUSHView::Mouse_Over_Miniwindow')
+a=send.index('CMUSHclientDoc* pDoc = GetDocument();')
+b=send.index('if (m_sPluginID.empty ())',a)
+send=send[:a]+'WorldOptions *pDoc=this;\n'+send[b:]
+parts.append(send.replace('CMUSHView::Send_Mouse_Event_To_Plugin','WorldOptions::SendHotspotEvent')
+                 .replace('long Flags,\n                                            bool dont_modify_flags','long Flags')
+                 .replace('if (!pPlugin->m_bEnabled)','if (!pPlugin->m_bEnabled || !pPlugin->m_ScriptEngine)'))
 layout = section('mushview.cpp','  MiniWindowVectorIterator mwit;\n\n  // record here',
                  '  } // end of CMUSHView::Calculate_MiniWindow_Rectangles')
 parts.append('void WorldOptions::LayoutMiniWindows(MiniRect clientrect, MiniRect ownerrect,bool bUnderneath){\n'
@@ -70,6 +92,7 @@ parts.append('void WorldOptions::LayoutMiniWindows(MiniRect clientrect, MiniRect
                     .replace('CPoint','MiniPoint').replace('CRect','MiniRect')+'}')
 flags= '\n'.join(
     line for line in (root/'miniwindow.h').read_text().splitlines() if line.startswith('#define MINIWINDOW_'))
+flags+='\n'+'\n'.join(line for line in (root/'mushview.h').read_text().splitlines() if line.startswith('#define MW_MOUSE_'))
 (out/'miniwindow_flags.h').write_text(flags + """
 enum {
     PS_SOLID=0, PS_DASH=1, PS_DOT=2, PS_DASHDOT=3, PS_DASHDOTDOT=4, PS_NULL=5,

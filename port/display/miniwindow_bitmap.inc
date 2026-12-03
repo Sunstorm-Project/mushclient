@@ -7,6 +7,7 @@ void CMiniWindow::Create(long left,long top,long width,long height,short positio
     Position(left,top,position,flags);
     m_iWidth=width; m_iHeight=height; m_iBackgroundColour=background&0xffffff;
     m_bShow=false;
+    if(!(flags&MINIWINDOW_KEEP_HOTSPOTS)) DeleteAllHotspots();
 }
 long CMiniWindow::Resize(long width,long height,long colour) {
     if (width==m_iWidth && height==m_iHeight) return eOK;

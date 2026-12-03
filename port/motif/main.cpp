@@ -25,6 +25,7 @@
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
 #include <X11/keysym.h>
+#include <X11/cursorfont.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <netinet/in.h>
@@ -156,6 +157,7 @@ void prompt(Widget parent,const string &title,const string &initial,std::functio
     XtAddCallback(dialog,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){delete static_cast<Prompt*>(p);},p);styleDialog(dialog,title);XtManageChild(dialog);
 }
 #include "miniwindows.inc"
+#include "hotspots.inc"
 struct DisplaySpan {string text;COLORREF fg=RGB(192,192,192),bg=RGB(0,0,0);unsigned short flags=0;};
 class Client;
 struct Binding {Client *app;int command;};
@@ -167,6 +169,11 @@ public:
     std::map<int,std::vector<Widget>> menuItems;std::vector<std::unique_ptr<Binding>> bindings;
     std::map<string,Widget> notepads;
     FrameSound frameSound;
+    MiniPointer miniPointer;
+    int hotspotCursor=-1;
+    Widget hotspotTip=nullptr;
+    XtIntervalId tipWatch=0;
+    string tipText;
     std::unique_ptr<XMiniDrawing> miniDrawing;
     std::unique_ptr<mushworld::WorldOptions> world;
     std::unique_ptr<CXMLparser> tree;
@@ -184,7 +191,7 @@ public:
         if(world->m_bEnableScripts)world->CreateScriptEngine();
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
     }return *world;}
-    ~Client(){if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
+    ~Client(){hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         world.reset();
         outputColours.reset();
         if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
@@ -248,33 +255,18 @@ public:
         input=XtVaCreateManagedWidget("input",xmTextWidgetClass,paned,XmNeditMode,XmSINGLE_LINE_EDIT,XmNheight,110,XmNpaneMinimum,60,XmNpaneMaximum,180,NULL);inheritFont(input,true);
         XtAddCallback(draw,XmNexposeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->paint();},this);
         XtAddCallback(draw,XmNresizeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->resize();},this);
-        XtAddEventHandler(draw,PointerMotionMask|ButtonPressMask|ButtonReleaseMask,False,
-            [](Widget,XtPointer data,XEvent *event,Boolean *){
+        XtAddEventHandler(draw,PointerMotionMask|LeaveWindowMask|ButtonPressMask|ButtonReleaseMask,False,
+            [](Widget,XtPointer data,XEvent *event,Boolean *dispatch){
                 auto *client=static_cast<Client*>(data);
-                if(!client->world) return;
-                const long x=event->type==MotionNotify?event->xmotion.x:event->xbutton.x;
-                const long y=event->type==MotionNotify?event->xmotion.y:event->xbutton.y;
-                string windowName;
-                auto &order=client->world->m_MiniWindowsOrder;
-                for(auto it=order.rbegin();it!=order.rend();++it){
-                    auto &mw=*it->second;
-                    if(!mw.m_bShow || mw.m_bTemporarilyHide ||
-                       (mw.m_iFlags&(MINIWINDOW_DRAW_UNDERNEATH|MINIWINDOW_IGNORE_MOUSE))) continue;
-                    const auto &r=mw.m_rect;
-                    if(x<r.left || x>=r.right || y<r.top || y>=r.bottom) continue;
-                    mw.m_last_mouseposition={x-r.left,y-r.top};
-                    ++mw.m_last_mouse_update;
-                    windowName=it->first;
-                    break;
+                bool handled=client->world && client->miniPointer.event(*client->world,*event,XtGetMultiClickTime(client->display));
+                client->updateHotspotFeedback();
+                if(handled) {
+                    *dispatch=False;
+                } else if(event->type==ButtonPress && (event->xbutton.button==Button4 || event->xbutton.button==Button5)) {
+                    client->scrollBy(event->xbutton.button==Button4?-3:3);
+                    *dispatch=False;
                 }
-                if(event->type==MotionNotify)
-                    client->world->SendToAllPluginCallbacks(mushworld::ON_PLUGIN_MOUSE_MOVED,x,y,windowName,false,false);
             },this);
-        XtAddEventHandler(draw,ButtonPressMask,False,[](Widget,XtPointer p,XEvent *e,Boolean *dispatch){
-            if(e->type==ButtonPress&&(e->xbutton.button==Button4||e->xbutton.button==Button5)){
-                static_cast<Client*>(p)->scrollBy(e->xbutton.button==Button4?-3:3);*dispatch=False;
-            }
-        },this);
         XtAddCallback(bar,XmNvalueChangedCallback,scroll,this);XtAddCallback(bar,XmNdragCallback,scroll,this);
         XtAddCallback(input,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->sendInput();},this);
         XtAddCallback(input,XmNvalueChangedCallback,[](Widget,XtPointer p,XtPointer){auto *a=static_cast<Client*>(p);if(!a->inputWrite&&a->world)a->world->commandView.OnChange();a->refreshMenus();},this);
@@ -501,10 +493,57 @@ public:
             if(level<=world->m_iMXPdebugLevel)world->Note(mushworld::CFormat("MXP %d: %s",number,(LPCTSTR)text));
         };
     }
+    void hideHotspotTip(){
+        if(tipWatch){XtRemoveTimeOut(tipWatch);tipWatch=0;}
+        if(hotspotTip){XtDestroyWidget(hotspotTip);hotspotTip=nullptr;}
+        tipText.clear();
+    }
+    void updateHotspotFeedback(){
+        const auto *spot=world?miniPointer.hover(*world):nullptr;
+        static const unsigned shapes[]={XC_left_ptr,XC_hand2,XC_xterm,XC_crosshair,XC_watch,XC_center_ptr,
+            XC_bottom_right_corner,XC_bottom_left_corner,XC_sb_h_double_arrow,XC_sb_v_double_arrow,
+            XC_fleur,XC_pirate,XC_question_arrow};
+        int cursor=spot && spot->m_Cursor>=0 && spot->m_Cursor<13?int(spot->m_Cursor):-1;
+        if(cursor!=hotspotCursor && XtIsRealized(draw)){
+            if(cursor<0) XUndefineCursor(display,XtWindow(draw));
+            else {
+                Cursor shape=XCreateFontCursor(display,shapes[cursor]);
+                XDefineCursor(display,XtWindow(draw),shape);
+                XFreeCursor(display,shape);
+            }
+            hotspotCursor=cursor;
+        }
+        string text=spot?spot->m_sTooltipText:"";
+        if(text==tipText)return;
+        hideHotspotTip();
+        if(text.empty())return;
+        tipText=text;
+        tipWatch=XtAppAddTimeOut(context,650,[](XtPointer p,XtIntervalId*){
+            auto *client=static_cast<Client*>(p);client->tipWatch=0;
+            auto *spot=client->world?client->miniPointer.hover(*client->world):nullptr;
+            if(!spot || spot->m_sTooltipText!=client->tipText){client->updateHotspotFeedback();return;}
+            Window root,child;int rx,ry,x,y;unsigned state;
+            if(!XQueryPointer(client->display,XtWindow(client->draw),&root,&child,&rx,&ry,&x,&y,&state))return;
+            string text=client->tipText;
+            auto tab=text.find('\t');if(tab!=string::npos)text[tab]='\n';
+            client->hotspotTip=XtVaCreatePopupShell("hotspotTip",overrideShellWidgetClass,client->shell,
+                XtNsaveUnder,True,NULL);
+            Widget caption=XtVaCreateManagedWidget("tooltip",xmLabelWidgetClass,client->hotspotTip,NULL);
+            setLabel(caption,text);
+            XtRealizeWidget(client->hotspotTip);
+            Dimension w,h;XtVaGetValues(client->hotspotTip,XtNwidth,&w,XtNheight,&h,NULL);
+            Screen *screen=XtScreen(client->draw);
+            XtVaSetValues(client->hotspotTip,XtNx,std::max(0,std::min(rx+12,WidthOfScreen(screen)-int(w))),
+                XtNy,std::max(0,std::min(ry+18,HeightOfScreen(screen)-int(h))),NULL);
+            XtPopup(client->hotspotTip,XtGrabNone);
+        },this);
+    }
     void bindGraphics(mushworld::WorldOptions &d){
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
     }
     void bind(){auto &d=*world; bindGraphics(d);
+        miniPointer=MiniPointer{};updateHotspotFeedback();
+        d.onHotspotAdded=[this](mushworld::CMiniWindow &mw,const char *id){miniPointer.added(*world,mw,id);};
         bindSound(d);bindProtocol();
         mushworld::BindLuaCallbacks(d);
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
@@ -651,7 +690,7 @@ public:
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
         switch(id){case ID_FILE_OPEN:openDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:requestWorldClose([this]{running=false;});break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
-        case ID_FILE_CLOSE:requestWorldClose([this]{closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
+        case ID_FILE_CLOSE:requestWorldClose([this]{closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
         case ID_CONNECTION_CONNECT:if(!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect(true);break;
         case ID_GAME_MAPPER:if(world)mapperDialog();break;
         case ID_GAME_DOMAPPERSPECIAL:if(world&&world->m_bMapping)mapperSpecial(shell);break;

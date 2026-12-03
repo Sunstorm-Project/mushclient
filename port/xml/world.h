@@ -18,7 +18,6 @@ CString Replace(CString,CString,CString,bool bAll=true);
 namespace mushworld {
 #include "world_constants.h"
 #include "miniwindow_flags.h"
-#include "../display/miniwindow.h"
 #include "array_types.h"
 #include "database_types.h"
 struct NativeDatabaseMap : tDatabaseMap {
@@ -72,6 +71,8 @@ using mushregexp::regcomp;
 using mushregexp::ConvertToRegularExpression;
 using DISPID=long;
 constexpr DISPID DISPID_UNKNOWN=-1;
+class WorldOptions;
+#include "../display/miniwindow.h"
 #define DECLARE_DYNAMIC(type) public:
 #include "automation_types.h"
 #include "timer_types.h"
@@ -167,6 +168,9 @@ public:
     OwnedMiniWindows m_MiniWindows;
     MiniWindowOrder m_MiniWindowsOrder;
     MiniDrawing *miniDrawing=nullptr;
+    std::function<void(CMiniWindow &,const char *)> onHotspotAdded;
+    void SendHotspotEvent(DISPID,const string,const string,const string,long);
+    void ExecuteHotspotScript(DISPID &,LPCTSTR,long,LPCTSTR);
     std::function<void()> onRepaint;
     void Repaint(){if(onRepaint)onRepaint();}
     void SortWindows();

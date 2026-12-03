@@ -87,6 +87,8 @@ names = ['AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','Ge
          'DatabaseColumnValues', 'DatabaseGetField', 'DatabaseReset',
          'WindowCreate','WindowDelete','WindowShow','WindowPosition','WindowResize','WindowList',
          'WindowSetPixel','WindowGetPixel','WindowSetZOrder','WindowRectOp','WindowLine',
+         'WindowAddHotspot','WindowDeleteHotspot','WindowDeleteAllHotspots','WindowHotspotList','WindowHotspotInfo',
+         'WindowMoveHotspot','WindowHotspotTooltip','WindowDragHandler','WindowScrollwheelHandler',
          'WindowLoadImage','WindowLoadImageMemory','WindowDrawImageAlpha','WindowGetImageAlpha',
          'WindowDrawImage','WindowImageFromWindow','WindowImageList','WindowImageInfo',
          'WindowWrite','WindowInfo','WindowFontList','WindowFontInfo','WindowFont','WindowText','WindowTextWidth','Repaint',

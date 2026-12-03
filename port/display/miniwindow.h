@@ -5,6 +5,7 @@ struct MiniRect {
     long left,top,right,bottom;
     MiniRect(long l=0,long t=0,long r=0,long b=0):left(l),top(t),right(r),bottom(b){}
 };
+#include "miniwindow_hotspot_types.h"
 class CMiniWindow;
 class MiniFont {
 public:
@@ -27,6 +28,19 @@ public:
 };
 class CMiniWindow {
 public:
+    HotspotMap m_Hotspots;
+    std::string m_sCallbackPlugin;
+    long m_FlagsOnMouseDown=0;
+    ~CMiniWindow(){for(auto &entry:m_Hotspots) delete entry.second;}
+    long AddHotspot(WorldOptions *,LPCTSTR,string,long,long,long,long,LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,long,long);
+    long DeleteHotspot(LPCTSTR);
+    long DeleteAllHotspots();
+    void HotspotList(NativeStringVariant &);
+    void HotspotInfo(LPCTSTR,long,NativeStringVariant &);
+    long MoveHotspot(LPCTSTR,long,long,long,long);
+    long HotspotTooltip(LPCTSTR,LPCTSTR);
+    long DragHandler(WorldOptions *,LPCTSTR,string,LPCTSTR,LPCTSTR,long);
+    long ScrollwheelHandler(WorldOptions *,LPCTSTR,string,LPCTSTR);
     MiniDrawing *drawing=nullptr;
     MiniPoint m_Location,m_last_mouseposition,m_client_mouseposition;
     long m_last_mouse_update=0;
