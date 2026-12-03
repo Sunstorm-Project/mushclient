@@ -438,3 +438,37 @@ static void drawMiniBezier(CMiniWindow &window,const std::vector<MiniPoint> &poi
     for(size_t i=0;i+3<points.size();i+=3) flattenCubic(at(i),at(i+1),at(i+2),at(i+3),path);
     if(path.size()>1) window.drawing->strokePath(window,path,pen,style,width);
 }
+
+static CString trackMiniMenu(MiniDrawing *drawing,long x,long y,int align,const std::vector<string> &tokens,bool numbered,int limit) {
+    if(!drawing) return {};
+    std::vector<MiniMenuItem> items;
+    std::vector<string> choices;
+    int parent=-1;
+    for(const auto &token:tokens) {
+        if(token.empty() || token=="-") {
+            items.push_back({MiniMenuItem::Separator,parent,0,{}});
+        } else if(token[0]=='>') {
+            items.push_back({MiniMenuItem::Submenu,parent,0,token.substr(1)});
+            parent=int(items.size()-1);
+        } else if(token[0]=='<') {
+            if(parent>=0) parent=items[parent].parent;
+        } else {
+            MiniMenuItem item{MiniMenuItem::Command,parent,0,{}};
+            size_t start=0;
+            while(start<token.size() && (token[start]=='+' || token[start]=='^')) {
+                if(token[start++]=='^') item.disabled=true; else item.checked=true;
+            }
+            item.text=token.substr(start);
+            if(!item.disabled) {
+                choices.push_back(item.text);
+                item.command=int(choices.size());
+            }
+            items.push_back(item);
+            if(int(choices.size())>=limit) break;
+        }
+    }
+    if(items.empty()) return {};
+    int selected=drawing->menu(x,y,align,items);
+    if(selected<=0 || size_t(selected)>choices.size()) return {};
+    return CString((numbered?std::to_string(selected):choices[selected-1]).c_str());
+}

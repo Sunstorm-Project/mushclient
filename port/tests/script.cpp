@@ -337,6 +337,9 @@ int main(){
         assert(WindowGetPixel('map',2,1)==0x202020 and WindowGetPixel('map',4,2)==0x606060)
         assert(WindowFilter('map',1,1,5,3,27,0)==0 and WindowGetPixel('map',4,2)==0x303030)
         assert(WindowGradient('map',1,1,5,3,0x010101,0,3)==0 and WindowGetPixel('map',1,1)==0x010101)
+        assert(WindowMenu('missing',0,0,'test')=='')
+        assert(WindowMenu('map',-1,0,'test')=='')
+        assert(WindowMenu('map',0,0,'')=='')
         local twice='1,1, 7,1, 7,7, 1,7, 1,1, 7,1, 7,7, 1,7'
         local blank=WindowGetPixel('map',3,3)
         assert(WindowPolygon('map',twice,0,5,0,0x123abc,0,true,false)==0)

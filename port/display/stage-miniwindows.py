@@ -9,7 +9,7 @@ names = ('WindowCreate WindowDelete WindowShow WindowPosition WindowResize Windo
          'WindowSetPixel WindowGetPixel WindowSetZOrder WindowRectOp WindowLine '
          'WindowAddHotspot WindowDeleteHotspot WindowDeleteAllHotspots WindowHotspotList WindowHotspotInfo '
          'WindowMoveHotspot WindowHotspotTooltip WindowDragHandler WindowScrollwheelHandler '
-         'WindowTransformImage WindowCreateImage WindowImageOp WindowCircleOp WindowArc WindowBezier WindowPolygon '
+         'WindowTransformImage WindowCreateImage WindowImageOp WindowCircleOp WindowArc WindowBezier WindowPolygon WindowMenu '
          'WindowBlendImage WindowMergeImageAlpha WindowFilter WindowGradient '
          'WindowLoadImage WindowLoadImageMemory WindowDrawImageAlpha WindowGetImageAlpha '
          'WindowDrawImage WindowImageFromWindow WindowImageList WindowImageInfo '
@@ -21,11 +21,15 @@ parts = []
 for name in names:
     prefix = r'^  ' if name=='WindowLoadImageMemory' else r'afx_msg '
     declaration, = re.findall(prefix+r'(\w+ '+name+r'\([^;]*\);)',doc,re.M)
-    declarations.append(declaration.replace('VARIANT','NativeStringVariant'))
+    declarations.append(declaration.replace('VARIANT','NativeStringVariant').replace('BSTR','CString'))
     start = re.search(r'^\w+ CMUSHclientDoc::'+name+r'\(',source,re.M).start()
     # Upstream closing braces are indented differently across these methods.
     end = re.search(r'\n(?:\}|  \}\s*//[^\n]*end of CMUSHclientDoc::'+name+r'\b)', source[start:]).end()
     body = source[start:start+end]
+    if name == 'WindowMenu':
+        # The Solaris document has one native output pane.
+        body=body[:body.index('CView* pView')] + body[body.index('if (pView && it'):].replace('pView && ','').replace(', (CMUSHView *) pView','')
+        body=body.replace('BSTR ', 'CString ').replace('strResult.AllocSysString()', 'strResult')
     if name == 'WindowAddHotspot':
         a=body.index('  // in mouse was over hotspot')
         b=body.index('  bInWindowAddHotspot = false;',a)
@@ -54,6 +58,12 @@ parts += [section('doc.cpp','bool lessWindow (','void CMUSHclientDoc::FixInputWr
           section('miniwindow.cpp','long CMiniWindow::Position(', '/*'),
           section('miniwindow.cpp','void  CMiniWindow::Show (','/*'),
           section('miniwindow.cpp','long CMiniWindow::SetZOrder(', 'long CMiniWindow::GetPixel')]
+# Preserve the upstream visibility, coordinate and alignment rules.
+menu=section('miniwindow.cpp','CString CMiniWindow::Menu(', 'CPoint menupoint')
+menu=menu.replace(', CMUSHView* pView','').replace('int align =','enum {TPM_LEFTALIGN=0,TPM_TOPALIGN=0,TPM_CENTERALIGN=1,TPM_RIGHTALIGN=2,TPM_VCENTERALIGN=4,TPM_BOTTOMALIGN=8};\nint align =')
+menu=menu.replace('StringToVector (p, v, "|")','mushworld::StringToVector(p,v,"|",true)')
+limit=re.search(r'^#define MXP_MENU_COUNT (\d+)',(root/'mushview.h').read_text(),re.M)[1]
+parts.append(menu+'  return trackMiniMenu(drawing, Left, Top, align, v, bReturnNumber, '+limit+');\n}')
 # Keep the original point-count rules, coordinate parser and error ordering.
 for method, endpoint in [('Bezier', '  pdc->SetBkMode'), ('Polygon', '  // create requested pen')]:
     body=section('miniwindow.cpp','long CMiniWindow::'+method+'(',endpoint)

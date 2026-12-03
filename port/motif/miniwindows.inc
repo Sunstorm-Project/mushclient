@@ -138,6 +138,64 @@ struct XMiniDrawing : mushworld::MiniDrawing {
             XDrawLine(display,bits,gc,x1-x,y1-y,x2-x,y2-y);
         });
     }
+    int menu(long x,long y,int align,const std::vector<mushworld::MiniMenuItem> &items) override {
+        using Item=mushworld::MiniMenuItem;
+        Widget owner=XtWindowToWidget(display,output);
+        if(!owner) return 0;
+        Widget popup=XmCreatePopupMenu(owner,const_cast<char*>("miniMenu"),nullptr,0);
+        struct Selection {bool done=false;int command=0;} selected;
+        struct Choice {Selection *state;int command;};
+        std::vector<Choice> choices;
+        choices.reserve(items.size());
+        std::vector<Widget> panes(items.size());
+        for(size_t i=0;i<items.size();++i) {
+            const auto &item=items[i];
+            Widget parent=item.parent<0?popup:panes[item.parent];
+            if(item.kind==Item::Separator) {
+                XtVaCreateManagedWidget("separator",xmSeparatorGadgetClass,parent,NULL);
+                continue;
+            }
+            KeySym mnemonic=0;
+            XmString title=label(caption(item.text,&mnemonic));
+            Widget w;
+            if(item.kind==Item::Submenu) {
+                panes[i]=XmCreatePulldownMenu(parent,const_cast<char*>("submenu"),nullptr,0);
+                w=XtVaCreateManagedWidget("cascade",xmCascadeButtonWidgetClass,parent,
+                    XmNsubMenuId,panes[i],XmNmappingDelay,0,XmNlabelString,title,XmNmnemonic,mnemonic,NULL);
+            } else {
+                w=XtVaCreateManagedWidget("choice",item.checked?xmToggleButtonWidgetClass:xmPushButtonWidgetClass,
+                    parent,XmNlabelString,title,XmNmnemonic,mnemonic,NULL);
+                if(item.checked) XmToggleButtonSetState(w,True,False);
+                XtSetSensitive(w,!item.disabled);
+                choices.push_back({&selected,item.command});
+                XtAddCallback(w,item.checked?XmNvalueChangedCallback:XmNactivateCallback,
+                    [](Widget,XtPointer data,XtPointer){
+                        auto &choice=*static_cast<Choice*>(data);
+                        choice.state->command=choice.command;choice.state->done=true;
+                    },&choices.back());
+            }
+            XmStringFree(title);inheritFont(w);
+        }
+        XtAddCallback(popup,XmNunmapCallback,[](Widget,XtPointer data,XtPointer){
+            static_cast<Selection*>(data)->done=true;
+        },&selected);
+        Position ox=0,oy=0;
+        XtTranslateCoords(owner,0,0,&ox,&oy);
+        Dimension width=0,height=0;
+        XtVaGetValues(popup,XmNwidth,&width,XmNheight,&height,NULL);
+        XButtonPressedEvent event{};
+        event.type=ButtonPress;event.display=display;event.window=output;
+        event.root=RootWindowOfScreen(XtScreen(owner));event.button=Button3;event.same_screen=True;
+        event.time=XtLastTimestampProcessed(display);
+        event.x_root=ox+x-((align&2)?width:(align&1)?width/2:0);
+        event.y_root=oy+y-((align&8)?height:(align&4)?height/2:0);
+        XmMenuPosition(popup,&event);
+        XtManageChild(popup);
+        XtAppContext context=XtWidgetToApplicationContext(owner);
+        while(!selected.done && XtIsManaged(popup)) XtAppProcessEvent(context,XtIMXEvent);
+        XtDestroyWidget(XtParent(popup));
+        return selected.command;
+    }
     void strokePath(CMiniWindow &window,const std::vector<mushworld::MiniPoint> &points,long colour,long style,long width) override {
         long pen=std::clamp(width,1L,65535L),margin=pen/2+1;
         auto first=points.front();
