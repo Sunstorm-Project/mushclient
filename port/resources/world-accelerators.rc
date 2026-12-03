@@ -1,0 +1,260 @@
+IDR_MUSHCLTYPE ACCELERATORS PRELOAD MOVEABLE PURE 
+BEGIN
+    "0",            ID_GAME_CONFIGURE_COMMANDS, VIRTKEY, ALT, NOINVERT
+    "0",            ID_GAME_CONFIGURE_TIMERS, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "1",            ID_GAME_CONFIGURE_MUDADDRESS, VIRTKEY, ALT, NOINVERT
+    "1",            ID_GAME_CONFIGURE_KEYPAD, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "2",            ID_GAME_CONFIGURE_NAME_AND_PASSWORD, VIRTKEY, ALT, 
+                                                    NOINVERT
+    "2",            ID_GAME_CONFIGURE_MACROS, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "3",            ID_GAME_CONFIGURE_LOGGING, VIRTKEY, ALT, NOINVERT
+    "3",            ID_GAME_CONFIGURE_AUTOSAY, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "4",            ID_GAME_CONFIGURE_NOTES, VIRTKEY, ALT, NOINVERT
+    "4",            ID_GAME_CONFIGURE_PASTETOWORLD, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "5",            ID_GAME_CONFIGURE_OUTPUT, VIRTKEY, ALT, NOINVERT
+    "5",            ID_GAME_CONFIGURE_SENDFILE, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "6",            ID_GAME_CONFIGURE_COLOURS, VIRTKEY, ALT, NOINVERT
+    "6",            ID_GAME_CONFIGURE_SCRIPTING, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "7",            ID_GAME_CONFIGURE_CHAT, VIRTKEY, ALT, NOINVERT
+    "7",            ID_GAME_CONFIGURE_VARIABLES, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "8",            ID_GAME_CONFIGURE_CUSTOM_COLOURS, VIRTKEY, ALT, NOINVERT
+    "8",            ID_GAME_CONFIGURE_TRIGGERS, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "9",            ID_GAME_CONFIGURE_PRINTING, VIRTKEY, ALT, NOINVERT
+    "9",            ID_GAME_CONFIGURE_ALIASES, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "A",            ID_EDIT_SELECT_ALL,     VIRTKEY, CONTROL, NOINVERT
+    "A",            ID_ALT_A,               VIRTKEY, ALT, NOINVERT
+    "A",            ID_DISPLAY_TEXTATTRIBUTES, VIRTKEY, CONTROL, ALT, 
+                                                    NOINVERT
+    "A",            ID_GAME_AUTOSAY,        VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "B",            ID_DISPLAY_GOTOBOOKMARK, VIRTKEY, CONTROL, NOINVERT
+    "B",            ID_ALT_B,               VIRTKEY, ALT, NOINVERT
+    "B",            ID_DISPLAY_STOPSOUNDPLAYING, VIRTKEY, CONTROL, ALT, 
+                                                    NOINVERT
+    "B",            ID_DISPLAY_BOOKMARKSELECTION, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL, NOINVERT
+    "C",            ID_EDIT_COPYASHTML,     VIRTKEY, CONTROL, ALT, NOINVERT
+    "C",            ID_DISPLAY_CLEAR_OUTPUT, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "C",            ID_GAME_CHATSESSIONS,   VIRTKEY, SHIFT, CONTROL, ALT, 
+                                                    NOINVERT
+    "D",            ID_INPUT_DISCARDQUEUEDCOMMANDS, VIRTKEY, CONTROL, 
+                                                    NOINVERT
+    "D",            ID_GAME_DOMAPPERSPECIAL, VIRTKEY, CONTROL, ALT, NOINVERT
+    "D",            ID_DISPLAY_CLEAR_COMMAND_HISTORY, VIRTKEY, SHIFT, 
+                                                    CONTROL, NOINVERT
+    "D",            ID_GAME_DOMAPPERCOMMENT, VIRTKEY, SHIFT, CONTROL, ALT, 
+                                                    NOINVERT
+    "E",            ID_EDIT_GOTOMATCHINGBRACE, VIRTKEY, CONTROL, NOINVERT
+    "E",            ID_DISPLAY_NOCOMMANDECHO, VIRTKEY, CONTROL, ALT, 
+                                                    NOINVERT
+    "E",            ID_EDIT_SELECTTOMATCHINGBRACE, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "F",            ID_DISPLAY_FIND,        VIRTKEY, CONTROL, NOINVERT
+    "F",            ID_VIEW_FULLSCREENMODE, VIRTKEY, CONTROL, ALT, NOINVERT
+    "F",            ID_DISPLAY_FINDAGAIN,   VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "F",            ID_HELP_FORUM,          VIRTKEY, SHIFT, CONTROL, ALT, 
+                                                    NOINVERT
+    "G",            ID_GAME_PREFERENCES,    VIRTKEY, CONTROL, NOINVERT
+    "G",            ID_FILE_PREFERENCES,    VIRTKEY, CONTROL, ALT, NOINVERT
+    "G",            ID_INPUT_GLOBALCHANGE,  VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "H",            ID_GAME_COMMANDHISTORY, VIRTKEY, CONTROL, NOINVERT
+    "H",            ID_DISPLAY_HIGHLIGHTPHRASE, VIRTKEY, CONTROL, ALT, 
+                                                    NOINVERT
+    "H",            ID_GAME_EDITSCRIPTFILE, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "I",            ID_GAME_IMMEDIATE,      VIRTKEY, CONTROL, NOINVERT
+    "I",            ID_FILE_IMPORT,         VIRTKEY, CONTROL, ALT, NOINVERT
+    "I",            ID_GAME_CONFIGURE_INFO, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "J",            ID_EDIT_SPELLCHECK,     VIRTKEY, CONTROL, NOINVERT
+    "J",            ID_ALT_J,               VIRTKEY, ALT, NOINVERT
+    "J",            ID_DISPLAY_GOTOURL,     VIRTKEY, CONTROL, ALT, NOINVERT
+    "J",            ID_FILE_LOGSESSION,     VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "K",            ID_CONNECTION_CONNECT,  VIRTKEY, CONTROL, NOINVERT
+    "K",            ID_ALT_K,               VIRTKEY, ALT, NOINVERT
+    "K",            ID_CONNECTION_CONNECTTOALLOPENWORLDS, VIRTKEY, CONTROL, 
+                                                    ALT, NOINVERT
+    "K",            ID_CONNECT_DISCONNECT,  VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "K",            ID_CONNECTION_QUICK_CONNECT, VIRTKEY, SHIFT, CONTROL, 
+                                                    ALT, NOINVERT
+    "L",            ID_GAME_LOOK,           VIRTKEY, CONTROL, NOINVERT
+    "L",            ID_ALT_L,               VIRTKEY, ALT, NOINVERT
+    "L",            ID_DISPLAY_GOTOLINE,    VIRTKEY, CONTROL, ALT, NOINVERT
+    "L",            ID_DISPLAY_ACTIVITYLIST, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "L",            ID_GAME_FUNCTIONSLIST,  VIRTKEY, SHIFT, CONTROL, ALT, 
+                                                    NOINVERT
+    "M",            ID_GAME_MINIMISEPROGRAM, VIRTKEY, CONTROL, NOINVERT
+    "M",            ID_ALT_M,               VIRTKEY, ALT, NOINVERT
+    "M",            ID_GAME_MAPPER,         VIRTKEY, CONTROL, ALT, NOINVERT
+    "M",            ID_WINDOW_MINIMIZE,     VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "N",            ID_FILE_CTRL_N,         VIRTKEY, CONTROL, NOINVERT
+    "N",            ID_ALT_N,               VIRTKEY, ALT, NOINVERT
+    "N",            ID_EDIT_GENERATECHARACTERNAME, VIRTKEY, CONTROL, ALT, 
+                                                    NOINVERT
+    "N",            ID_GAME_NORTH,          VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "O",            ID_ALT_O,               VIRTKEY, ALT, NOINVERT
+    "O",            ID_GAME_PASTEFILE,      VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "P",            ID_FILE_CTRL_P,         VIRTKEY, CONTROL, NOINVERT
+    "P",            ID_ALT_P,               VIRTKEY, ALT, NOINVERT
+    "P",            ID_EDIT_COLOURPICKER,   VIRTKEY, CONTROL, ALT, NOINVERT
+    "P",            ID_FILE_PLUGINS,        VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "P",            ID_FILE_PLUGINWIZARD,   VIRTKEY, SHIFT, CONTROL, ALT, 
+                                                    NOINVERT
+    "Q",            ID_ALT_Q,               VIRTKEY, ALT, NOINVERT
+    "Q",            ID_ACTIONS_QUIT,        VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "Q",            ID_EDIT_CONVERTCLIPBOARDFORUMCODES, VIRTKEY, SHIFT, 
+                                                    CONTROL, ALT, NOINVERT
+    "R",            ID_REPEAT_LAST_COMMAND, VIRTKEY, CONTROL, NOINVERT
+    "R",            ID_ALT_R,               VIRTKEY, ALT, NOINVERT
+    "R",            ID_FILE_RELOADDEFAULTS, VIRTKEY, CONTROL, ALT, NOINVERT
+    "R",            ID_GAME_RELOAD_SCRIPT_FILE, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "S",            ID_FILE_SAVE,           VIRTKEY, CONTROL, NOINVERT
+    "S",            ID_ALT_S,               VIRTKEY, ALT, NOINVERT
+    "S",            ID_GAME_SENDTOALLWORLDS, VIRTKEY, CONTROL, ALT, NOINVERT
+    "S",            ID_GAME_SOUTH,          VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "T",            ID_GAME_TAKE,           VIRTKEY, CONTROL, NOINVERT
+    "T",            ID_ALT_T,               VIRTKEY, ALT, NOINVERT
+    "T",            ID_GAME_TRACE,          VIRTKEY, CONTROL, ALT, NOINVERT
+    "T",            ID_GAME_RESETALLTIMERS, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "U",            ID_DISPLAY_RECALLTEXT,  VIRTKEY, CONTROL, NOINVERT
+    "U",            ID_ALT_U,               VIRTKEY, ALT, NOINVERT
+    "U",            ID_GAME_CONFIGURE_MXPPUEBLO, VIRTKEY, CONTROL, ALT, 
+                                                    NOINVERT
+    "U",            ID_GAME_UP,             VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "U",            ID_HELP_FUNCTIONSWEBPAGE, VIRTKEY, SHIFT, CONTROL, ALT, 
+                                                    NOINVERT
+    "V",            ID_EDIT_PASTE,          VIRTKEY, CONTROL, NOINVERT
+    "V",            ID_ALT_V,               VIRTKEY, ALT, NOINVERT
+    "V",            ID_EDIT_PASTETOMUSH,    VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    VK_ADD,         ID_KEYPAD_PLUS,         VIRTKEY, NOINVERT
+    VK_ADD,         ID_CTRL_KEYPAD_PLUS,    VIRTKEY, CONTROL, NOINVERT
+    VK_BACK,        ID_REPEAT_LAST_WORD,    VIRTKEY, CONTROL, NOINVERT
+    VK_BACK,        ID_EDIT_UNDO,           VIRTKEY, ALT, NOINVERT
+    VK_DECIMAL,     ID_KEYPAD_DOT,          VIRTKEY, NOINVERT
+    VK_DECIMAL,     ID_CTRL_KEYPAD_DOT,     VIRTKEY, CONTROL, NOINVERT
+    VK_DELETE,      ID_EDIT_CUT,            VIRTKEY, SHIFT, NOINVERT
+    VK_DIVIDE,      ID_KEYPAD_SLASH,        VIRTKEY, NOINVERT
+    VK_DIVIDE,      ID_CTRL_KEYPAD_SLASH,   VIRTKEY, CONTROL, NOINVERT
+    VK_DOWN,        ID_TEST_LINEDOWN,       VIRTKEY, CONTROL, NOINVERT
+    VK_DOWN,        ID_ALT_DOWNARROW,       VIRTKEY, ALT, NOINVERT
+    VK_END,         ID_TEST_END,            VIRTKEY, CONTROL, NOINVERT
+    VK_END,         ID_COMMAND_END,         VIRTKEY, ALT, NOINVERT
+    VK_ESCAPE,      ID_KEYS_ESCAPE,         VIRTKEY, NOINVERT
+    VK_F1,          ID_MACRO_F1,            VIRTKEY, NOINVERT
+    VK_F1,          ID_MACRO_CTRL_F1,       VIRTKEY, CONTROL, NOINVERT
+    VK_F1,          ID_CONTEXT_HELP,        VIRTKEY, SHIFT, NOINVERT
+    VK_F1,          ID_MACRO_SHIFT_F1,      VIRTKEY, SHIFT, NOINVERT
+    VK_F10,         ID_MACRO_F10,           VIRTKEY, NOINVERT
+    VK_F10,         ID_MACRO_CTRL_F10,      VIRTKEY, CONTROL, NOINVERT
+    VK_F10,         ID_MACRO_SHIFT_F10,     VIRTKEY, SHIFT, NOINVERT
+    VK_F11,         ID_MACRO_F11,           VIRTKEY, NOINVERT
+    VK_F11,         ID_MACRO_CTRL_F11,      VIRTKEY, CONTROL, NOINVERT
+    VK_F11,         ID_MACRO_SHIFT_F11,     VIRTKEY, SHIFT, NOINVERT
+    VK_F11,         ID_EDIT_DEBUGINCOMINGPACKETS, VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    VK_F12,         ID_MACRO_F12,           VIRTKEY, NOINVERT
+    VK_F12,         ID_MACRO_CTRL_F12,      VIRTKEY, CONTROL, NOINVERT
+    VK_F12,         ID_MACRO_SHIFT_F12,     VIRTKEY, SHIFT, NOINVERT
+    VK_F12,         ID_DEBUG_WORLD_INPUT,   VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    VK_F2,          ID_MACRO_F2,            VIRTKEY, NOINVERT
+    VK_F2,          ID_MACRO_CTRL_F2,       VIRTKEY, CONTROL, NOINVERT
+    VK_F2,          ID_MACRO_SHIFT_F2,      VIRTKEY, SHIFT, NOINVERT
+    VK_F3,          ID_MACRO_F3,            VIRTKEY, NOINVERT
+    VK_F3,          ID_MACRO_CTRL_F3,       VIRTKEY, CONTROL, NOINVERT
+    VK_F3,          ID_MACRO_SHIFT_F3,      VIRTKEY, SHIFT, NOINVERT
+    VK_F4,          ID_MACRO_F4,            VIRTKEY, NOINVERT
+    VK_F4,          ID_MACRO_SHIFT_F4,      VIRTKEY, SHIFT, NOINVERT
+    VK_F5,          ID_MACRO_F5,            VIRTKEY, NOINVERT
+    VK_F5,          ID_MACRO_CTRL_F5,       VIRTKEY, CONTROL, NOINVERT
+    VK_F5,          ID_MACRO_SHIFT_F5,      VIRTKEY, SHIFT, NOINVERT
+    VK_F6,          ID_MACRO_F6,            VIRTKEY, NOINVERT
+    VK_F6,          ID_MACRO_CTRL_F6,       VIRTKEY, CONTROL, NOINVERT
+    VK_F6,          ID_MACRO_SHIFT_F6,      VIRTKEY, SHIFT, NOINVERT
+    VK_F7,          ID_MACRO_F7,            VIRTKEY, NOINVERT
+    VK_F7,          ID_MACRO_CTRL_F7,       VIRTKEY, CONTROL, NOINVERT
+    VK_F7,          ID_MACRO_SHIFT_F7,      VIRTKEY, SHIFT, NOINVERT
+    VK_F8,          ID_MACRO_F8,            VIRTKEY, NOINVERT
+    VK_F8,          ID_MACRO_CTRL_F8,       VIRTKEY, CONTROL, NOINVERT
+    VK_F8,          ID_MACRO_SHIFT_F8,      VIRTKEY, SHIFT, NOINVERT
+    VK_F9,          ID_MACRO_F9,            VIRTKEY, NOINVERT
+    VK_F9,          ID_MACRO_CTRL_F9,       VIRTKEY, CONTROL, NOINVERT
+    VK_F9,          ID_MACRO_SHIFT_F9,      VIRTKEY, SHIFT, NOINVERT
+    VK_HOME,        ID_TEST_START,          VIRTKEY, CONTROL, NOINVERT
+    VK_HOME,        ID_COMMAND_HOME,        VIRTKEY, ALT, NOINVERT
+    VK_INSERT,      ID_EDIT_COPY,           VIRTKEY, CONTROL, NOINVERT
+    VK_INSERT,      ID_EDIT_PASTE,          VIRTKEY, SHIFT, NOINVERT
+    VK_MULTIPLY,    ID_KEYPAD_STAR,         VIRTKEY, NOINVERT
+    VK_MULTIPLY,    ID_CTRL_KEYPAD_STAR,    VIRTKEY, CONTROL, NOINVERT
+    VK_NEXT,        ID_TEST_PAGEDOWN,       VIRTKEY, NOINVERT
+    VK_NEXT,        ID_TEST_PAGEDOWN,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD0,     ID_KEYPAD_0,            VIRTKEY, NOINVERT
+    VK_NUMPAD0,     ID_CTRL_KEYPAD_0,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD1,     ID_KEYPAD_1,            VIRTKEY, NOINVERT
+    VK_NUMPAD1,     ID_CTRL_KEYPAD_1,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD2,     ID_KEYPAD_2,            VIRTKEY, NOINVERT
+    VK_NUMPAD2,     ID_CTRL_KEYPAD_2,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD3,     ID_KEYPAD_3,            VIRTKEY, NOINVERT
+    VK_NUMPAD3,     ID_CTRL_KEYPAD_3,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD4,     ID_KEYPAD_4,            VIRTKEY, NOINVERT
+    VK_NUMPAD4,     ID_CTRL_KEYPAD_4,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD5,     ID_KEYPAD_5,            VIRTKEY, NOINVERT
+    VK_NUMPAD5,     ID_CTRL_KEYPAD_5,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD6,     ID_KEYPAD_6,            VIRTKEY, NOINVERT
+    VK_NUMPAD6,     ID_CTRL_KEYPAD_6,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD7,     ID_KEYPAD_7,            VIRTKEY, NOINVERT
+    VK_NUMPAD7,     ID_CTRL_KEYPAD_7,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD8,     ID_KEYPAD_8,            VIRTKEY, NOINVERT
+    VK_NUMPAD8,     ID_CTRL_KEYPAD_8,       VIRTKEY, CONTROL, NOINVERT
+    VK_NUMPAD9,     ID_KEYPAD_9,            VIRTKEY, NOINVERT
+    VK_NUMPAD9,     ID_CTRL_KEYPAD_9,       VIRTKEY, CONTROL, NOINVERT
+    VK_PRIOR,       ID_TEST_PAGEUP,         VIRTKEY, NOINVERT
+    VK_PRIOR,       ID_TEST_PAGEUP,         VIRTKEY, CONTROL, NOINVERT
+    VK_RETURN,      ID_GAME_PREFERENCES,    VIRTKEY, ALT, NOINVERT
+    VK_SPACE,       ID_DISPLAY_FREEZEOUTPUT, VIRTKEY, CONTROL, NOINVERT
+    VK_SPACE,       ID_EDIT_FLIPTONOTEPAD,  VIRTKEY, CONTROL, ALT, NOINVERT
+    VK_SUBTRACT,    ID_KEYPAD_DASH,         VIRTKEY, NOINVERT
+    VK_SUBTRACT,    ID_CTRL_KEYPAD_DASH,    VIRTKEY, CONTROL, NOINVERT
+    VK_TAB,         ID_KEYS_TAB,            VIRTKEY, NOINVERT
+    VK_TAB,         ID_COMPLETE_FUNCTION,   VIRTKEY, SHIFT, NOINVERT
+    VK_UP,          ID_TEST_LINEUP,         VIRTKEY, CONTROL, NOINVERT
+    VK_UP,          ID_ALT_UPARROW,         VIRTKEY, ALT, NOINVERT
+    "W",            ID_GAME_WHISPER,        VIRTKEY, CONTROL, NOINVERT
+    "W",            ID_EDIT_NOTESWORKAREA,  VIRTKEY, CONTROL, ALT, NOINVERT
+    "W",            ID_GAME_WEST,           VIRTKEY, SHIFT, CONTROL, 
+                                                    NOINVERT
+    "W",            ID_WEB_PAGE,            VIRTKEY, SHIFT, CONTROL, ALT, 
+                                                    NOINVERT
+    "X",            ID_EDIT_CUT,            VIRTKEY, CONTROL, NOINVERT
+    "X",            ID_ALT_X,               VIRTKEY, ALT, NOINVERT
+    "Y",            ID_ALT_Y,               VIRTKEY, ALT, NOINVERT
+    "Z",            ID_EDIT_CTRL_Z,         VIRTKEY, CONTROL, NOINVERT
+    "Z",            ID_ALT_Z,               VIRTKEY, ALT, NOINVERT
+END

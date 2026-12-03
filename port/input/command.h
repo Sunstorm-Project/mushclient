@@ -1,7 +1,10 @@
 // Native edit-control boundary for original CSendView command behavior.
 #pragma once
+#include "input_command_ids.h"
 struct CommandEditor {
     CString text;int first=0,last=0,caret=0;
+    // CEdit replacement delivers EN_CHANGE even for programmatic insertion.
+    std::function<void()> onReplace;
     std::function<void(CommandEditor &)> onRead;
     std::function<void(const CommandEditor &)> onWrite;
     void Read(){if(onRead)onRead(*this);}
@@ -14,14 +17,14 @@ struct CommandEditor {
         a=std::min(a,length);b=b<0?length:std::min(b,length);
         first=std::min(a,b);last=std::max(a,b);caret=b;Write();}
     void ReplaceSel(LPCTSTR value,BOOL=TRUE){Read();CString insert=value;
-        text=text.Left(first)+insert+text.Mid(last);first=last=caret=first+insert.GetLength();Write();}
+        text=text.Left(first)+insert+text.Mid(last);first=last=caret=first+insert.GetLength();Write();if(onReplace)onReplace();}
 };
 inline CString GetText(CommandEditor &editor){CString text;editor.GetWindowText(text);return text;}
 class NativeCommandView {
     WorldOptions *document;
 public:
     #include "command_status.h"
-    explicit NativeCommandView(WorldOptions *doc):document(doc){}
+    explicit NativeCommandView(WorldOptions *doc):document(doc){editor.onReplace=[this]{OnChange();};}
     WorldOptions *GetDocument(){return document;}
     CommandEditor editor;
     CommandEditor &GetEditCtrl(){return editor;}
@@ -35,6 +38,9 @@ public:
     std::function<void()> onLayout,onWrap,onUnpause;
     bool ConfirmReplace(const CString &text){return onConfirm&&onConfirm(text);}
     void OnChange(){m_bChanged=true;if(onLayout)onLayout();NotifyPluginCommandChanged();if(onWrap)onWrap();}
+    void SendMacro(int);
+    BOOL OnMacroCommand(UINT);
+    BOOL OnKeypadCommand(UINT);
     void NotifyPluginCommandChanged();
     void AddToCommandHistory(const CString &);
     void SetCommand(LPCTSTR);

@@ -10,3 +10,10 @@ this original hierarchy, captions and symbolic command names into a toolkit-inde
 build time. The direct Motif shell consumes that table.
 Unsupported commands are disabled; native update handlers enable implemented
 commands according to the current world, connection and input selection.
+
+`world-accelerators.rc` is the unchanged `IDR_MUSHCLTYPE` accelerator block
+from the same pinned resource and blob above. `stage-input-keys.py` translates
+the 82 bindings handled by the original macro/keypad routines to X11 key
+symbols and modifiers. Other accelerator actions remain separate integration
+work. Keypad navigation aliases preserve physical keypad identity with NumLock
+disabled; desktop/window-manager grabs remain controlled by the user's CDE setup.

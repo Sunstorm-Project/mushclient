@@ -48,6 +48,7 @@
 
 #include "../solaris/startup.h"
 #include "world_menu.h"
+#include "input_keys.h"
 
 void CMUSHclientDoc::SendPacket(const char *data,int size) {
     if(size>0&&m_pWireWriter)m_pWireWriter(m_pWireContext,data,size);
@@ -230,6 +231,21 @@ public:
         XtAddEventHandler(input,KeyPressMask,False,[](Widget,XtPointer p,XEvent *event,Boolean *dispatch){
             auto *a=static_cast<Client*>(p);if(!a->world||event->type!=KeyPress)return;
             KeySym key=XLookupKeysym(&event->xkey,0);unsigned state=event->xkey.state;
+            // Index zero retains keypad identity even with NumLock disabled.
+            switch(key){case XK_KP_Insert:key=XK_KP_0;break;case XK_KP_End:key=XK_KP_1;break;
+            case XK_KP_Down:key=XK_KP_2;break;case XK_KP_Next:key=XK_KP_3;break;
+            case XK_KP_Left:key=XK_KP_4;break;case XK_KP_Begin:key=XK_KP_5;break;
+            case XK_KP_Right:key=XK_KP_6;break;case XK_KP_Home:key=XK_KP_7;break;
+            case XK_KP_Up:key=XK_KP_8;break;case XK_KP_Prior:key=XK_KP_9;break;
+            case XK_KP_Delete:key=XK_KP_Decimal;break;}
+            for(const auto &binding:inputKeys){
+                if(binding.key==key&&binding.modifiers==(state&(ControlMask|ShiftMask|Mod1Mask))){
+                    if(a->telnet)a->world->m_bNoEcho=a->telnet->m_bNoEcho;
+                    if(binding.keypad)a->world->commandView.OnKeypadCommand(binding.command);
+                    else a->world->commandView.OnMacroCommand(binding.command);
+                    *dispatch=False;a->refreshMenus();return;
+                }
+            }
             if((key==XK_Up||key==XK_Down)&&!(state&(ControlMask|ShiftMask))){
                 auto &view=a->world->commandView;
                 if(key==XK_Up){if(state&Mod1Mask)view.OnAltUparrow();else view.OnKeysPrevcommand();}

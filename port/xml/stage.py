@@ -238,6 +238,19 @@ view_methods=view_methods.replace(confirm,'if (!ConfirmReplace(strMsg))')
 view_methods+=between('sendvw.cpp','void CSendView::OnAltDownarrow()', 'void CSendView::OnEditSelectAll()')
 view_methods+=between('sendvw.cpp','void CSendView::AddToCommandHistory (','void CSendView::OnRepeatLastWord()')
 view_methods+=between('sendvw.cpp','void CSendView::NotifyPluginCommandChanged ()','  }  // end of CSendView::NotifyPluginCommandChanged')+'  }  // end of CSendView::NotifyPluginCommandChanged'
+macro_methods=between('sendvw.cpp','void CSendView::SendMacro (','void CSendView::OnGameDown()')
+macro_methods+=between('sendvw.cpp','BOOL CSendView::OnKeypadCommand(', 'void CSendView::OnWindowMinimize()')
+macro_methods+=between('sendvw.cpp','BOOL CSendView::OnMacroCommand(', 'void CSendView::OnEditGotomatchingbrace()')
+command_ids=sorted(set(re.findall(r'\bID_\w+',macro_methods)))
+resource=read('resource.h')
+ids=[]
+for name in command_ids:
+    value=re.search(r'^#define\s+'+name+r'\s+(\d+)',resource,re.M)
+    assert value,name
+    ids.append('constexpr unsigned '+name+'='+value.group(1)+';')
+(out/'input_command_ids.h').write_text('#pragma once\nnamespace inputids {\n'+'\n'.join(ids)+'\n}\n')
+macro_methods=re.sub(r'\bID_\w+',lambda m:'inputids::'+m.group(0),macro_methods)
+view_methods+='\n'+macro_methods
 view_methods=view_methods.replace('CSendView::','NativeCommandView::').replace('ASSERT_VALID(pDoc);','assert(pDoc);')
 chunks += ['#include <cassert>\n#define BSTR CString\n#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+command_methods+'\n'+view_methods+'\n#undef COleVariant\n#undef COleSafeArray\n#undef BSTR\n']
 constructor='''

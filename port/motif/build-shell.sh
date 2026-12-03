@@ -14,6 +14,7 @@ python3 "$root/port/time/stage.py" "$core"
 python3 "$root/port/lua/stage.py" "$core"
 CC="$CC" AR="$AR" CPPFLAGS="-I$SYSROOT/opt/sst/include" CFLAGS="$COMMON_CFLAGS" sh "$root/port/lua/build-lua.sh" /opt/output/lua
 python3 "$root/port/resources/stage-menu.py" "$core/world_menu.h"
+python3 "$root/port/resources/stage-input-keys.py" "$core/input_keys.h" "$core/input_command_ids.h"
 cp "$root/telnet_phases.cpp" "$stage/"
 cp "$root/port/telnet/doc.h" "$stage/"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre

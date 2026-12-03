@@ -426,7 +426,25 @@ the original sequential/partial recall routines. The original command/history
 Lua wrappers and plugin command-changed notifications share the actual Motif
 text widget. The edit boundary converts Motif locale-character positions to
 original string byte offsets and preserves the active caret for reverse
-selections. Input wrapping/layout, completion, macros and keypad remain pending.
+selections. Input wrapping/layout and completion remain pending. Original macro send/replace/insert and keypad execution are connected as described below.
+
+Macro and keypad execution reuse the original `SendMacro`, `OnMacroCommand`
+and `OnKeypadCommand` bodies. This retains macro send/replace/insert modes,
+typing confirmation, history preferences and temporary auto-say suppression.
+Enabled keypad commands execute without command history; disabled keypad keys
+insert their literal digits/operators. The native shell translates the 82
+macro/keypad bindings from the pinned original accelerator resource, including
+Control/Shift function keys and Control keypad variants. NumLock navigation
+aliases map to the physical keypad. Other accelerators and menu actions remain
+separate pending work. `macro-fixture.mcl` exercises native editing macros and
+literal keypad input using the input fixture's plugin markers. The edit adapter
+emits the original change notification after programmatic selection replacement,
+so insertion macros update plugin callbacks and the changed-typing state.
+All fourteen core regressions passed on Solaris 7 SPARC QEMU after this
+change. The live CDE fixture passed plain/Control/Shift function-key macros,
+normal/Control literal keypad input and a NumLock modifier state, with plugin
+change notifications checked after each action. Both diagnostic windows were
+closed normally and confirmed absent from the X window tree.
 
 `port/tests/input-api.h` runs with the script regression. The native runtime
 fixture `port/tests/input-fixture.mcl` includes `input-fixture.xml`; set
@@ -445,12 +463,12 @@ serialized; opening a world never overwrites it or discards unported sections.
 
 Next original components to connect:
 
-* Remaining command-view behavior: macro/keypad integration, completion,
+* Remaining command-view behavior: dynamic accelerators, completion,
   input layout and full editing behavior.
 * Complete original display/receive processing, reflow, selection,
   search, output-font handling and trigger integration around the now-active
   original ANSI/line/style model.
-* Macro execution and complete lossless document-save acceptance.
+* Complete lossless document-save acceptance.
 * Existing Lua/plugin engine and native adapters for its platform services.
 * Audio/MSP, miniwindows/graphics, MXP, chat and the remaining scripting APIs.
   See [the source-based functionality audit](FEATURES.md) for their dependencies.

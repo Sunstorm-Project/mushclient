@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <world defaults="y" name="Original Macro Runtime Test" id="555555555555555555555555" keypad_enable="n"/>
+ <macros>
+  <macro name="F2" type="insert"><send>plain</send></macro>
+  <macro name="F2+Ctrl" type="insert"><send>control</send></macro>
+  <macro name="F2+Shift" type="replace"><send>shift</send></macro>
+ </macros>
+ <include name="$WORLDDIR/input-fixture.xml" plugin="y"/>
+</muclient>
