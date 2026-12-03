@@ -158,7 +158,26 @@ public:
     }
     static CTime GetCurrentTime() { return CTime(std::time(nullptr)); }
     CTime(std::time_t t):value(t){}
-    CString Format(const char *format) const { char buf[128]; auto t=std::localtime(&value); if(!t||!std::strftime(buf,sizeof buf,format,t))return ""; return buf; }
+    CString Format(const char *format) const {
+        auto time = std::localtime(&value);
+        if (!time) return "";
+        std::string nativeFormat;
+        for (const char *p = format; *p; ++p) {
+            if (*p == '%' && p[1] == '%') {
+                nativeFormat += "%%";
+                ++p;
+            } else if (*p == '%' && p[1] == '#' && p[2] == 'I') {
+                // MFC uses an unpadded 12-hour clock for session headers.
+                nativeFormat += std::to_string((time->tm_hour + 11) % 12 + 1);
+                p += 2;
+            } else {
+                nativeFormat += *p;
+            }
+        }
+        char buffer[128];
+        if (!std::strftime(buffer, sizeof buffer, nativeFormat.c_str(), time)) return "";
+        return buffer;
+    }
     std::time_t GetTime() const { return value; }
     bool operator==(const CTime &other) const{return value==other.value;}
     bool operator!=(const CTime &other) const{return !(*this==other);}

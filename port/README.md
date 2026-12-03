@@ -515,8 +515,10 @@ omit the line from the log, before native output omission removes its storage.
 Notes use their own read-only paragraph view so logging a note from a trigger
 callback does not replace the active trigger paragraph. Command logging and raw
 receive logging retain their original separate paths; raw mode bypasses the
-formatted command/output/note paths. All fourteen core suites passed on Solaris 7 SPARC QEMU. Automatic log startup, the native Log Session dialog and retrospective
-capture remain pending; this is not complete logging parity.
+formatted command/output/note paths. All fourteen core suites passed on Solaris 7 SPARC QEMU. The connection handler runs the original automatic log startup before world and
+plugin connect callbacks. The MFC time adapter expands the unpadded 12-hour
+field in the session header. The native Log Session dialog and retrospective
+capture remain pending.
 
 `port/tests/logging-api.h` checks the API lifecycle, substitutions, append,
 HTML escaping, output omission, notes and binary writes in the script regression.
@@ -530,6 +532,11 @@ checks Telnet/ANSI bytes, plain suffix and the raw copy of a line omitted from
 formatted logging, while excluding notes and postamble. Both live runs passed
 on Solaris CDE, disconnected normally and closed their diagnostic windows.
 These checks are separate from screenshot and physical acceptance.
+
+To check automatic logging with the same loopback peer, open
+`auto-logging-fixture.mcl` with `MUSHCLIENT_TEST_LOG_MODE=auto` and set the
+marker directory to the absolute path of `markers` under the launch directory.
+The plugin checks the open log and its header during the connect callback.
 
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.

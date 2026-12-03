@@ -300,6 +300,7 @@ public:
     long OpenLog(LPCTSTR,BOOL);long CloseLog();long FlushLog();long WriteLog(LPCTSTR);
     BOOL IsLogOpen();
     void LogLineInHTMLcolour(POSITION,CLineList &);
+    void StartAutomaticLog();
     void LogNoteParagraph(CLineList &);
     long SetVariable(LPCTSTR,LPCTSTR);
     long DeleteVariable(LPCTSTR);

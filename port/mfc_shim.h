@@ -18,6 +18,7 @@ using WCHAR = wchar_t;
 using LPCTSTR = const char *;
 constexpr BOOL TRUE = 1;
 constexpr BOOL FALSE = 0;
+constexpr UINT MB_ICONINFORMATION = 0x40;
 constexpr UINT MB_ICONEXCLAMATION = 0x30;
 
 class CString {

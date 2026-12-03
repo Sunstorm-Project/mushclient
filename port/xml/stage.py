@@ -264,6 +264,8 @@ logging=re.sub(r'^#include[^\n]*\n','',read('scripting/methods/methods_logging.c
 logging+=between('doc.cpp','void CMUSHclientDoc::WriteToLog (const char *','void CMUSHclientDoc::OnGameWraplines()')
 logging+=between('doc.cpp','CString CMUSHclientDoc::FormatTime (','void CMUSHclientDoc::OnFilePlugins()')
 logging+=between('doc.cpp','void CMUSHclientDoc::LogCommand (','  } // end of LogCommand')+'  } // end of LogCommand\n'
+auto_log=between('doc.cpp','// auto log if necessary','// ask for password if necessary, and send connection string')
+logging+='\nvoid CMUSHclientDoc::StartAutomaticLog() {\n'+auto_log+'}\n'
 assert logging.count('working_dir')==2
 assert logging.count('TCHAR *')==1 and logging.count('_tcsftime')==1
 logging=logging.replace('working_dir','App.m_strWorkingDirectory').replace('TCHAR *','char *').replace('_tcsftime','std::strftime')

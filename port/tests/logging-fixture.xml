@@ -12,7 +12,8 @@
  </triggers>
  <script><![CDATA[
 local folder=assert(os.getenv('MUSHCLIENT_TEST_MARKER_DIR'))
-local raw=os.getenv('MUSHCLIENT_TEST_LOG_MODE')=='raw'
+local mode=os.getenv('MUSHCLIENT_TEST_LOG_MODE')
+local raw=mode=='raw'
 local filename=folder..(raw and '/raw.log' or '/formatted.log')
 local function write(name,text)
  local file=assert(io.open(folder..'/'..name,'wb'));file:write(text or 'ok');file:close()
@@ -30,7 +31,15 @@ OnPluginConnect=checked(function()
  assert(SetAlphaOption('log_line_preamble_notes','N:')==0)
  assert(SetAlphaOption('log_file_postamble','END %N')==0)
  assert(SetOption('log_raw',raw)==0)
- assert(OpenLog(filename,false)==0)
+ if mode=='auto' then
+  assert(IsLogOpen() and FlushLog()==0)
+  local file=assert(io.open(filename,'rb'));local header=file:read('*a');file:close()
+  assert(header:find('BEGIN Original Logging Runtime Test\nSession',1,true))
+  assert(header:find('<br>\nOriginal Logging Runtime Test - ',1,true))
+  assert(header:find('<br><br>',1,true))
+ else
+  assert(OpenLog(filename,false)==0)
+ end
  Note('<startup note>')
  write('connected')
 end)

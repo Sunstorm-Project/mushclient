@@ -20,6 +20,12 @@ static void testLoggingApi(){
  doc.m_strLogFilePostamble="";doc.m_strAutoLogFileName=path.c_str();
  run("assert(OpenLog('',true)==0 and WriteLog('second')==0 and CloseLog()==0)");
  require(content().find("next\nsecond\n")!=std::string::npos,"automatic filename and append mode");
+ require(CTime(2020,1,5,3,4,0).Format("%#I:%M %%#I")=="3:04 %#I","automatic log uses unpadded hour and preserves literal percent");
+ doc.m_strLogFilePreamble="begin%n%N";doc.m_bLogHTML=true;
+ doc.StartAutomaticLog();require(doc.IsLogOpen() && doc.CloseLog()==eOK,"automatic session log lifecycle");
+ auto automatic=content();
+ require(automatic.find("second\nbegin\nTest &amp; World\n<br>\nTest &amp; World - ")!=std::string::npos &&
+         automatic.find("<br><br>")!=std::string::npos,"automatic log appends HTML session header");
  require(doc.OpenLog(path.c_str(),false)==eOK,"command log open");
  doc.m_log_input=true;doc.m_bLogHTML=true;doc.m_bLogInColour=false;
  doc.m_strLogLinePreambleInput="[";doc.m_strLogLinePostambleInput="]";
