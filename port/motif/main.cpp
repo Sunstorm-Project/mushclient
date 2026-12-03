@@ -383,6 +383,7 @@ public:
             CXMLelement *parent=FindNode(xml->m_xmlRoot,"muclient");if(!parent)parent=&xml->m_xmlRoot;
             if(FindNode(*parent,"plugin"))ThrowErrorException("Plugin not expected here. Use a world file.");
             next->Load_General_XML(*parent,0);next->Load_Triggers_XML(*parent,0,0);next->Load_Aliases_XML(*parent,0,0);next->Load_Variables_XML(*parent,0,0);next->Load_Colours_XML(*parent,0);next->Load_Timers_XML(*parent,0,0);
+            next->Load_Macros_XML(*parent,0);next->Load_Keypad_XML(*parent,0);next->Load_Printing_XML(*parent,0);
             closeScriptWorld();disconnect();if(world)world->DisableScripting();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;telnet.reset(new CMUSHclientDoc);pending.clear();world=std::move(next);tree=std::move(xml);worldPath=path;bind();
             address=world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
             append("World loaded: "+path);for(const auto &error:world->errors)append(error);for(const auto &n:world->importNotes)append(n.second);

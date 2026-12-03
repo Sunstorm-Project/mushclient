@@ -58,6 +58,8 @@ constants+='\n'+''.join('using ::'+name+';\n' for name in ['BLACK','RED','GREEN'
 for define in re.findall(r'^#define\s+XML_\w+[^\n]*',read('doc.h'),re.M):constants+='\n'+define
 for define in re.findall(r'^#define\s+TRIGGER_MATCH_\w+[^\n]*',read('OtherTypes.h'),re.M):constants+='\n'+define
 (out/'world_constants.h').write_text('#pragma once\n'+constants+'\n#include "scripting/errors.h"\n')
+with (out/'world_constants.h').open('a') as file:
+    file.write('\n'.join(re.findall(r'^#define FONT_\w+[^\n]*',read('genprint.h'),re.M))+'\n')
 automation_types=between('OtherTypes.h','class CAlias : public CObject','//  CTimer')
 (out/'timer_types.h').write_text(between('OtherTypes.h','class CTimer : public CObject','//  CVariable'))
 (out/'automation_types.h').write_text('// Original alias, trigger and variable data model.\n'+automation_types+between('OtherTypes.h','class CVariable : public CObject','//  CMud')+between('OtherTypes.h','// for storing map directions, and inverses of them','/*'))
@@ -86,6 +88,7 @@ chunks=[options,
 a=read('scriptingoptions.cpp');start=a.index('void CMUSHclientDoc::SetAlphaDefaults (');end=a.index('// end of CMUSHclientDoc::SetAlphaDefaults',start)
 chunks[13]=a[start:end+len('// end of CMUSHclientDoc::SetAlphaDefaults')]
 chunks += [
+ between('xml/xml_serialize.cpp','#define COMPARE_MEMORY(arg)','void SeeIfBase64 ('),
  between('doc.cpp','void CMUSHclientDoc::setupstrings (','// end of CMUSHclientDoc::setupstrings')+'// end of CMUSHclientDoc::setupstrings',
  between('evaluate.cpp','BOOL CMUSHclientDoc::EvaluateCommand (','// wildcard fixer'),
  between('evaluate.cpp','bool CMUSHclientDoc::ProcessOneAliasSequence (','// ==============================================================================='),
@@ -132,6 +135,11 @@ timer_tick=between('timers.cpp','void CMUSHclientDoc::CheckTimers ()','void CMUS
 assert timer_tick.count('Frame.SetStatusMessage (Translate ("Reconnecting ..."));')==1
 timer_tick=timer_tick.replace('Frame.SetStatusMessage (Translate ("Reconnecting ..."));','PortStatusMessage ("Reconnecting ...");')
 chunks += [
+ between('dialogs/world_prefs/prefspropertypages.cpp','CString strMacroDescriptions [MACRO_COUNT] =','CString strKeypadNames [eKeypad_Max_Items] ='),
+ between('dialogs/world_prefs/prefspropertypages.cpp','CString strKeypadNames [eKeypad_Max_Items] =','/////////////////////////////////////////////////////////////////////////////'),
+ between('xml/xml_load_world.cpp','UINT CMUSHclientDoc::Load_Macros_XML','UINT CMUSHclientDoc::Load_Variables_XML'),
+ between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Macros_XML','void CMUSHclientDoc::Save_Colours_XML'),
+ between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_One_Keypad_XML','void CMUSHclientDoc::Save_Includes_XML'),
  'unsigned long CTimer::nNextCreateSequence = 0;',
  between('timers.cpp','void CMUSHclientDoc::ResetOneTimer (','void CMUSHclientDoc::CheckTimerList ('),timer_check,timer_tick,
  between('timers.cpp','void CMUSHclientDoc::OnGameResetalltimers()','void CMUSHclientDoc::OnUpdateGameResetalltimers'),
@@ -143,6 +151,7 @@ chunks += [
  between('ProcessPreviousLine.cpp','void CMUSHclientDoc::ProcessOneTriggerSequence (','// end of CMUSHclientDoc::ProcessOneTriggerSequence')+'// end of CMUSHclientDoc::ProcessOneTriggerSequence',
  between('doc.cpp','bool CMUSHclientDoc::FindStyle (','bool CMUSHclientDoc::CheckConnected'),
  between('xml/xml_load_world.cpp','// colour groups','UINT CMUSHclientDoc::Load_Keypad_XML'),
+ between('xml/xml_load_world.cpp','UINT CMUSHclientDoc::Load_Keypad_XML','void CMUSHclientDoc::Load_Comments_XML'),
  between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Colours_XML','// end of  CMUSHclientDoc::Save_Colours_XML')+'// end of  CMUSHclientDoc::Save_Colours_XML',
  between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours',
 ]
@@ -151,6 +160,8 @@ WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);
  for(unsigned i=0;AlphaOptionsTable[i].pName;++i) m_AlphaConfiguration.emplace_back(new AlphaConfiguration);
  ::Generate256colours();SetDefaultAnsiColours(m_normalcolour,m_boldcolour);SetDefaultCustomColours(m_customtext,m_customback);
+ for(unsigned i=0;i<8;++i){m_nNormalPrintStyle[i]=0;m_nBoldPrintStyle[i]=FONT_BOLD;}
+ for(unsigned i=0;i<MACRO_COUNT;++i)m_macro_type[i]=SEND_NOW;
  setupstrings();LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''

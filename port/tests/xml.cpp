@@ -37,6 +37,10 @@ int main(int argc,char **argv) {
         const unsigned char utf16[]={0xe9,0,0x3d,0xd8,0,0xde};
         char utf8[6];require(WideCharToMultiByte(CP_UTF8,0,utf16,3,utf8,6,nullptr,nullptr)==6,"UTF-16 conversion length");
         require(std::string(utf8,6)=="\xc3\xa9\xf0\x9f\x98\x80","UTF-16LE to UTF-8");
+        const unsigned char terminated[]={0xe9,0,0x3d,0xd8,0,0xde,0,0};char terminatedOut[7];
+        require(WideCharToMultiByte(CP_UTF8,0,terminated,-1,terminatedOut,7,nullptr,nullptr)==7,
+                "terminated UTF-16 conversion includes trailing null");
+        require(std::string(terminatedOut,7)==std::string("\xc3\xa9\xf0\x9f\x98\x80\0",7),"terminated UTF-16 bytes");
         CString encoded="PG11Y2xpZW50Lz4=";SeeIfBase64(encoded);require(encoded=="<muclient/>","original base64 XML decoding");
         for(const char *bad:{"<muclient><world></muclient>","<muclient a='1' a='2'/>","<muclient>&unknown;</muclient>"}) {
             {std::ofstream f(argv[1]);f<<bad;}

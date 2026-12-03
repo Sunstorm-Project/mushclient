@@ -7,7 +7,7 @@ not establish functional parity. The distribution package remains disabled.
 
 | Area | Original source | Native port state / remaining work |
 | --- | --- | --- |
-| World XML | `xml/`, `scriptingoptions.cpp` | Original parser/options, aliases/triggers/variables loaded. Original palette load/save tested. Original timers now load/save. Includes, macros, keypad and other sections remain. Whole-world Save disabled until lossless. |
+| World XML | `xml/`, `scriptingoptions.cpp` | Original parser/options, aliases/triggers/variables, palettes and timers load/save tested. Original macros, keypad and printing-style sections now load and roundtrip; macro/keypad execution and printing remain separate pending features. Native archive file I/O and original XML detection support plugin-loader integration. Includes/plugin sections and whole-world orchestration remain. Whole-world Save disabled until lossless. |
 | Connections | `worldsock.cpp`, `doc.cpp` | Native nonblocking IPv4 TCP boundary works. TLS, proxies, compressed receive/inflate and complete connection lifecycle remain. MCCP explicitly declined. |
 | Telnet | `telnet_phases.cpp` | Original negotiation handlers active for supported options; NAWS/TTYPE tested. Plugin callbacks, full charset conversion and dynamic terminal geometry remain. |
 | Output and ANSI | `ansi.cpp`, `Line.cpp`, `doc.cpp`, `OtherTypes.h` | Original ANSI/style/line and AddToLine wrapping active; packet-split regressions and native colour/style/word-wrap rendering checked. Original Note/Tell and newline colour selection share the output model with note/echo delivery. Saved MUD ANSI state is isolated from note/trigger styles. Reflow, full display processing, text selection/search/copy, output fonts and notifications remain. |

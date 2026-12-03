@@ -12,8 +12,13 @@ CMUSHclientApp::CMUSHclientApp() { MXP_LoadEntities(); MXP_LoadColours(); }
     va_list ap; va_start(ap,format); CString message; message.FormatV(format,ap); va_end(ap);
     throw new CException(message.str());
 }
+[[noreturn]] void ThrowFileException(const char *format,...) {
+    va_list ap;va_start(ap,format);CString message;message.FormatV(format,ap);va_end(ap);
+    throw new CFileException(message.str());
+}
 int WideCharToMultiByte(unsigned cp,unsigned,LPCWSTR bytes,int count,char *out,int capacity,const char*,BOOL*) {
-    if(cp!=CP_UTF8||!bytes||count<0) return 0;
+    if(cp!=CP_UTF8||!bytes||count < -1) return 0;
+    if(count==-1){count=0;while(bytes[2*count]||bytes[2*count+1])++count;++count;}
     std::string encoded;
     for(int i=0;i<count;++i) {
         unsigned c=bytes[2*i]|(unsigned(bytes[2*i+1])<<8);

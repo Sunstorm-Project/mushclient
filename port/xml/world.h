@@ -18,10 +18,21 @@ namespace mushworld {
 
 class CArchive {
     std::string data;
+    CFile *file=nullptr;
+    bool storing=true;
 public:
-    void WriteString(const char *text) { data+=text; }
+    enum {load=0,store=1};
+    CArchive()=default;
+    CArchive(CFile *source,unsigned mode):file(source),storing(mode==store){}
+    CFile *GetFile() const{return file;}
+    void WriteString(const char *text) {
+        if(!storing)ThrowErrorException("Cannot write to a loading archive");
+        if(file)file->Write(text,std::strlen(text));else data+=text;
+    }
+    void Flush(){if(file&&storing)file->Flush();}
     const std::string &str() const {return data;}
 };
+bool IsArchiveXML(CArchive &);
 struct NumericConfiguration {bool bInclude=false;long iValue=0;};
 struct AlphaConfiguration {bool bInclude=false;CString sValue;};
 using std::vector;
@@ -145,6 +156,16 @@ public:
     int m_iExecutionDepth=0;
     CString m_macros[MACRO_COUNT],m_keypad[eKeypad_Max_Items];
     unsigned short m_macro_type[MACRO_COUNT]{};
+    int m_nNormalPrintStyle[8]{},m_nBoldPrintStyle[8]{};
+    UINT Load_Macros_XML(CXMLelement &,unsigned long);
+    void Load_One_Macro_XML(CXMLelement &,long,bool,unsigned long);
+    UINT Load_Keypad_XML(CXMLelement &,unsigned long);
+    void Load_One_Key_XML(CXMLelement &,long,bool,unsigned long);
+    UINT Load_Printing_XML(CXMLelement &,unsigned long);
+    void Load_One_Print_Colour_XML(CXMLelement &,long,int,bool,unsigned long);
+    void Save_Macros_XML(CArchive &);void Save_One_Macro_XML(CArchive &,int);
+    void Save_Keypad_XML(CArchive &);void Save_One_Keypad_XML(CArchive &,int);
+    void Save_Printing_XML(CArchive &);
     CString m_strStatusMessage;
     FILE *m_logfile=nullptr;
     NativeScriptEngine *m_ScriptEngine=nullptr;

@@ -113,25 +113,29 @@ public:
  (map).RemoveAll();DELETE_LIST(items); } while(false)
 
 [[noreturn]] void ThrowErrorException(const char *,...);
+[[noreturn]] void ThrowFileException(const char *,...);
 struct CFileStatus;
 class CFile {
     std::FILE *file=nullptr;
     CString path;
 public:
-    enum {modeRead=0,typeBinary=0};
-    CFile(const char *name, unsigned) : file(std::fopen(name,"rb")),path(name) {
-        if(!file)ThrowErrorException("%s: %s",name,std::strerror(errno));
+    enum {modeRead=0,modeWrite=1,modeReadWrite=2,shareDenyWrite=0x20,modeCreate=0x1000,typeBinary=0};
+    CFile(const char *name, unsigned flags) : file(std::fopen(name,(flags&modeCreate)?"w+b":(flags&3)?"r+b":"rb")),path(name) {
+        if(!file)ThrowFileException("%s: %s",name,std::strerror(errno));
     }
     CFile(const CFile &)=delete;
     ~CFile() { if(file) std::fclose(file); }
-    void Close(){if(file){std::FILE *closing=file;file=nullptr;if(std::fclose(closing))ThrowErrorException("File close failed: %s",std::strerror(errno));}}
+    void Close(){if(file){std::FILE *closing=file;file=nullptr;if(std::fclose(closing))ThrowFileException("File close failed: %s",std::strerror(errno));}}
+    void Write(const void *data,UINT size){if(std::fwrite(data,1,size,file)!=size)ThrowFileException("File write failed: %s",std::strerror(errno));}
+    void Flush(){if(std::fflush(file))ThrowFileException("File flush failed: %s",std::strerror(errno));}
+    void SeekToBegin(){if(std::fseek(file,0,SEEK_SET))ThrowFileException("File seek failed: %s",std::strerror(errno));}
     static BOOL GetStatus(const char *,CFileStatus &);
     unsigned long GetLength() const {
-        long here=std::ftell(file); if(here<0||std::fseek(file,0,SEEK_END))throw std::runtime_error("File seek failed");
-        long end=std::ftell(file); if(end<0||std::fseek(file,here,SEEK_SET))throw std::runtime_error("File seek failed");
+        long here=std::ftell(file); if(here<0||std::fseek(file,0,SEEK_END))ThrowFileException("File seek failed: %s",std::strerror(errno));
+        long end=std::ftell(file); if(end<0||std::fseek(file,here,SEEK_SET))ThrowFileException("File seek failed: %s",std::strerror(errno));
         return static_cast<unsigned long>(end);
     }
-    UINT Read(void *data,UINT size) { return static_cast<UINT>(std::fread(data,1,size,file)); }
+    UINT Read(void *data,UINT size) {UINT count=static_cast<UINT>(std::fread(data,1,size,file));if(std::ferror(file))ThrowFileException("File read failed: %s",std::strerror(errno));return count;}
     CString GetFilePath() const { return path; }
 };
 class CTimeSpan {
@@ -210,6 +214,7 @@ public:
         if(context)*context=0; if(size){std::strncpy(out,message.c_str(),size);out[size-1]=0;}return TRUE;
     }
 };
+class CFileException : public CException {public:using CException::CException;};
 [[noreturn]] void ThrowErrorException(const char *,...);
 CString decodeBase64(const char *);
 void SeeIfBase64(CString &);

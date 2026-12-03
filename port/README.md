@@ -124,6 +124,17 @@ those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 The XML, world, command, trigger and timer `.mcl` arguments are disposable scratch filenames, not existing worlds.
 They are overwritten by the regressions.
 
+World XML also imports and serializes original macro names/types, keypad
+bindings and print-style masks. The native client loads these sections, and
+the world regression compares every stored entry after roundtrip. This restores
+their file representation; native macro/keypad execution and printing are still
+pending. Whole-world Save remains disabled while includes/plugins and complete
+world orchestration are unfinished. Native `CArchive` file I/O and the original
+XML detector provide the archive boundary needed by plugin and state loading.
+Tests cover disk writes, file exceptions and ASCII/UTF-8/UTF-16LE detection.
+Null-terminated UTF-16 conversion failed against the previous adapter and
+passes after restoring the original API's trailing-null contract.
+
 Host checks:
 
 ```
