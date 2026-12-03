@@ -1,0 +1,325 @@
+// Solaris 7 shell: native Xt/Motif UI and descriptor-driven socket boundary.
+// Original document, XML, regexp, sender, evaluator and Telnet code stay separate.
+#include <Xm/Xm.h>
+#include <Xm/Protocols.h>
+#include <Xm/Form.h>
+#include <Xm/RowColumn.h>
+#include <Xm/CascadeB.h>
+#include <Xm/PushB.h>
+#include <Xm/ToggleB.h>
+#include <Xm/SeparatoG.h>
+#include <Xm/PanedW.h>
+#include <Xm/DrawingA.h>
+#include <Xm/ScrollBar.h>
+#include <Xm/Text.h>
+#include <Xm/TextF.h>
+#include <Xm/Label.h>
+#include <Xm/LabelG.h>
+#include <Xm/List.h>
+#include <Xm/Frame.h>
+#include <Xm/MessageB.h>
+#include <Xm/SelectioB.h>
+#include <Xm/FileSB.h>
+#include <Xm/CutPaste.h>
+#include <X11/Shell.h>
+#include <X11/Xatom.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <signal.h>
+#include <langinfo.h>
+#include <iconv.h>
+#include <algorithm>
+#include <clocale>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+#include "../telnet/doc.h"
+#include "../xml/world.h"
+#include "../display/ansi_view.h"
+#include "../solaris/startup.h"
+#include "world_menu.h"
+
+void CMUSHclientDoc::SendPacket(const char *data,int size) {
+    if(size>0&&m_pWireWriter)m_pWireWriter(m_pWireContext,data,size);
+}
+namespace {
+using std::string;
+XmString label(const string &s){return XmStringCreateLocalized(const_cast<char*>(s.c_str()));}
+void setLabel(Widget w,const string &s){XmString text=label(s);XtVaSetValues(w,XmNlabelString,text,NULL);XmStringFree(text);}
+string getText(Widget w){char *p=XmIsTextField(w)?XmTextFieldGetString(w):XmTextGetString(w);string s=p?p:"";if(p)XtFree(p);return s;}
+void setText(Widget w,const string &s){if(XmIsTextField(w))XmTextFieldSetString(w,const_cast<char*>(s.c_str()));else XmTextSetString(w,const_cast<char*>(s.c_str()));}
+string encoding(const string &s,const char *from,const char *to) {
+    if(!from||!to||!strcmp(from,to))return s;
+    iconv_t converter=iconv_open(to,from);if(converter==(iconv_t)-1)return s;
+    string result;const char *in=s.data();size_t left=s.size();
+    while(left){char out[1024];char *p=out;size_t room=sizeof out;
+        size_t rc=iconv(converter,&in,&left,&p,&room);result.append(out,p-out);
+        if(rc==(size_t)-1&&errno!=E2BIG){result+='?';++in;--left;}}
+    iconv_close(converter);return result;
+}
+struct Theme {XmFontList explicitFont=nullptr,systemFont=nullptr;};
+void inheritFont(Widget w,bool user=false) {
+    XtResource resources[]={
+        {const_cast<char*>("fontList"),const_cast<char*>("FontList"),const_cast<char*>(XmRFontList),sizeof(XmFontList),XtOffsetOf(Theme,explicitFont),const_cast<char*>(XtRImmediate),nullptr},
+        {const_cast<char*>(user?"userFontList":"systemFontList"),const_cast<char*>(user?"UserFontList":"SystemFontList"),const_cast<char*>(XmRFontList),sizeof(XmFontList),XtOffsetOf(Theme,systemFont),const_cast<char*>(XtRString),const_cast<char*>(user?"-dt-interface user-medium-r-normal-s*-*-*-*-*-*-*-*-*:":"-dt-interface system-medium-r-normal-s*-*-*-*-*-*-*-*-*:")}
+    };
+    Theme t;XtGetApplicationResources(XtIsWidget(w)?w:XtParent(w),&t,resources,XtNumber(resources),NULL,0);
+    if(t.explicitFont||t.systemFont)XtVaSetValues(w,XmNfontList,t.explicitFont?t.explicitFont:t.systemFont,NULL);
+}
+void styleDialog(Widget dialog,const string &title) {
+    XmString text=label(title);XtVaSetValues(dialog,XmNdialogTitle,text,NULL);XmStringFree(text);
+    std::function<void(Widget)> visit=[&](Widget w){
+        bool user=XmIsText(w)||XmIsTextField(w);
+        if(user||XmIsLabel(w)||XmIsLabelGadget(w)||XmIsList(w))inheritFont(w,user);
+        if(XtIsComposite(w)){WidgetList children=nullptr;Cardinal count=0;
+            XtVaGetValues(w,XtNchildren,&children,XtNnumChildren,&count,NULL);
+            for(Cardinal i=0;i<count;++i)visit(children[i]);}
+    };visit(dialog);
+}
+string caption(string s,KeySym *mnemonic=nullptr) {
+    string out;for(size_t i=0;i<s.size();++i){if(s[i]=='&'&&i+1<s.size()){
+        if(s[i+1]=='&'){out+='&';++i;}else if(mnemonic)*mnemonic=static_cast<unsigned char>(s[i+1]);
+    }else out+=s[i];}return out;
+}
+string accelerator(string s) {
+    string modifiers;size_t pos;
+    while((pos=s.find('+'))!=string::npos){string word=s.substr(0,pos);s.erase(0,pos+1);
+        if(word=="Ctrl")modifiers+="Ctrl ";else if(word=="Alt")modifiers+="Alt ";else if(word=="Shift")modifiers+="Shift ";else return "";}
+    if(s=="PageUp")s="Prior";else if(s=="PageDown")s="Next";else if(s=="Space")s="space";else if(s=="Enter")s="Return";else if(s=="Backspace")s="BackSpace";
+    if(s.size()==1)s[0]=toupper(static_cast<unsigned char>(s[0]));
+    return modifiers+"<Key>"+s;
+}
+struct Choice {std::function<void()> yes;};
+void message(Widget parent,const string &text) {
+    Widget dialog=XmCreateInformationDialog(parent,const_cast<char*>("message"),NULL,0);
+    XmString str=label(text);XtVaSetValues(dialog,XmNmessageString,str,NULL);XmStringFree(str);
+    XtUnmanageChild(XmMessageBoxGetChild(dialog,XmDIALOG_CANCEL_BUTTON));XtUnmanageChild(XmMessageBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+    XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);styleDialog(dialog,"MUSHclient");XtManageChild(dialog);
+}
+void question(Widget parent,const string &text,std::function<void()> yes) {
+    Widget dialog=XmCreateQuestionDialog(parent,const_cast<char*>("question"),NULL,0);auto *choice=new Choice{std::move(yes)};
+    XmString str=label(text);XtVaSetValues(dialog,XmNmessageString,str,NULL);XmStringFree(str);
+    XtUnmanageChild(XmMessageBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+    XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer){auto fn=static_cast<Choice*>(p)->yes;XtDestroyWidget(w);fn();},choice);
+    XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);
+    XtAddCallback(dialog,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){delete static_cast<Choice*>(p);},choice);styleDialog(dialog,"MUSHclient");XtManageChild(dialog);
+}
+struct Prompt {std::function<void(string)> done;};
+void prompt(Widget parent,const string &title,const string &initial,std::function<void(string)> done) {
+    Widget dialog=XmCreatePromptDialog(parent,const_cast<char*>("prompt"),NULL,0);auto *p=new Prompt{std::move(done)};
+    XmString str=label(title);XtVaSetValues(dialog,XmNselectionLabelString,str,NULL);XmStringFree(str);
+    Widget text=XmSelectionBoxGetChild(dialog,XmDIALOG_TEXT);setText(text,initial);inheritFont(text,true);
+    XtUnmanageChild(XmSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+    XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer){auto fn=static_cast<Prompt*>(p)->done;string s=getText(XmSelectionBoxGetChild(w,XmDIALOG_TEXT));XtDestroyWidget(w);fn(s);},p);
+    XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);
+    XtAddCallback(dialog,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){delete static_cast<Prompt*>(p);},p);styleDialog(dialog,title);XtManageChild(dialog);
+}
+class Client;
+struct Binding {Client *app;int command;};
+struct Notepad {Client *app;string key;Widget editor;};
+class Client {
+public:
+    XtAppContext context=nullptr;Widget shell=nullptr,form=nullptr,menuBar=nullptr,paned=nullptr,input=nullptr,draw=nullptr,bar=nullptr,status=nullptr;
+    Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr;unsigned long colours[8]{};
+    std::map<int,std::vector<Widget>> menuItems;std::vector<std::unique_ptr<Binding>> bindings;
+    std::map<string,Widget> notepads;
+    std::unique_ptr<mushworld::WorldOptions> world;
+    std::unique_ptr<CXMLparser> tree;
+    std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
+    AnsiParser parser;std::vector<std::vector<AnsiSpan>> lines;std::vector<AnsiSpan> pending;
+    int top=0,previousCount=0,visibleRows=1,lineHeight=16,ascent=12;
+    int fd=-1;bool connecting=false,running=true,fullscreen=false;unsigned long generation=0;
+    XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0;int queueRate=0;
+    string output;size_t outputOffset=0;string address,worldPath;XWindowAttributes savedGeometry{};
+
+    mushworld::WorldOptions &document(){if(!world){world.reset(new mushworld::WorldOptions);bind();}return *world;}
+    ~Client(){disconnect();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
+        if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);}
+    void initialize(int &argc,char **argv) {
+        XtSetLanguageProc(NULL,NULL,NULL);
+        shell=XtVaAppInitialize(&context,const_cast<char*>("MUSHclient"),NULL,0,&argc,argv,NULL,
+            XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,360,NULL);
+        display=XtDisplay(shell);
+        form=XtVaCreateManagedWidget("main",xmFormWidgetClass,shell,NULL);
+        buildMenus();buildArea();XtRealizeWidget(shell);
+        Atom close=XmInternAtom(display,const_cast<char*>("WM_DELETE_WINDOW"),False);
+        XmAddWMProtocolCallback(shell,close,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->running=false;},this);
+        XtVaSetValues(shell,XmNdeleteResponse,XmDO_NOTHING,NULL);
+        normal=loadFont("-dt-interface user-medium-r-normal-s*-*-*-*-*-*-*-*-*");
+        bold=loadFont("-dt-interface user-bold-r-normal-s*-*-*-*-*-*-*-*-*");
+        if(!normal)normal=loadFont("fixed");if(!bold)bold=loadFont("fixed");
+        if(normal){XFontSetExtents *e=XExtentsOfFontSet(normal);lineHeight=std::max(1,int(e->max_logical_extent.height));ascent=-e->max_logical_extent.y;}
+        gc=XCreateGC(display,XtWindow(draw),0,NULL);
+        const char *names[]={"gray50","red","green","yellow","blue","magenta","cyan","white"};
+        for(int i=0;i<8;++i){XColor actual,exact;colours[i]=XAllocNamedColor(display,DefaultColormapOfScreen(XtScreen(draw)),names[i],&actual,&exact)?actual.pixel:WhitePixelOfScreen(XtScreen(draw));}
+        resize();refreshMenus();XmProcessTraversal(input,XmTRAVERSE_CURRENT);
+    }
+    XFontSet loadFont(const char *name){char **missing=nullptr,*def=nullptr;int count=0;XFontSet fs=XCreateFontSet(display,const_cast<char*>(name),&missing,&count,&def);if(missing)XFreeStringList(missing);return fs;}
+    void buildMenus() {
+        menuBar=XmCreateMenuBar(form,const_cast<char*>("menuBar"),NULL,0);
+        XtVaSetValues(menuBar,XmNtopAttachment,XmATTACH_FORM,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);XtManageChild(menuBar);
+        std::vector<Widget> menus(sizeof mushmenu::entries/sizeof mushmenu::entries[0],nullptr);
+        for(size_t i=0;i<menus.size();++i){const auto &entry=mushmenu::entries[i];Widget parent=entry.parent<0?menuBar:menus[entry.parent];
+            if(entry.kind==mushmenu::Popup){Widget pane=XmCreatePulldownMenu(parent,const_cast<char*>("menu"),NULL,0);menus[i]=pane;
+                KeySym mnemonic=0;string title=caption(entry.caption,&mnemonic);XmString str=label(title);
+                Widget button=XtVaCreateManagedWidget("menu",xmCascadeButtonWidgetClass,parent,XmNlabelString,str,XmNsubMenuId,pane,XmNmnemonic,mnemonic,NULL);XmStringFree(str);inheritFont(button);
+                XtAddCallback(button,XmNcascadingCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->refreshMenus();},this);
+                if(title=="Help")XtVaSetValues(menuBar,XmNmenuHelpWidget,button,NULL);
+            }else if(entry.kind==mushmenu::Separator)XtVaCreateManagedWidget("separator",xmSeparatorGadgetClass,parent,NULL);
+            else {string raw=entry.caption,key;size_t tab=raw.find('\t');if(tab!=string::npos){key=raw.substr(tab+1);raw.resize(tab);}KeySym mnemonic=0;string title=caption(raw,&mnemonic);XmString str=label(title);
+                Widget item=XtVaCreateManagedWidget("command",entry.kind==mushmenu::Toggle?xmToggleButtonWidgetClass:xmPushButtonWidgetClass,parent,XmNlabelString,str,XmNmnemonic,mnemonic,NULL);XmStringFree(str);inheritFont(item);
+                if(!key.empty()){string acc=accelerator(key);XmString text=label(key);if(!acc.empty())XtVaSetValues(item,XmNaccelerator,acc.c_str(),XmNacceleratorText,text,NULL);XmStringFree(text);}
+                auto b=std::unique_ptr<Binding>(new Binding{this,entry.command});
+                XtAddCallback(item,entry.kind==mushmenu::Toggle?XmNvalueChangedCallback:XmNactivateCallback,[](Widget,XtPointer p,XtPointer){auto *b=static_cast<Binding*>(p);b->app->command(b->command);},b.get());bindings.push_back(std::move(b));menuItems[entry.command].push_back(item);XtSetSensitive(item,False);
+            }
+        }
+    }
+    void buildArea() {
+        status=XtVaCreateManagedWidget("status",xmFormWidgetClass,form,XmNbottomAttachment,XmATTACH_FORM,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,XmNfractionBase,100,NULL);
+        const int boundaries[]={0,65,78,90,100};
+        for(int i=0;i<4;++i){Widget frame=XtVaCreateManagedWidget("statusSegment",xmFrameWidgetClass,status,XmNshadowType,XmSHADOW_IN,XmNleftAttachment,XmATTACH_POSITION,XmNleftPosition,boundaries[i],XmNrightAttachment,XmATTACH_POSITION,XmNrightPosition,boundaries[i+1],XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
+            fields[i]=XtVaCreateManagedWidget("statusText",xmLabelWidgetClass,frame,XmNalignment,XmALIGNMENT_BEGINNING,NULL);inheritFont(fields[i]);setLabel(fields[i],i==0?"Ready":"");}
+        paned=XtVaCreateManagedWidget("panes",xmPanedWindowWidgetClass,form,XmNtopAttachment,XmATTACH_WIDGET,XmNtopWidget,menuBar,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
+        Widget outputForm=XtVaCreateManagedWidget("output",xmFormWidgetClass,paned,XmNpaneMinimum,150,NULL);
+        bar=XtVaCreateManagedWidget("scrollback",xmScrollBarWidgetClass,outputForm,XmNorientation,XmVERTICAL,XmNrightAttachment,XmATTACH_FORM,XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
+        draw=XtVaCreateManagedWidget("drawing",xmDrawingAreaWidgetClass,outputForm,XmNbackground,BlackPixelOfScreen(XtScreen(shell)),XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_WIDGET,XmNrightWidget,bar,XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
+        input=XtVaCreateManagedWidget("input",xmTextWidgetClass,paned,XmNeditMode,XmSINGLE_LINE_EDIT,XmNheight,110,XmNpaneMinimum,60,XmNpaneMaximum,180,NULL);inheritFont(input,true);
+        XtAddCallback(draw,XmNexposeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->paint();},this);
+        XtAddCallback(draw,XmNresizeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->resize();},this);
+        XtAddEventHandler(draw,ButtonPressMask,False,[](Widget,XtPointer p,XEvent *e,Boolean *dispatch){
+            if(e->type==ButtonPress&&(e->xbutton.button==Button4||e->xbutton.button==Button5)){
+                static_cast<Client*>(p)->scrollBy(e->xbutton.button==Button4?-3:3);*dispatch=False;
+            }
+        },this);
+        XtAddCallback(bar,XmNvalueChangedCallback,scroll,this);XtAddCallback(bar,XmNdragCallback,scroll,this);
+        XtAddCallback(input,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->sendInput();},this);
+        XtAddCallback(input,XmNvalueChangedCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->refreshMenus();},this);
+    }
+    static void scroll(Widget,XtPointer p,XtPointer data){auto *a=static_cast<Client*>(p);a->top=static_cast<XmScrollBarCallbackStruct*>(data)->value;a->redraw();}
+    int total()const{return int(lines.size())+(!pending.empty());}
+    void resize(){if(!draw||!XtIsRealized(draw))return;bool follow=top+visibleRows>=total();Dimension h;XtVaGetValues(draw,XmNheight,&h,NULL);visibleRows=std::max(1,int(h)/lineHeight);if(follow)top=std::max(0,total()-visibleRows);updateScroll();redraw();}
+    void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
+    void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
+    void changed(){bool follow=top+visibleRows>=previousCount;if(lines.size()>5000){int drop=int(lines.size())-5000;lines.erase(lines.begin(),lines.begin()+drop);top=std::max(0,top-drop);}if(follow)top=std::max(0,total()-visibleRows);previousCount=total();updateScroll();redraw();setLabel(fields[1],std::to_string(lines.size()));}
+    void append(string text){if(text.size()>=2&&text.substr(text.size()-2)=="\r\n")text.resize(text.size()-2);size_t begin=0,pos;do{pos=text.find('\n',begin);string line=text.substr(begin,pos==string::npos?pos:pos-begin);if(!line.empty()&&line.back()=='\r')line.pop_back();lines.push_back({AnsiSpan{line,7,false}});begin=pos+1;}while(pos!=string::npos&&begin<text.size());changed();}
+    void paint(){if(!gc||!normal||!XtIsRealized(draw))return;Window window=XtWindow(draw);XClearWindow(display,window);
+        for(int row=0;row<visibleRows;++row){int index=top+row;const std::vector<AnsiSpan> *spans=index<int(lines.size())?&lines[index]:(index==int(lines.size())?&pending:nullptr);if(!spans)break;int x=2,y=row*lineHeight+ascent;
+            for(const auto &span:*spans){string text=encoding(span.text,"UTF-8",nl_langinfo(CODESET));XSetForeground(display,gc,colours[std::max(0,std::min(7,span.fg))]);XFontSet font=span.bold?bold:normal;XmbDrawString(display,window,font,gc,x,y,text.data(),text.size());x+=XmbTextEscapement(font,text.data(),text.size());}}
+    }
+    void setQueueRate(int rate){if(queueWatch){XtRemoveTimeOut(queueWatch);queueWatch=0;}queueRate=rate;if(rate>0)queueWatch=XtAppAddTimeOut(context,rate,queueTick,this);}
+    static void queueTick(XtPointer p,XtIntervalId*){auto *a=static_cast<Client*>(p);a->queueWatch=0;if(a->world)a->world->queueTimer.OnTimer(0);if(a->queueRate>0)a->queueWatch=XtAppAddTimeOut(a->context,a->queueRate,queueTick,a);}
+    bool clipboard(CString &text,bool utf8){Window window=XtWindow(shell);Time time=XtLastTimestampProcessed(display);
+        if(XmClipboardStartRetrieve(display,window,time)!=XmClipboardSuccess)return false;
+        const char *formats[]={utf8?"UTF8_STRING":"STRING","STRING"};bool ok=false;
+        for(const char *format:formats){unsigned long size=0,copied=0;long privateId=0;
+            if(XmClipboardInquireLength(display,window,const_cast<char*>(format),&size)!=XmClipboardSuccess)continue;
+            std::vector<char> bytes(size+1,0);
+            if(XmClipboardRetrieve(display,window,const_cast<char*>(format),bytes.data(),size,&copied,&privateId)==XmClipboardSuccess){
+                while(copied&&bytes[copied-1]==0)--copied;string value(bytes.data(),copied);
+                if(utf8&&strcmp(format,"UTF8_STRING"))value=encoding(value,nl_langinfo(CODESET),"UTF-8");text=value.c_str();ok=true;break;}}
+        XmClipboardEndRetrieve(display,window);return ok;
+    }
+    void bind(){auto &d=*world;
+        d.onPacket=[this](const string &s){wire(s.data(),s.size());};d.onDisplay=[this](const string &s,int){append(s);};
+        d.onClipboard=[this](CString &s,bool utf8){return clipboard(s,utf8);};
+        d.onCommandBuffer=[this](const CString &s){if(getText(input).empty())setText(input,encoding(s.str(),"UTF-8",nl_langinfo(CODESET)));};
+        d.onStatus=[this](const CString &s){setLabel(fields[0],s.str());};
+        d.onNotepad=[this](const CString &title,const CString &text,bool replace,bool fresh){note(title.str(),text.str(),replace,fresh);};
+        d.onNeedConnection=[this]{question(shell,"The connection to this world is not open. Attempt to reconnect?",[this]{if(address.empty())quickConnect();else connectTo(address);});};
+        d.onQueueChanged=[this](unsigned count){setLabel(fields[2],"Queued: "+std::to_string(count));refreshMenus();};
+        d.queueTimer.onRate=[this](int rate){setQueueRate(rate);};
+    }
+    void note(const string &title,const string &text,bool replace,bool fresh){string key=document().m_strWorldID.str()+":"+title;Widget editor=notepads.count(key)?notepads[key]:nullptr;
+        if(fresh||!editor){Widget window=XtVaCreatePopupShell("notepad",topLevelShellWidgetClass,shell,XtNtitle,title.c_str(),XtNwidth,600,XtNheight,400,NULL);
+            Widget panel=XtVaCreateManagedWidget("form",xmFormWidgetClass,window,NULL);
+            Arg args[8];int n=0;XtSetArg(args[n],XmNeditMode,XmMULTI_LINE_EDIT);++n;
+            editor=XmCreateScrolledText(panel,const_cast<char*>("notepadText"),args,n);Widget scroller=XtParent(editor);
+            XtVaSetValues(scroller,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);inheritFont(editor,true);XtManageChild(editor);
+            auto *handle=new Notepad{this,key,editor};notepads[key]=editor;
+            XtAddCallback(window,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){auto *h=static_cast<Notepad*>(p);if(h->app->notepads[h->key]==h->editor)h->app->notepads.erase(h->key);delete h;},handle);
+            Atom close=XmInternAtom(display,const_cast<char*>("WM_DELETE_WINDOW"),False);XmAddWMProtocolCallback(window,close,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);XtPopup(window,XtGrabNone);
+        }
+        string local=encoding(text,"UTF-8",nl_langinfo(CODESET));if(replace)setText(editor,local);else XmTextInsert(editor,XmTextGetLastPosition(editor),const_cast<char*>(local.c_str()));
+    }
+    bool open(const string &path){try{std::unique_ptr<mushworld::WorldOptions> next(new mushworld::WorldOptions);std::unique_ptr<CXMLparser> xml(new CXMLparser);CFile file(path.c_str(),CFile::modeRead);xml->BuildStructure(&file);
+            CXMLelement *parent=FindNode(xml->m_xmlRoot,"muclient");if(!parent)parent=&xml->m_xmlRoot;
+            if(FindNode(*parent,"plugin"))ThrowErrorException("Plugin not expected here. Use a world file.");
+            next->Load_General_XML(*parent,0);next->Load_Triggers_XML(*parent,0,0);next->Load_Aliases_XML(*parent,0,0);next->Load_Variables_XML(*parent,0,0);
+            disconnect();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world=std::move(next);tree=std::move(xml);worldPath=path;bind();
+            address=world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
+            append("World loaded: "+path);for(const auto &error:world->errors)append(error);for(const auto &n:world->importNotes)append(n.second);
+            append("Aliases are active. Triggers, timers, scripting and plugins are not active yet.");refreshMenus();return true;
+        }catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}return false;
+    }
+    void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);XmString pattern=label("*.mcl");XtVaSetValues(dialog,XmNpattern,pattern,NULL);XmStringFree(pattern);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+        XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){char *name=nullptr;auto *c=static_cast<XmFileSelectionBoxCallbackStruct*>(data);if(XmStringGetLtoR(c->value,XmFONTLIST_DEFAULT_TAG,&name)){string path=name;XtFree(name);if(static_cast<Client*>(p)->open(path))XtDestroyWidget(w);}},this);
+        XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);styleDialog(dialog,"Open World");XtManageChild(dialog);
+    }
+    void quickConnect(){prompt(shell,"Enter host:port",address,[this](string s){if(!s.empty())connectTo(s);});}
+    void disconnect(){++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world)world->m_pSocket=nullptr;
+        if(status){setLabel(fields[0],"Ready");if(had)append("--- disconnected ---");refreshMenus();}}
+    void connectTo(const string &endpoint){auto &d=document();if(d.m_bUseSSL||d.m_iSocksProcessing!=mushworld::eProxyServerNone){message(shell,"TLS and proxy connections are not available in this development build.");return;}
+        size_t colon=endpoint.rfind(':');string host=endpoint.substr(0,colon),port=colon==string::npos?"23":endpoint.substr(colon+1);char *end=nullptr;long number=strtol(port.c_str(),&end,10);
+        if(host.empty()||!end||*end||number<=0||number>65535){message(shell,"Bad host or port number.");return;}
+        hostent *resolved=gethostbyname(host.c_str());if(!resolved||resolved->h_addrtype!=AF_INET){message(shell,"Cannot resolve host.");return;}
+        sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(number);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
+        disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;
+        parser=AnsiParser{};pending.clear();redraw();
+        telnet.reset(new CMUSHclientDoc);telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
+        telnet->SetWireWriter([](void *p,const char *data,int size){static_cast<Client*>(p)->wire(data,size);},this);telnet->SetDisconnectCb([](void *p){static_cast<Client*>(p)->disconnect();},this);
+        append("Connecting to "+endpoint+"...");int rc=::connect(fd,reinterpret_cast<sockaddr*>(&peer),sizeof peer);if(rc==0)connected();else if(errno==EINPROGRESS||errno==EWOULDBLOCK){connecting=true;watchWrite();connectWatch=XtAppAddTimeOut(context,10000,[](XtPointer p,XtIntervalId*){
+            auto *a=static_cast<Client*>(p);a->connectWatch=0;if(a->connecting){a->disconnect();message(a->shell,"Connection timed out.");}
+        },this);}else{string error=strerror(errno);disconnect();message(shell,error);}refreshMenus();
+    }
+    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);append("--- connected ---");readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);refreshMenus();flush();}
+    void watchWrite(){if(!writeWatch&&fd>=0)writeWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputWriteMask),writeReady,this);}
+    static void writeReady(XtPointer p,int*,XtInputId*){auto *a=static_cast<Client*>(p);if(a->connecting){int error=0;socklen_t length=sizeof error;if(getsockopt(a->fd,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&length)<0)error=errno;if(error){a->disconnect();message(a->shell,strerror(error));return;}a->connected();}else a->flush();}
+    void wire(const char *data,size_t size){if(fd<0)return;output.append(data,size);flush();}
+    void flush(){if(fd<0||connecting)return;while(outputOffset<output.size()){ssize_t n=::send(fd,output.data()+outputOffset,output.size()-outputOffset,0);if(n>0)outputOffset+=n;else if(n<0&&errno==EINTR)continue;else if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)){watchWrite();return;}else{append("--- socket write failed ---");disconnect();return;}}
+        output.clear();outputOffset=0;if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}}
+    static void readReady(XtPointer p,int*,XtInputId*){static_cast<Client*>(p)->receive();}
+    void receive(){unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){size_t n=telnet->FilterTelnet(data,count);if(epoch!=generation)return;parser.Feed(data,n,[this](std::vector<AnsiSpan> &&line){lines.push_back(std::move(line));});got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=parser.Pending();changed();}disconnect();return;}}
+        if(got){pending=parser.Pending();changed();}}
+    void sendInput(){string local=getText(input),command=encoding(local,nl_langinfo(CODESET),"UTF-8");try{auto &d=document();d.m_bNoEcho=telnet->m_bNoEcho;d.m_bOmitFromCommandHistory=false;d.m_iExecutionDepth=0;CString text(command.c_str());d.Execute(d.m_bTranslateBackslashSequences?FixupEscapeSequences(text):text);}catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}setText(input,"");XmProcessTraversal(input,XmTRAVERSE_CURRENT);refreshMenus();}
+    bool canPaste(){if(!XtIsRealized(shell))return false;unsigned long size=0;return XmClipboardInquireLength(display,XtWindow(shell),const_cast<char*>("STRING"),&size)==XmClipboardSuccess&&size>0;}
+    void refreshMenus(){using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;
+        for(const auto &pair:menuItems){bool enabled=false;int id=pair.first;
+            switch(id){case ID_FILE_OPEN:case ID_APP_EXIT:case ID_APP_ABOUT:case ID_CONNECTION_QUICK_CONNECT:case ID_KEYS_ACTIVATECOMMANDVIEW:case ID_VIEW_STATUS_BAR:case ID_VIEW_FULLSCREENMODE:case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:case ID_WINDOW_MAXIMIZE:case ID_WINDOW_RESTORE:case ID_TEST_START:case ID_TEST_END:case ID_TEST_PAGEUP:case ID_TEST_PAGEDOWN:case ID_TEST_LINEUP:case ID_TEST_LINEDOWN:case ID_DISPLAY_NOCOMMANDECHO:enabled=true;break;
+            case ID_FILE_CLOSE:enabled=!worldPath.empty()||fd>=0;break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
+            case ID_EDIT_CUT:case ID_EDIT_COPY:enabled=selection;break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_INPUT_DISCARDQUEUEDCOMMANDS:enabled=world&&!world->m_QueuedCommandsList.IsEmpty();break;case ID_DISPLAY_CLEAR_OUTPUT:enabled=!lines.empty();break;}
+            for(Widget item:pair.second){XtSetSensitive(item,enabled);if(id==ID_VIEW_STATUS_BAR)XmToggleButtonSetState(item,status&&XtIsManaged(status),False);if(id==ID_VIEW_FULLSCREENMODE)XmToggleButtonSetState(item,fullscreen,False);if(id==ID_DISPLAY_NOCOMMANDECHO)XmToggleButtonSetState(item,world&&!world->m_display_my_input,False);}}
+    }
+    void scrollBy(int delta){top+=delta;updateScroll();redraw();}
+    void showStatus(){if(XtIsManaged(status)){XtUnmanageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_FORM,NULL);}else{XtManageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,NULL);}}
+    void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
+    void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
+    void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
+        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases and command stacking are active.\nTriggers, timers, scripting and plugins remain in progress.");break;
+        case ID_FILE_CLOSE:disconnect();setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);break;
+        case ID_CONNECTION_CONNECT:if(!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect();break;
+        case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:XmTextCopy(input,time);break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
+        case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
+        case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
+        case ID_TEST_START:scrollBy(-1000000);break;case ID_TEST_END:scrollBy(1000000);break;case ID_TEST_PAGEUP:scrollBy(-visibleRows);break;case ID_TEST_PAGEDOWN:scrollBy(visibleRows);break;case ID_TEST_LINEUP:scrollBy(-1);break;case ID_TEST_LINEDOWN:scrollBy(1);break;
+        case ID_DISPLAY_CLEAR_OUTPUT:question(shell,"Clear the output buffer?",[this]{lines.clear();pending.clear();top=0;previousCount=0;changed();});break;case ID_DISPLAY_NOCOMMANDECHO:document().m_display_my_input=!document().m_display_my_input;document().SetModifiedFlag();break;}
+        refreshMenus();
+    }
+};
+Client *active=nullptr;
+}
+int main(int argc,char **argv){sst_sol7_run_init_array();signal(SIGPIPE,SIG_IGN);Client app;active=&app;
+    try{app.initialize(argc,argv);CException::reporter=[](const char *s){if(active)message(active->shell,s);};
+        if(argc>1&&!app.open(argv[1]))return 1;
+        if(const char *endpoint=getenv("MUSHCLIENT_AUTOCONNECT"))if(*endpoint)app.connectTo(endpoint);
+        while(app.running)XtAppProcessEvent(app.context,XtIMAll);
+        CException::reporter=nullptr;active=nullptr;return 0;
+    }catch(const std::exception &e){fprintf(stderr,"MUSHclient: %s\n",e.what());return 1;}
+}

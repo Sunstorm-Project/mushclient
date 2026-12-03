@@ -1,4 +1,4 @@
-// port/wx/doc.h — minimal CMUSHclientDoc shim for the SPARC Solaris 7 port.
+// port/telnet/doc.h — minimal CMUSHclientDoc shim for the SPARC Solaris 7 port.
 //
 // Upstream telnet_phases.cpp `#include "doc.h"`. The repo-root doc.h is
 // 2985 lines and pulls in OtherTypes.h / plugins.h / worldsock.h / etc.
@@ -20,14 +20,13 @@
 //    Handle_*, Send_IAC_*) and the methods it calls externally
 //    (SendPacket, SendToAllPluginCallbacks, MXP_*, InterpretANSIcode/
 //    256, OnConnectionDisconnect, SendWindowSizes). External-call
-//    bodies live in doc_stubs.cpp.
-//  • Hooks the wx-shell needs to inject the socket/output references
-//    (SetSocket, SetMainFrame).
+//    bodies live in doc.cpp.
+//  • Callbacks the native shell uses for wire and output services.
 //
 // The shell renders the application bytes returned by FilterTelnet.
 
-#ifndef MUSHCLIENT_PORT_WX_DOC_H
-#define MUSHCLIENT_PORT_WX_DOC_H
+#ifndef MUSHCLIENT_PORT_TELNET_DOC_H
+#define MUSHCLIENT_PORT_TELNET_DOC_H
 
 #pragma once
 
@@ -37,7 +36,7 @@
 // stdafx.h is force-included by the build, so CString / CFont / Bytef /
 // LPCTSTR / etc. are already in scope. Don't re-include it here.
 
-class wxSocketClient;
+
 
 // ───────────────────────────────────────────────────────────────────────
 // m_phase values. Verbatim from doc.h:124+ — telnet_phases.cpp has
@@ -146,7 +145,7 @@ enum {
 #define TELOPT_MUD_SPECIFIC   102
 #define TELOPT_ATCP           200
 
-// Plugin-callback name constants. Definitions in doc_stubs.cpp.
+// Plugin-callback name constants. Definitions in doc.cpp.
 extern const std::string ON_PLUGIN_IAC_GA;
 extern const std::string ON_PLUGIN_TELNET_REQUEST;
 extern const std::string ON_PLUGIN_TELNET_SUBNEGOTIATION;
@@ -167,12 +166,12 @@ public:
     CMUSHclientDoc(const CMUSHclientDoc &)=delete;
     CMUSHclientDoc &operator=(const CMUSHclientDoc &)=delete;
 
-    // Wx-shell injection points. main.cpp calls these once after the
+    // Native-shell injection points. main.cpp calls these once after the
     // socket is connected so SendPacket / SendWindowSizes have a sink.
     // m_pOnDisconnect is invoked from OnConnectionDisconnect (e.g.
     // when MCCP init fails); main.cpp registers a closure that calls
     // its own disconnect path.
-    void SetSocket(wxSocketClient * sock)   { m_pPortSocket = sock; }
+
     typedef void (*DisconnectCb)(void * userdata);
     void SetDisconnectCb(DisconnectCb cb, void * ud) {
         m_pOnDisconnect = cb;
@@ -214,7 +213,7 @@ public:
     void Handle_TELOPT_TERMINAL_TYPE();
     void OutputBadUTF8characters    ();
 
-    // ─── External methods (defined in doc_stubs.cpp; stubbed) ────────
+    // ─── External methods (defined in doc.cpp; stubbed) ────────
     void SendPacket                 (const char * lpBuf, const int nBufLen);
     void SendPacket                 (const unsigned char * lpBuf, const int nBufLen);
     void SendToAllPluginCallbacks   (const std::string & sName);
@@ -293,8 +292,8 @@ public:
     // a real pointer means the mfc_shim CFont type doesn't matter.
     void * m_font                = nullptr;
 
-    // ─── Wx-shell injection state (NOT in upstream doc.h) ────────────
-    wxSocketClient * m_pPortSocket             = nullptr;
+    // ─── Native-shell injection state (NOT in upstream doc.h) ────────────
+
     DisconnectCb     m_pOnDisconnect           = nullptr;
     void *           m_pOnDisconnectUserdata   = nullptr;
 };
@@ -302,4 +301,4 @@ public:
 // Free function declared in port/stdafx.h, defined here-or-in-stubs.
 int InitZlib(z_stream & strm);
 
-#endif  // MUSHCLIENT_PORT_WX_DOC_H
+#endif  // MUSHCLIENT_PORT_TELNET_DOC_H

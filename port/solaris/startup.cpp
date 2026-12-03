@@ -100,7 +100,7 @@ extern "C" {
         dl_iterate_phdr(sst_sol7_visit_dso, nullptr);
 
         // Phase 2: walk our own binary's INIT_ARRAY (the C++ ctors
-        // for our wxApp etc. live here, not in any DSO).
+        // for the native application live here, not in any DSO).
         if (__init_array_start && __init_array_end) {
             std::size_t n = __init_array_end - __init_array_start;
             std::fprintf(stderr, "[sst-init] (main exe): walking %lu init_array entries\n",

@@ -1,13 +1,17 @@
 # Solaris 7 SPARC port
 
 This branch ports MUSHclient's existing implementation. Native code belongs at
-its Solaris/wx boundary; do not replace the document format or write parallel
+its Solaris/Xt boundary; do not replace the document format or write parallel
 Telnet, trigger, alias, or script engines.
 
 ## Source ownership
 
-* `port/wx/main.cpp`: native windows, drawing, input and wx socket transport.
-* `port/resources/`: pinned original world-menu resource and its build-time wx
+* `port/motif/main.cpp`: direct Xt/Motif windows, drawing and input, plus
+  nonblocking POSIX sockets registered with Xt input callbacks.
+* `port/telnet/`: toolkit-independent boundary for the original Telnet handler.
+* `port/display/ansi_view.h`: temporary bring-up renderer, awaiting the original
+  line/style model.
+* `port/resources/`: pinned original world-menu resource and its build-time native menu
   translator. Menu captions, ordering, submenus and command names come from
   the upstream resource repository; unavailable actions remain disabled.
 * `telnet_phases.cpp`: original Telnet negotiation, staged unchanged by the build.
@@ -43,10 +47,10 @@ in the build output, not in Git.
 ## Build and checks
 
 Inside the existing Sunstorm userland build container with its prepared Solaris
-sysroot and wxWidgets dependencies:
+sysroot, native Solaris Motif/X11 headers and staged C++/iconv/zlib dependencies:
 
 ```
-/opt/mushclient/port/wx/build-shell.sh
+/opt/mushclient/port/motif/build-shell.sh
 /opt/mushclient/port/tests/build-solaris.sh
 ```
 
@@ -73,7 +77,7 @@ Host checks:
 port/tests/run-telnet.sh
 port/tests/run-xml.sh
 port/tests/run-regexp.sh
-bash -n port/wx/build-shell.sh
+bash -n port/motif/build-shell.sh
 ```
 
 World option storage has the original Solaris/Win32 ILP32 contract and is tested
@@ -123,13 +127,14 @@ the client with `DISPLAY=:0` under that session. Bare Xsun is useful for
 low-level checks but omits the `dtwm` title bar, controls and resize border;
 it is not the intended desktop presentation.
 
-The native menu acceptance check in Solaris 7 SPARC QEMU/CDE verified the
-`dtwm` title/controls, original menu hierarchy, connect/disconnect states,
-input selection/cut/paste (`abc` removed and restored), and menu-driven
-connection followed by a real socket send (`61 62 63 0d 0a`). The empty-clipboard
-`BadAtom` failure was reproduced before the Motif-specific readiness fix.
-Motif cascade callbacks refresh menu state when a dropdown opens; no recurring
-menu polling is required.
+The direct Xt/Motif shell was checked in Solaris 7 SPARC QEMU/CDE with
+`dtwm` decorations, all nine top-level menus, the original File dropdown,
+world-open dialog, and a real PennMUSH session. Keyboard input exercised the
+private login alias, `look`, wildcard movement aliases in both directions,
+and red ANSI output. Six target regressions passed after the boundary move.
+Native Select All/Cut/Paste removed and restored `copper` through the menus.
+Scrollback position retention and window-state changes still need separate
+acceptance on the direct shell.
 These are emulated desktop checks; physical hardware remains untested.
 
 The startup bridge detects an already-run constructor marker before using its
@@ -150,24 +155,25 @@ Motif Unicode data format (which otherwise raises X11 `BadAtom`), and Select
 All passes an explicit character range to the native text widget. Popup focus
 does not change the editing target away from the command input.
 
-`port/wx/native_theme.cpp` resolves menu fonts through native `fontList` and
+`port/motif/main.cpp` resolves menu fonts through native `fontList` and
 `systemFontList` resources, falling back to CDE's interface-system alias when
 neither is configured. It applies that font list to menu buttons/items while
 preserving the original generated hierarchy and event bindings. The menu-font
 change was checked under Solaris 7/CDE with the normal interface alias and a
 temporary smaller `systemFontList` override; session resources were restored.
-This does not yet migrate every dialog/control or the world-output renderer to
-its complete original font/colour settings. The native output view now decides
+Native stock dialogs also inherit system/user font resources. The world-output
+renderer still needs its complete original font/colour settings. The native output view now decides
 whether to follow new output from the previous line count, so crossing the
 first page boundary no longer freezes a view that was at the bottom. In the
 real PennMUSH session, following output exposed the newest ANSI marker while
 explicitly scrolling to the start kept that position across a new response.
-wx is an implementation choice,
-not a user requirement; the core remains independent of wx UI types.
+The shell uses Xt/Motif directly; wxWidgets is no longer a build or runtime
+dependency. Socket readiness uses Xt input callbacks, without periodic polling.
+A ten-second connection deadline preserves the previous shell behavior.
 
 The native client can open `.mcl` worlds through File/Open or a positional world
 filename, import original world settings plus alias/trigger definitions, and
-connect through the existing wx transport. Loaded NAWS/window-width settings
+connect through the native POSIX socket transport. Loaded NAWS/window-width settings
 feed the original Telnet handler. Canceling the connection dialog cancels the
 action. Unavailable TLS/proxy transports are rejected explicitly.
 
@@ -177,9 +183,8 @@ actions to the sender, output, variables, status, queue and native UI services.
 World commands use the original `SendMsg`/`DoSendMsg` routines, including CRLF
 splitting, IAC escaping, negotiated echo suppression and spam prevention. The
 native socket boundary retains unsent bytes after partial writes. The original
-queue timer uses a native wx timer. Speedwalk expansion/reversal is compiled
-and connected through the original evaluator. Empty socket polls no longer
-repaint the entire output pane, reducing emulated input lag.
+queue timer uses a native Xt timeout. Speedwalk expansion/reversal is compiled
+and connected through the original evaluator. Idle sockets do not schedule output repainting.
 The Telnet document owns and releases its zlib state and compression buffers
 when a connection document is replaced. A counted-allocation regression
 reproduced the previous leak before the fix.
@@ -219,3 +224,11 @@ Next original components to connect:
 This is a development port, not feature parity. No distribution recipe is
 enabled or repinned by these builds. Physical hardware is reserved for explicit
 final-validation authorization.
+
+## Native shell validation checkpoint
+
+The branch includes upstream master through `0f3064d2ca58e24b38399a8a1ecd3e3253e1a4d9`
+(October 30, 2026), merged without replacing the port changes.
+The direct Motif shell cross-builds as a Solaris 7 SPARC executable. The six
+original-core regressions pass in the isolated Solaris guest. Native desktop
+checks and remaining original-engine integration are separate acceptance gates.

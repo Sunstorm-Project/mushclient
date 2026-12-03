@@ -1,0 +1,41 @@
+#!/bin/bash
+# Canonical direct Xt/Motif Solaris 7 SPARC shell build. No wx dependency.
+set -euo pipefail
+source /opt/cross-build-userland/common.sh
+prepare_sysroot
+ensure_staged libsolcompat libgcc libstdcxx zlib libiconv
+root=$(cd "$(dirname "$0")/../.." && pwd)
+stage=/opt/output/build-staged
+core="$stage/xml"
+mkdir -p "$core"
+python3 "$root/port/xml/stage.py" "$core"
+python3 "$root/port/resources/stage-menu.py" "$core/world_menu.h"
+cp "$root/telnet_phases.cpp" "$stage/"
+cp "$root/port/telnet/doc.h" "$stage/"
+CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
+flags=(--sysroot="$SYSROOT" -std=c++17 -DSPARC_SOLARIS7_PORT -Wno-write-strings -Wno-invalid-offsetof -Wno-register
+ -I"$root/port" -I"$root/port/telnet" -I"$root/port/xml" -I"$root/port/core" -I"$core" -I"$root" -I"$SYSROOT/opt/sst/include" -I"$SYSROOT/usr/dt/include")
+# The Telnet boundary expects the small MFC value/string umbrella, not MFC UI.
+objects=()
+for unit in "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$root/port/motif/main.cpp"; do
+ obj="/opt/output/native-$(basename "$unit" .cpp).o"
+ "$CXX" "${flags[@]}" -include "$root/port/stdafx.h" -c "$unit" -o "$obj"
+ objects+=("$obj")
+done
+for unit in "$core/xmlparse.cpp" "$core/helpers.cpp" "$core/world_options.cpp" "$core/world_helpers.cpp" "$root/port/xml/platform.cpp" "$root/port/xml/world.cpp" "$core/upstream_regexp.cpp" "$root/port/core/regexp.cpp" "$root/port/solaris/startup.cpp"; do
+ obj="/opt/output/native-core-$(basename "$unit" .cpp).o"
+ "$CXX" "${flags[@]}" -c "$unit" -o "$obj"; objects+=("$obj")
+done
+"$CXX" --sysroot="$SYSROOT" "${objects[@]}" /opt/output/pcre/libmush-pcre.a \
+ -L"$SYSROOT/opt/sst/lib" -L"$SYSROOT/usr/dt/lib" -L"$SYSROOT/usr/openwin/lib" \
+ -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread \
+ -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/dt/lib:/usr/openwin/lib,-init,sst_sol7_run_init_array \
+ -o /opt/output/mushclient
+file /opt/output/mushclient
+"$CROSS_PREFIX/bin/$TARGET-readelf" -d /opt/output/mushclient > /opt/output/mushclient.elf.txt
+if grep -i 'NEEDED.*wx' /opt/output/mushclient.elf.txt; then echo 'Unexpected wx dependency' >&2; exit 1; fi
+
+"$CROSS_PREFIX/bin/$TARGET-nm" -C /opt/output/mushclient > /opt/output/mushclient.symbols.txt
+if grep -E "[[:space:]]wx[A-Z][[:alnum:]_]*" /opt/output/mushclient.symbols.txt; then
+ echo "Unexpected statically linked wx symbols" >&2; exit 1
+fi

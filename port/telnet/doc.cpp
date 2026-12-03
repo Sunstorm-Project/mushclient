@@ -1,4 +1,4 @@
-// port/wx/doc_stubs.cpp — bodies for the CMUSHclientDoc methods that
+// port/telnet/doc.cpp — bodies for the CMUSHclientDoc methods that
 // upstream telnet_phases.cpp calls but doesn't define, plus the
 // ON_PLUGIN_* string constants telnet_phases.cpp references and the
 // port-side helper functions stdafx.h forward-declares.
@@ -10,7 +10,7 @@
 // renderer sees consistent state, but they don't render anything.
 //
 #include "stdafx.h"
-#include "doc.h"        // resolves to port/wx/doc.h via curdir lookup
+#include "doc.h"        // resolves to port/telnet/doc.h via curdir lookup
 
 #include <cstdarg>
 #include <cstring>
@@ -40,7 +40,7 @@ CMUSHclientDoc::CMUSHclientDoc() {
     // Wrap-column reasonable default; SendWindowSizes overrides on
     // first NAWS exchange.
     m_nWrapColumn = 80;
-    // Decline MCCP for now — the wx-shell's read path doesn't run a
+    // Decline MCCP for now — the native shell's read path doesn't run a
     // zlib inflate pump, so accepting MCCP would mean handing
     // compressed bytes to AnsiParser as garbage. MUSHclient's
     // doc.cpp owns the inflate loop; we wire that in when
@@ -93,7 +93,7 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
 }
 
 // ───────────────────────────────────────────────────────────────────────
-// Wire-emitting methods. SendPacket writes raw bytes to the wxSocket;
+// Wire-emitting methods. SendPacket writes raw bytes to the native socket;
 // SendWindowSizes builds an IAC SB NAWS … IAC SE frame.
 // ───────────────────────────────────────────────────────────────────────
 
@@ -159,7 +159,7 @@ void CMUSHclientDoc::MXP_mode_change(int /*iNewMode*/) {
 }
 
 // ───────────────────────────────────────────────────────────────────────
-// ANSI interpretation — stubbed. The wx-shell's AnsiParser owns
+// ANSI interpretation — stubbed. The native shell's AnsiParser owns
 // rendering for now; these stubs just keep the call sites linkable.
 // ───────────────────────────────────────────────────────────────────────
 

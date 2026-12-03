@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Translate the pinned original world menu resource into native wx menus."""
+"""Translate the pinned original world menu resource into toolkit-independent native menu data."""
 from pathlib import Path
 import re,sys
 source=Path(__file__).with_name('world-menu.rc').read_text()
@@ -10,30 +10,26 @@ while pos<len(body.rstrip()):
     m=pattern.match(body,pos)
     if not m:raise RuntimeError('Unrecognized menu resource at '+repr(body[pos:pos+100]))
     tokens.append(m.groups());pos=m.end()
-commands=[];lines=['inline wxMenuBar *Build() {','    auto *bar=new wxMenuBar;'];stack=['bar'];pending=None;serial=0
+commands=[];entries=[];stack=[-1];pending=None
 for popup,label,item,value,block in tokens:
     if popup:pending=label;continue
     if block=='BEGIN':
         if pending is None:
-            if len(stack)!=1 or len(lines)!=2:raise RuntimeError('Unexpected BEGIN')
+            if stack!=[-1] or entries:raise RuntimeError('Unexpected BEGIN')
             continue
-        serial+=1;name='menu'+str(serial);lines.append('    auto *'+name+'=new wxMenu;')
-        if stack[-1]=='bar':lines.append('    bar->Append('+name+',wxT('+pending+'));')
-        else:lines.append('    '+stack[-1]+'->AppendSubMenu('+name+',wxT('+pending+'));')
-        stack.append(name);pending=None
+        index=len(entries);entries.append((stack[-1],'Popup',pending,'0'));stack.append(index);pending=None
     elif block=='END':
-        if stack:stack.pop()
-        else:raise RuntimeError('Unbalanced menu resource')
+        if not stack:raise RuntimeError('Unbalanced menu resource')
+        stack.pop()
     elif item:
         if len(stack)<2:raise RuntimeError('Menu item outside popup')
-        if value=='SEPARATOR':lines.append('    '+stack[-1]+'->AppendSeparator();');continue
+        if value=='SEPARATOR':entries.append((stack[-1],'Separator','""','0'));continue
         m=re.fullmatch(r'("(?:[^"\\]|\\.)*")\s*,\s*(\w+)(?:\s*,\s*GRAYED)?',value)
         caption,command=m.groups()
         if command not in commands:commands.append(command)
-        append='AppendCheckItem' if command in {'ID_VIEW_STATUS_BAR','ID_VIEW_FULLSCREENMODE','ID_DISPLAY_NOCOMMANDECHO'} else 'Append'
-        lines.append('    '+stack[-1]+'->'+append+'('+command+',wxT('+caption+'))->Enable(false);')
+        kind='Toggle' if command in {'ID_VIEW_STATUS_BAR','ID_VIEW_FULLSCREENMODE','ID_DISPLAY_NOCOMMANDECHO'} else 'Command'
+        entries.append((stack[-1],kind,caption,command))
 if stack or pending:raise RuntimeError('Unbalanced menu resource')
-lines+=['    return bar;','}']
 out=Path(sys.argv[1]);out.parent.mkdir(parents=True,exist_ok=True)
-out.write_text('// Generated from pinned original world-menu.rc; do not edit.\n#pragma once\nnamespace mushmenu {\nenum Command {\n    '+',\n    '.join(c+' = wxID_HIGHEST + '+str(1000+i) for i,c in enumerate(commands))+',\n    First = '+commands[0]+', Last = '+commands[-1]+'\n};\n'+'\n'.join(lines)+'\n}\n')
-print('Staged original world menu:',serial,'menus,',len(commands),'commands')
+out.write_text('// Generated from original world-menu.rc; toolkit-independent data.\n#pragma once\nnamespace mushmenu {\nenum CommandId {\n    '+',\n    '.join(c+' = '+str(1000+i) for i,c in enumerate(commands))+',\n    First = '+commands[0]+', Last = '+commands[-1]+'\n};\nenum Kind {Popup,Separator,Command,Toggle};\nstruct Entry {int parent;Kind kind;const char *caption;int command;};\ninline const Entry entries[]={\n'+',\n'.join('    {'+str(parent)+','+kind+','+caption+','+command+'}' for parent,kind,caption,command in entries)+'\n};\n}\n')
+print('Staged original world menu:',sum(e[1]=='Popup' for e in entries),'menus,',len(commands),'commands')
