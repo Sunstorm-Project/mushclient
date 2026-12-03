@@ -150,6 +150,21 @@ Motif Unicode data format (which otherwise raises X11 `BadAtom`), and Select
 All passes an explicit character range to the native text widget. Popup focus
 does not change the editing target away from the command input.
 
+`port/wx/native_theme.cpp` resolves menu fonts through native `fontList` and
+`systemFontList` resources, falling back to CDE's interface-system alias when
+neither is configured. It applies that font list to menu buttons/items while
+preserving the original generated hierarchy and event bindings. The menu-font
+change was checked under Solaris 7/CDE with the normal interface alias and a
+temporary smaller `systemFontList` override; session resources were restored.
+This does not yet migrate every dialog/control or the world-output renderer to
+its complete original font/colour settings. The native output view now decides
+whether to follow new output from the previous line count, so crossing the
+first page boundary no longer freezes a view that was at the bottom. In the
+real PennMUSH session, following output exposed the newest ANSI marker while
+explicitly scrolling to the start kept that position across a new response.
+wx is an implementation choice,
+not a user requirement; the core remains independent of wx UI types.
+
 The native client can open `.mcl` worlds through File/Open or a positional world
 filename, import original world settings plus alias/trigger definitions, and
 connect through the existing wx transport. Loaded NAWS/window-width settings

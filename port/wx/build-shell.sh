@@ -121,6 +121,8 @@ echo "+ ${CXX} ${CXXFLAGS} -c main.cpp -o ${OBJ_MAIN}"
 # shellcheck disable=SC2086
 ${CXX} ${CXXFLAGS} ${PORT_FLAGS} -c main.cpp -o "${OBJ_MAIN}"
 
+${CXX} ${CXXFLAGS} ${PORT_FLAGS} -c "${WX_DIR}/native_theme.cpp" -o /opt/output/mushclient-theme.o
+
 echo "+ ${CXX} -c port/wx/doc_stubs.cpp -o ${OBJ_DOC}"
 # shellcheck disable=SC2086
 ${CXX} ${CXXFLAGS} ${PORT_FLAGS} -c "${WX_DIR}/doc_stubs.cpp" -o "${OBJ_DOC}"
@@ -141,7 +143,7 @@ done
 
 echo "+ ${CXX} link ${BIN_OUT}"
 # shellcheck disable=SC2086
-${CXX} "${OBJ_MAIN}" "${OBJ_DOC}" "${OBJ_TEL}" "${OBJ_STARTUP}" ${CORE_OBJECTS} ${LIBS} -o "${BIN_OUT}"
+${CXX} "${OBJ_MAIN}" "${OBJ_DOC}" "${OBJ_TEL}" "${OBJ_STARTUP}" /opt/output/mushclient-theme.o ${CORE_OBJECTS} ${LIBS} -o "${BIN_OUT}"
 
 # NOTE: do NOT run `patchelf --set-rpath` here. On Solaris 7, patchelf's
 # post-link surgery rewrites program headers in a way that inserts an

@@ -8,6 +8,7 @@
 
 #include <wx/wx.h>
 #include "world_menu.h"
+#include "native_theme.h"
 #include <wx/splitter.h>
 #include <wx/textctrl.h>
 #include <wx/clipbrd.h>
@@ -307,7 +308,7 @@ public:
 
     int PageRows() const {return VisibleRows();}
     void ScrollOutput(int delta) {m_topLine+=delta;ClampTopLine();UpdateScrollbar();m_paint->RequestRepaint();}
-    void ClearOutput() {m_lines.clear();m_pending.clear();m_topLine=0;UpdateScrollbar();m_paint->RequestRepaint();}
+    void ClearOutput() {m_lines.clear();m_pending.clear();m_topLine=0;m_previousLineCount=0;UpdateScrollbar();m_paint->RequestRepaint();}
 
     // Accessors used by PaintArea::OnPaint.
     const std::vector<std::vector<AnsiSpan> > & Lines()    const { return m_lines; }
@@ -330,6 +331,8 @@ private:
     }
 
     void OnContentChanged() {
+        const int visibleRows=VisibleRows();
+        const bool follow=(m_topLine+visibleRows)>=m_previousLineCount;
         constexpr std::size_t kMaxLines = 5000;
         if (m_lines.size() > kMaxLines) {
             const std::size_t drop = m_lines.size() - kMaxLines;
@@ -337,16 +340,9 @@ private:
             // Keep view aligned to the same VISIBLE lines after trim.
             m_topLine = std::max(0, m_topLine - static_cast<int>(drop));
         }
-        // Was the user pinned at bottom before this batch arrived?
-        const int total = static_cast<int>(m_lines.size());
-        const int visibleRows = VisibleRows();
-        // m_topLine is the index of the row drawn at the top of the
-        // viewport. "At bottom" means topLine + visibleRows ~ prior
-        // total. Approximate: if topLine >= prevBottom-1, follow.
-        const bool userAtBottom = (m_topLine + visibleRows) >= total - /*just-added=*/0;
-        if (userAtBottom || m_topLine == 0 /* first content fits */) {
-            m_topLine = std::max(0, total - visibleRows);
-        }
+        const int total=static_cast<int>(m_lines.size());
+        if(follow)m_topLine=std::max(0,total-visibleRows);
+        m_previousLineCount=total;
         UpdateScrollbar();
         m_paint->RequestRepaint();
     }
@@ -390,6 +386,7 @@ private:
     std::vector<std::vector<AnsiSpan> > m_lines;
     std::vector<AnsiSpan>               m_pending;
     int          m_topLine{0};
+    int          m_previousLineCount{0};
     PaintArea *  m_paint{nullptr};
     wxScrollBar* m_vbar {nullptr};
     wxFont       m_font;
@@ -544,6 +541,7 @@ public:
 private:
     void BuildMenuBar() {
         SetMenuBar(mushmenu::Build());
+        ApplySystemMenuFonts(GetMenuBar());
         Bind(wxEVT_MENU,&MainFrame::OnNativeMenu,this,mushmenu::First,mushmenu::Last);
         Bind(wxEVT_UPDATE_UI,&MainFrame::OnNativeMenuUpdate,this,mushmenu::First,mushmenu::Last);
         Bind(wxEVT_MENU_OPEN,[this](wxMenuEvent &event){UpdateMenus();event.Skip();});
