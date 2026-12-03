@@ -52,9 +52,11 @@ bool saveWorld(const string &path){
     catch(const std::exception &e){message(shell,e.what());}
     return false;
 }
-void saveWorldDialog(){
+void saveWorldDialog(std::function<void(bool)> completion={}){
     if(!world)return;
     Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("saveWorldAs"),NULL,0);
+    struct SaveRequest {Client *client;std::function<void(bool)> done;};
+    auto *request=new SaveRequest{this,std::move(completion)};
     XmString pattern=label("*.mcl");
     string suggested=worldPath;
     if(suggested.empty()){
@@ -70,7 +72,8 @@ void saveWorldDialog(){
     XmStringFree(pattern);XmStringFree(initial);
     XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
     XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){
-        auto *client=static_cast<Client*>(p);
+        auto *request=static_cast<SaveRequest*>(p);
+        auto *client=request->client;
         auto *selection=static_cast<XmFileSelectionBoxCallbackStruct*>(data);
         char *value=nullptr;
         if(!XmStringGetLtoR(selection->value,XmFONTLIST_DEFAULT_TAG,&value))return;
@@ -81,8 +84,55 @@ void saveWorldDialog(){
         struct stat existing{};
         if(lstat(name.c_str(),&existing)==0 &&
            !client->confirmQuestion(("Replace "+name+"?").c_str(),true))return;
-        if(client->saveWorld(name))XtDestroyWidget(w);
-    },this);
+        if(client->saveWorld(name)){
+            auto done=std::move(request->done);
+            XtDestroyWidget(w);
+            if(done)done(true);
+        }
+    },request);
     XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);
+    XtAddCallback(dialog,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){
+        std::unique_ptr<SaveRequest> request(static_cast<SaveRequest*>(p));
+        if(request->done)request->done(false);
+    },request);
+    XtVaSetValues(XtParent(dialog),XmNdeleteResponse,XmDESTROY,NULL);
     styleDialog(dialog,"Save World Details As");XtManageChild(dialog);
+}
+
+void requestWorldClose(std::function<void()> finish){
+    if(closePending)return;
+    if(!world){finish();return;}
+    closePending=true;
+    auto complete=[this,finish](bool proceed){
+        closePending=false;
+        if(proceed)finish();
+    };
+    if(world->m_pSocket && world->m_iConnectPhase==mushworld::eConnectConnectedToMud &&
+       App.m_bConfirmBeforeClosingWorld &&
+       !confirmQuestion(("This will end your "+world->m_mush_name.str()+" session.").c_str())){
+        complete(false);return;
+    }
+    auto save=[this,complete]{
+        if(worldPath.empty())saveWorldDialog(complete);
+        else complete(saveWorld(worldPath));
+    };
+    if(world->modified && world->m_bSaveWorldAutomatically){save();return;}
+    bool variablesOnly=!world->modified && world->m_bVariablesChanged && App.m_bConfirmBeforeSavingVariables;
+    if(!world->modified && !variablesOnly){complete(true);return;}
+    string name=worldPath.empty()?world->m_mush_name.str():worldPath;
+    if(name.empty())name="Untitled";
+    string text=variablesOnly?"World internal variables (only) have changed.\n\n":"";
+    Widget box=question(shell,text+"Save changes to "+name+"?",save,[complete]{complete(false);},true);
+    XmString saveText=label("Save"),discardText=label("Discard");
+    XtVaSetValues(box,XmNokLabelString,saveText,XmNhelpLabelString,discardText,NULL);
+    XmStringFree(saveText);XmStringFree(discardText);
+    auto *discard=new std::function<void(bool)>(complete);
+    XtAddCallback(box,XmNhelpCallback,[](Widget w,XtPointer p,XtPointer){
+        auto done=*static_cast<std::function<void(bool)>*>(p);
+        XtDestroyWidget(w);done(true);
+    },discard);
+    XtAddCallback(box,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){
+        delete static_cast<std::function<void(bool)>*>(p);
+    },discard);
+    XtManageChild(XmMessageBoxGetChild(box,XmDIALOG_HELP_BUTTON));
 }

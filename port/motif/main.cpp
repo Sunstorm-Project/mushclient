@@ -129,7 +129,15 @@ Widget question(Widget parent,const string &text,std::function<void()> yes,std::
     XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer){auto fn=static_cast<Choice*>(p)->yes;XtDestroyWidget(w);fn();},choice);
     XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer p,XtPointer){auto fn=static_cast<Choice*>(p)->no;XtDestroyWidget(w);if(fn)fn();},choice);
     XtAddCallback(dialog,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){delete static_cast<Choice*>(p);},choice);styleDialog(dialog,"MUSHclient");
-    if(modal)XtVaSetValues(dialog,XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,NULL);
+    if(modal){
+        XtVaSetValues(dialog,XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,NULL);
+        Widget popup=XtParent(dialog);
+        XtVaSetValues(popup,XmNdeleteResponse,XmDO_NOTHING,NULL);
+        Atom close=XmInternAtom(XtDisplay(dialog),const_cast<char*>("WM_DELETE_WINDOW"),False);
+        XmAddWMProtocolCallback(popup,close,[](Widget,XtPointer p,XtPointer){
+            XtCallCallbacks(static_cast<Widget>(p),XmNcancelCallback,nullptr);
+        },dialog);
+    }
     XtManageChild(dialog);return dialog;
 }
 struct Prompt {std::function<void(string)> done;};
@@ -160,7 +168,7 @@ public:
     std::vector<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
     std::map<COLORREF,unsigned long> colourCache;std::vector<unsigned long> allocatedColours;
     int top=0,previousCount=0,visibleRows=1,lineHeight=16,ascent=12;
-    int fd=-1;bool connecting=false,running=true,fullscreen=false,inputWrite=false;unsigned long generation=0;
+    int fd=-1;bool connecting=false,running=true,closePending=false,fullscreen=false,inputWrite=false;unsigned long generation=0;
     XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0,timerWatch=0;int queueRate=0;
     XtIntervalId scriptWatch=0;bool watchingScript=false;CTime lastScriptNotice;
     string output;size_t outputOffset=0;string address,worldPath;XWindowAttributes savedGeometry{};
@@ -185,7 +193,7 @@ public:
                 static_cast<Client*>(data)->frameSound.setFocused(event->type==FocusIn);
         },this);
         Atom close=XmInternAtom(display,const_cast<char*>("WM_DELETE_WINDOW"),False);
-        XmAddWMProtocolCallback(shell,close,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->running=false;},this);
+        XmAddWMProtocolCallback(shell,close,[](Widget,XtPointer p,XtPointer){auto *app=static_cast<Client*>(p);app->requestWorldClose([app]{app->running=false;});},this);
         XtVaSetValues(shell,XmNdeleteResponse,XmDO_NOTHING,NULL);
         normal=loadFont("-dt-interface user-medium-r-normal-s*-*-*-*-*-*-*-*-*");
         bold=loadFont("-dt-interface user-bold-r-normal-s*-*-*-*-*-*-*-*-*");
@@ -477,7 +485,19 @@ public:
     bool open(const string &path){std::unique_ptr<mushworld::WorldOptions> next;try{
             next.reset(new mushworld::WorldOptions);bindSound(*next);mushworld::BindLuaCallbacks(*next);next->m_nativePathName=Make_Absolute_Path(path.c_str());
             CFile file(next->m_nativePathName,CFile::modeRead);mushworld::CArchive archive(&file,mushworld::CArchive::load);
-            next->Serialize_World_XML(archive);
+            {
+                // The current document will be replaced, so its ID is available
+                // to the incoming world. Restore registration even if loading fails.
+                struct Replacing {
+                    mushworld::WorldOptions *old;
+                    explicit Replacing(mushworld::WorldOptions *doc):old(doc){if(old)App.worldTemplate.Remove(old);}
+                    ~Replacing(){if(old)App.worldTemplate.Add(old);}
+                } replacing(world.get());
+                next->Serialize_World_XML(archive);
+                // CDocument::OnOpenDocument clears load-time changes before the
+                // world-open callback can make any user-visible edits.
+                next->SetModifiedFlag(FALSE);
+            }
             closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;world=std::move(next);tree.reset();worldPath=path;bind();
             address=world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
             append("World loaded: "+path);for(const auto &error:world->errors)append(error);for(const auto &n:world->importNotes)append(n.second);
@@ -491,7 +511,7 @@ public:
     #include "log-session.inc"
     #include "save-world.inc"
     void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);XmString pattern=label("*.mcl");XtVaSetValues(dialog,XmNpattern,pattern,NULL);XmStringFree(pattern);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
-        XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){char *name=nullptr;auto *c=static_cast<XmFileSelectionBoxCallbackStruct*>(data);if(XmStringGetLtoR(c->value,XmFONTLIST_DEFAULT_TAG,&name)){string path=name;XtFree(name);if(static_cast<Client*>(p)->open(path))XtDestroyWidget(w);}},this);
+        XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){char *name=nullptr;auto *c=static_cast<XmFileSelectionBoxCallbackStruct*>(data);if(XmStringGetLtoR(c->value,XmFONTLIST_DEFAULT_TAG,&name)){string path=name;XtFree(name);auto *client=static_cast<Client*>(p);XtDestroyWidget(w);client->requestWorldClose([client,path]{client->open(path);});}},this);
         XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);styleDialog(dialog,"Open World");XtManageChild(dialog);
     }
     void quickConnect(){prompt(shell,"Enter host:port",address,[this](string s){if(!s.empty())connectTo(s);});}
@@ -546,8 +566,8 @@ public:
     void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
-        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:running=false;break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugin management UI is in progress.");break;
-        case ID_FILE_CLOSE:closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);break;
+        switch(id){case ID_FILE_OPEN:openDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:requestWorldClose([this]{running=false;});break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugin management UI is in progress.");break;
+        case ID_FILE_CLOSE:requestWorldClose([this]{closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
         case ID_CONNECTION_CONNECT:if(!address.empty())connectTo(address);break;case ID_CONNECTION_QUICK_CONNECT:quickConnect();break;case ID_CONNECTION_DISCONNECT:disconnect(true);break;
         case ID_REPEAT_LAST_WORD:document().commandView.OnRepeatLastWord();break;
         case ID_KEYS_NEXTCOMMAND:document().commandView.OnKeysNextcommand();break;case ID_KEYS_PREVCOMMAND:document().commandView.OnKeysPrevcommand();break;
