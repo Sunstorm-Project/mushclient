@@ -226,6 +226,15 @@ A focused Solaris regression reproduced an upstream SetTimerOption typo:
 switching interval/at-time copied the hour into the minute field. The original
 method now copies each corresponding minute field; both switch directions are
 checked. Configuration editors remain separate work.
+Original associative-array methods and all 19 Lua array wrappers are connected,
+including Lua table import and keyed-table listing. The original comparator
+preserves numeric key/name ordering. Native storage retains world/plugin arrays
+through script finalizers and releases remaining maps with their owner. Target
+regressions cover empty/missing results, duplicate status codes, case-sensitive
+keys, numeric ordering, escaped delimiter/backslash roundtrips, table imports,
+cleanup, plugin isolation and both world/plugin finalizer access. Shared
+GetWord/StringToVector helpers remain the original implementations and now live
+in the document unit so array import and Lua function lookup use the same code.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.

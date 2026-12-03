@@ -10,6 +10,7 @@ static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why
 #include "plugin-loader.h"
 #include "alias-api.h"
 #include "managed-api.h"
+#include "array-api.h"
 static void testPluginCallbacks(){
     WorldOptions doc;std::string notes,error;
     doc.onTell=[&](const CString &text){notes+=text.str();};
@@ -103,6 +104,7 @@ int main(){
     testPluginLoader();
     testAliasApi();
     testManagedApi();
+    testArrayApi();
     WorldOptions world;std::string error;
     world.onScriptError=[&](const CString &text){error=text.str();};
     CScriptEngine engine(world);

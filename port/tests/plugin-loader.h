@@ -29,9 +29,12 @@ static void testPluginLoader(){
 <timers><timer name='plugin_timer' enabled='y' active_closed='y' second='1' script='on_timer'/></timers>
 <script><![CDATA[
 assert(helper_loaded and GetVariable('helper')=='included')
+assert(ArrayCreate('lifecycle')==0 and ArraySet('lifecycle','value','plugin arrays survive finalizers')==0)
+array_finalizer=newproxy(true)
+getmetatable(array_finalizer).__gc=function() Note(ArrayGet('lifecycle','value')) end
 function OnPluginInstall() assert(GetVariable('persist')=='restored & ready'); Note('installed-first') end
 function OnPluginListChanged() SetVariable('list_changed','yes') end
-function OnPluginClose() Note('closed-first-'..GetVariable('persist')) end
+function OnPluginClose() assert(ArrayGet('lifecycle','value')=='plugin arrays survive finalizers'); Note('closed-first-'..GetVariable('persist')) end
 function OnPluginSaveState() SetVariable('saved','state & <torch>') end
 function on_alias(name,text,wildcards) SetVariable('alias_result',wildcards[1]) end
 function on_trigger(name,text,wildcards,styles) SetVariable('trigger_result',wildcards[1]) end
@@ -171,6 +174,7 @@ assert(UnloadPlugin('missing')==error_code.eNoSuchPlugin)
     require(doc.m_PluginList.empty()&&doc.m_ownedPlugins.empty()&&notes.find("closed-first-restored & ready")!=std::string::npos&&notes.find("closed-second")!=std::string::npos,
         "original close callbacks and owned plugin cleanup");
     require(notes.find("closed-second")<notes.find("closed-first"),"plugin close order follows original sequence list");
+    require(notes.find("plugin arrays survive finalizers")!=std::string::npos,"plugin arrays live through close callbacks and Lua finalizers");
     {WorldOptions restored;BindLuaCallbacks(restored);restored.m_strWorldID=doc.m_strWorldID;
      restored.InternalLoadPlugin(plugin.c_str());CPlugin *loaded=restored.m_PluginList.front();
      require(value(loaded,"saved")=="state & <torch>"&&value(loaded,"alias_result")=="torch","original saved state survives unload and fresh load");}

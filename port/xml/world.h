@@ -15,6 +15,16 @@ CString GetUniqueID();
 CString Replace(CString,CString,CString,bool bAll=true);
 namespace mushworld {
 #include "world_constants.h"
+#include "array_types.h"
+// Keep arrays alive through script finalizers, then release the remaining
+// original raw map values. ArrayDelete still owns explicit per-array deletion.
+struct NativeArrayMap : tStringMapOfMaps {
+    NativeArrayMap()=default;
+    NativeArrayMap(const NativeArrayMap &)=delete;
+    NativeArrayMap &operator=(const NativeArrayMap &)=delete;
+    ~NativeArrayMap(){for(auto &entry:*this)delete entry.second;}
+};
+void StringToVector(const string,vector<string> &,const string,const bool);
 
 class CArchive {
     std::string data;
@@ -91,6 +101,7 @@ struct PluginImportContext {
     void ExecutePluginScriptRtn(CScriptCallInfo &,CString &);
     CAliasMap m_AliasMap;CAliasArray m_AliasArray;CAliasRevMap m_AliasRevMap;
     CVariableMap m_VariableMap;
+    NativeArrayMap m_Arrays;
     CTimerMap m_TimerMap;CTimerRevMap m_TimerRevMap;
     CTriggerMap m_TriggerMap;CTriggerArray m_TriggerArray;CTriggerRevMap m_TriggerRevMap;
     NativeScriptEngine *m_ScriptEngine=nullptr;
@@ -283,6 +294,9 @@ public:
     long DeleteTemporaryAliases();long EnableAliasGroup(LPCTSTR,BOOL);long DeleteAliasGroup(LPCTSTR);
     #include "managed_methods.h"
     NativeStringVariant GetVariable(LPCTSTR);
+    NativeArrayMap m_Arrays;
+    tStringMapOfMaps &GetArrayMap(){return m_CurrentPlugin?m_CurrentPlugin->m_Arrays:m_Arrays;}
+    #include "array_methods.h"
     void SetUpVariantString(NativeStringVariant &value,const CString &text){
         VariantClear(&value);value.vt=VT_BSTR;value.bstrVal=text;
     }

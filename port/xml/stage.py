@@ -183,6 +183,21 @@ for name in names:
     declarations.append(declaration[0].replace('VARIANT','NativeStringVariant').replace('FAR',''))
 (out/'managed_methods.h').write_text('// Original doc.h declarations.\n'+'\n'.join(declarations)+'\n')
 chunks += ['#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n#define FAR\n'+'\n'.join(managed)+'\n#undef FAR\n#undef COleVariant\n#undef COleSafeArray\n']
+array_types=between('stdafx.h','struct array_less :','//\n// Note - to compile')
+array_types=array_types.replace('IsStringNumber (','mushregexp::IsStringNumber (')
+(out/'array_types.h').write_text('// Original array comparator and map types.\nusing std::binary_function;using std::map;using std::pair;using std::make_pair;\n'+array_types)
+array_methods=read('scripting/methods/methods_arrays.cpp')
+array_methods=array_methods[array_methods.index('long CMUSHclientDoc::ArrayCreate('):]
+array_names=re.findall(r'(?:long|BOOL|VARIANT) CMUSHclientDoc::(\w+)\(',array_methods)
+array_declarations=[]
+for name in array_names:
+    declaration=re.findall(r'afx_msg ((?:long|BOOL|VARIANT) '+name+r'\([^;]*\);)',read('doc.h'))
+    assert len(declaration)==1,name
+    array_declarations.append(declaration[0].replace('VARIANT','NativeStringVariant'))
+(out/'array_methods.h').write_text('// Original doc.h declarations.\n'+'\n'.join(array_declarations)+'\n')
+chunks += [between('stdafx.h','#define SPACES ','// string find-and-replace'),
+           between('Utilities.cpp','string GetWord (','// Takes a vector of strings'),
+           '#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+array_methods+'\n#undef COleVariant\n#undef COleSafeArray\n']
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);

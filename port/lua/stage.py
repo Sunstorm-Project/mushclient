@@ -34,8 +34,6 @@ with (out / 'lua_calls.cpp').open('a') as file:
 # Keep function lookup, parameter/style/wildcard marshaling, error disabling,
 # action-source tracking and timing in the original implementation.
 pieces = [
-    span('stdafx.h', '#define SPACES ', '// string find-and-replace'),
-    span('Utilities.cpp', 'string GetWord (', '// Takes a vector of strings'),
     span('Utilities.cpp', 'void MakeTableItem (lua_State *L, const char * name, const CString & str)', '// make date table item'),
     span('Utilities.cpp', 'bool GetNestedFunction (lua_State * L,', '  } // end of FindLuaFunction') + '  } // end of FindLuaFunction',
     span('scripting/lua_scripting.cpp', 'void CScriptEngine::CloseLua ()', '// send some code to Lua'),
@@ -74,7 +72,11 @@ names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'DoAfter', 'DoAfterNote', 'DoAfterSpeedWalk', 'DoAfterSpecial',
          'GetPluginAliasList', 'GetPluginAliasInfo', 'GetPluginAliasOption',
          'GetPluginTriggerList', 'GetPluginTriggerInfo', 'GetPluginTriggerOption',
-         'GetPluginTimerList', 'GetPluginTimerInfo', 'GetPluginTimerOption']
+         'GetPluginTimerList', 'GetPluginTimerInfo', 'GetPluginTimerOption',
+         'ArrayClear', 'ArrayCount', 'ArrayCreate', 'ArrayDelete', 'ArrayDeleteKey',
+         'ArrayExists', 'ArrayExport', 'ArrayExportKeys', 'ArrayGet', 'ArrayGetFirstKey',
+         'ArrayGetLastKey', 'ArrayImport', 'ArrayKeyExists', 'ArrayListAll',
+         'ArrayListKeys', 'ArrayListValues', 'ArrayList', 'ArraySet', 'ArraySize']
 wrappers = []
 entries = []
 for name in names:
