@@ -14,6 +14,8 @@ def unit(name):
 constants=between('stdafx.h','enum { BLACK = 0','\n',)
 constants+='\n'+ '\n'.join(re.findall(r'^#define ANSI_\w+[^\n]*',read('stdafx.h'),re.M))
 constants+='\n'+re.search(r'^#define MAX_CUSTOM[^\n]*',read('stdafx.h'),re.M).group(0)+'\n#define NEWSTYLE new CStyle\n#define DELETESTYLE(arg) delete arg\n'
+constants+='\n'+re.search(r'^#define SAMECOLOUR[^\n]*',read('stdafx.h'),re.M).group(0)+'\n'
+constants+='\n#define ENDLINE '+re.search(r'const char ENDLINE \[\] = ("[^"]*")',read('doc.h')).group(1)+'\n'
 types=between('OtherTypes.h','class CAction : public CObject','//  CAlias')
 (out/'output_types.h').write_text('// Generated from original source; do not edit.\n#pragma once\n'+constants+'\nclass CMUSHclientDoc;\n'+types)
 # Import only the AddStyle overload used by ansi.cpp; preserve its ownership rules.
@@ -25,6 +27,8 @@ chunks=[unit('ansi.cpp'),
  between('doc.cpp','void CMUSHclientDoc::AddToLine (','// called when starting a new line to get colours right'),
  between('doc.cpp','void CMUSHclientDoc::GetStyleRGB (','bool CMUSHclientDoc::CheckConnected'),
  between('doc.cpp','void CMUSHclientDoc::RememberStyle (','void CMUSHclientDoc::OnDebugWorldInput'),s[start:end],
+ between('doc.cpp','void CMUSHclientDoc::SetNewLineColour (','void CMUSHclientDoc::DisplayMsg('),
+ between('scripting/methods/methods_noting.cpp','void CMUSHclientDoc::Note(','short CMUSHclientDoc::GetNoteColour()'),
 ]
 (out/'output_original.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n#include "Color.h"\n'+'\n'.join(chunks))
 (out/'Color.h').write_bytes((root/'Color.h').read_bytes())
@@ -34,3 +38,5 @@ chunks=[unit('ansi.cpp'),
 (out/'output_palette.cpp').write_text('#include "display_boundary.h"\nCOLORREF xterm_256_colours[256];\n'+between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours\n'+between('MUSHclient.cpp','void Generate256colours (void)\n','// file names might be:'))
 (out/'output_pane.h').write_text(read('paneline.h'))
 (out/'output_pane.cpp').write_text('#include "display_boundary.h"\n#include "output_pane.h"\n'+unit('paneline.cpp'))
+(out/'note_message_prefix.inc').write_text(between('doc.cpp','  // at the very start we may not have a current line','  for (p = lpszText; size > 0; p++, size--)'))
+(out/'note_tab.inc').write_text(between('doc.cpp',"      case '\\t':",'      case ESC:'))

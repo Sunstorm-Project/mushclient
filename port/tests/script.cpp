@@ -17,6 +17,13 @@ int main(){
     // Use a real wait when asserting non-zero timing, as the time regression does.
     lua_pushcfunction(engine.L,[](lua_State *)->int{usleep(20000);return 0;});
     lua_setglobal(engine.L,"test_wait");
+    std::string notes;
+    world.onDisplay=[&](const std::string &text,int flags){require((flags&COMMENT)!=0,"notes are comments");notes+=text;};
+    require(!engine.Parse("Note('one',42); Tell('two'); print('three',4); "
+        "NoteStyle(1); assert(GetNoteStyle()==1); NoteStyle(0); "
+        "NoteColourName('blue','yellow'); ColourNote('red','black','colour')",
+        "Original note wrappers"),"original note, tell, print and colour wrappers");
+    require(notes=="one42\r\ntwothree 4\r\ncolour\r\n","original note concatenation and print delimiters");
     world.m_mush_name="Script test world";
     require(!engine.Parse("assert(world and error_code.eOK==0); "
         "assert(Send('closed')==error_code.eWorldClosed); "

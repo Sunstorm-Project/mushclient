@@ -53,7 +53,9 @@ import re
 methods = (root / 'scripting/lua_methods.cpp').read_text()
 names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
-         'GetWorld', 'GetWorldById', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption']
+         'GetWorld', 'GetWorldById', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
+         'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
+         'NoteStyle', 'GetNoteStyle']
 wrappers = []
 entries = []
 for name in names:
@@ -75,11 +77,13 @@ bindings = [
     span('scripting/lua_methods.cpp', '    default:\n      lua_pushnil (L);', '  } // end of pushVariant') +
     '  } // end of pushVariant',
     *wrappers,
+    span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
     'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{NULL,NULL}};',
     span('scripting/lua_methods.cpp', 'int world2string (', 'static flags_pair miniwindow_flags []'),
 ]
 register = span('scripting/lua_methods.cpp', 'int RegisterLuaRoutines (lua_State *L)', '  // our print function')
 register = register.replace('RegisterLuaRoutines', 'RegisterNativeLuaRoutines')
+register += span('scripting/lua_methods.cpp', '  // our print function', '  // see manual, 28.2')
 register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclient_typename)', '  // colour names')
 register += '\n  return 0;\n}\n'
 register = register.replace('  MakeFlagsTable (L, "miniwin", miniwindow_flags);', '')

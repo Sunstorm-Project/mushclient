@@ -39,9 +39,6 @@ bool WorldOptions::CheckConnected() {
     }
     return true;
 }
-void WorldOptions::ColourNote(const char *,const char *,const char *text) {
-    CString line=CString(text)+ENDLINE;DisplayMsg(line,line.GetLength(),COMMENT);
-}
 void WorldOptions::Trace(const char *format,...) {
     if(!onTrace)return;
     va_list args;va_start(args,format);CString line;line.FormatV(format,args);va_end(args);onTrace(line);

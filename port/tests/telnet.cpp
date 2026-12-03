@@ -107,6 +107,48 @@ int main() {
         if(complete!="prompt> "||doc.m_pCurrentLine->len){std::fprintf(stderr,"Pending line boundary failed\n");return 1;}
     }
     {
+        CMUSHclientDoc doc;doc.EnableDisplay();
+        char mud[]="\x1b[31mred MUD text";doc.FilterTelnet(mud,sizeof(mud)-1);
+        const unsigned short savedFlags=doc.m_iFlags;
+        const COLORREF savedForeground=doc.m_iForeColour,savedBackground=doc.m_iBackColour;
+        doc.StartNewLine(true,COMMENT);
+        doc.AddStyle(COLOUR_RGB|HILITE,RGB(0,0,255),RGB(255,255,0),0,nullptr);
+        doc.AddToLine("a coloured note",COMMENT);
+        doc.StartNewLine(true,0);
+        if(doc.m_iFlags!=savedFlags||doc.m_iForeColour!=savedForeground||doc.m_iBackColour!=savedBackground){
+            std::fprintf(stderr,"Note style leaked into saved MUD ANSI state\n");return 1;
+        }
+        CStyle *next=doc.m_pCurrentLine->styleList.GetTail();
+        if(next->iFlags!=savedFlags||next->iForeColour!=savedForeground||next->iBackColour!=savedBackground){
+            std::fprintf(stderr,"MUD line did not resume its original ANSI style\n");return 1;
+        }
+    }
+    {
+        CMUSHclientDoc doc;doc.m_bNotesInRGB=true;doc.m_iNoteStyle=HILITE;
+        doc.m_iNoteColourFore=RGB(0,0,255);doc.m_iNoteColourBack=RGB(255,255,0);
+        doc.EnableDisplay();std::vector<std::unique_ptr<CLine>> output;
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){output.push_back(std::move(line));};
+        doc.Tell("left");doc.Tell("right");
+        if(!output.empty()||std::string(doc.m_pCurrentLine->text,doc.m_pCurrentLine->len)!="leftright")return 1;
+        doc.Note("done");
+        if(output.size()!=1||std::string(output[0]->text,output[0]->len)!="leftrightdone"||output[0]->flags!=COMMENT)return 1;
+        CStyle *style=output[0]->styleList.GetHead();
+        COLORREF fore,back;doc.GetStyleRGB(style,fore,back);
+        if(fore!=RGB(0,0,255)||back!=RGB(255,255,0)||!(style->iFlags&HILITE)||doc.m_iNoteStyle!=NORMAL)return 1;
+        if(doc.m_pCurrentLine->len||doc.m_pCurrentLine->flags)return 1;
+        doc.Note("already\r\n");if(output.size()!=2)return 1;
+        char partial[]="\x1b[3";doc.FilterTelnet(partial,sizeof(partial)-1);
+        int phase=doc.m_phase;doc.Note("during ANSI");if(doc.m_phase!=phase)return 1;
+        char rest[]="1mred\n";doc.FilterTelnet(rest,sizeof(rest)-1);
+        if(std::string(output.back()->text,output.back()->len)!="red"||output.back()->flags)return 1;
+        style=output.back()->styleList.GetHead();
+        if((style->iFlags&COLOURTYPE)!=COLOUR_ANSI||style->iForeColour!=RED)return 1;
+    }
+    {
+        CMUSHclientDoc doc;doc.Note("deferred");
+        if(doc.m_OutstandingLines.size()!=1||doc.m_OutstandingLines[0].m_sText!="deferred\r\n")return 1;
+    }
+    {
         CMUSHclientDoc doc;
         doc.m_zCompress.zalloc=countedAlloc;
         doc.m_zCompress.zfree=countedFree;

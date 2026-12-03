@@ -11,7 +11,11 @@ Telnet, trigger, alias, or script engines.
 * `port/telnet/`: toolkit-independent boundary for the original Telnet handler.
 * `port/display/stage.py`: stages the original ANSI interpreter, `CLine`/`CStyle`
   types, style ownership/colour resolution, original `AddToLine` wrapping,
-  colour conversion and palettes.
+  colour conversion and palettes, Note/Tell and `SetNewLineColour` methods.
+  Native note/echo delivery reuses the original display prefix and tab handling.
+  Notes and echoes use the same output model as incoming text; the temporary
+  fixed-colour line renderer has been removed. Note styles do not overwrite
+  the saved MUD ANSI state, and notes do not consume pending Telnet/ANSI phases.
   `display_boundary.h` supplies native timing/container services. The temporary
   standalone ANSI parser has been removed.
 * `port/resources/`: pinned original world-menu resource and its build-time native menu
@@ -46,6 +50,8 @@ Telnet, trigger, alias, or script engines.
   `port/xml/script_value.h` owns native text results for the original
   EMPTY/NULL/BSTR-returning methods. Their original Lua conversion arms are
   reused; this is internal text storage, not an external COM ABI.
+  Note/Tell, ColourNote/ColourTell, note colour/style controls and Lua print
+  wrappers also use the original implementations, with native output callbacks.
 * `port/xml/world.h`: native document and notification boundary. The general
   world loader still performs the original validation, defaults handling,
   password encoding, comments and duplicate-world-ID handling. Original colour
@@ -127,6 +133,8 @@ World-wrapper checks exercise real sender bytes, original option/variable
 validation, cross-world calls, and rejection of userdata for a closed world.
 They distinguish missing variables from empty strings, preserve UTF-8 text,
 and exercise original plugin variable isolation and protected option access.
+The Telnet/output regression checks partial Tell composition, note colours and
+styles, newline handling, startup note deferral, and interrupted ANSI state.
 
 ## Local PennMUSH integration backend
 

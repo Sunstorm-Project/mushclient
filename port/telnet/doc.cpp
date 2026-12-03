@@ -60,6 +60,13 @@ CMUSHclientDoc::~CMUSHclientDoc() {
 }
 
 std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
+    if(displayEnabled&&size){
+        m_iNoteStyle=NORMAL; // Original DisplayMsg resets note style on MUD input.
+        if(m_pCurrentLine->flags&NOTE_OR_COMMAND){
+            if(m_pCurrentLine->len)StartNewLine(true,0);
+            SetNewLineColour(0);DispatchDisplayLines();
+        }
+    }
     std::size_t written = 0;
     for (std::size_t i = 0; i < size; ++i) {
         unsigned char c = static_cast<unsigned char>(data[i]);
@@ -179,12 +186,14 @@ void CMUSHclientDoc::MXP_mode_change(int /*iNewMode*/) {
 // and text accumulation are upstream. Line allocation/notifications are native.
 void CMUSHclientDoc::EnableDisplay() {
     displayEnabled=true;
+    m_pLinePositions=this; // Native display storage exists; original Tell tests this sentinel.
     currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
     m_pCurrentLine=currentLine.get();
 }
 void CMUSHclientDoc::StartNewLine(bool hardReturn,int flags) {
     m_pCurrentLine->hard_return=hardReturn;
-    RememberStyle(m_pCurrentLine->styleList.GetTail());
+    // As in the original StartNewLine, use the saved MUD ANSI state below.
+    // Note/echo/trigger styles belong to their line, not to that saved state.
     // AddToLine still adjusts the previous line after StartNewLine returns.
     // Keep ownership until AddToLine has finished processing the current byte.
     readyLines.push_back(std::move(currentLine));
@@ -199,9 +208,38 @@ void CMUSHclientDoc::DispatchDisplayLines(){
     if(onDisplayLine)for(auto &line:ready)onDisplayLine(std::move(line));
 }
 void CMUSHclientDoc::DisplayByte(unsigned char c) {
+    if(m_pCurrentLine->flags&NOTE_OR_COMMAND){
+        if(m_pCurrentLine->len){StartNewLine(true,0);DispatchDisplayLines();}
+        SetNewLineColour(0);
+    }
     if(c=='\r')return;
     if(c=='\n'){StartNewLine(true,0);return;}
     char text[]={static_cast<char>(c),0};AddToLine(text,0);
+}
+
+// Native display service for original Note/Tell. The saved ANSI state and
+// AddToLine/wrapping remain original; notes do not enter Telnet/MXP phases.
+void CMUSHclientDoc::DisplayMsg(LPCTSTR lpszText,int size,int flags) {
+    if(!displayEnabled)return;
+    if(!(flags&NOTE_OR_COMMAND))throw std::runtime_error("MUD input must use FilterTelnet");
+    CString strOriginalText;
+#include "note_message_prefix.inc"
+    DispatchDisplayLines();
+    int i,spaces;
+    for(int index=0;index<size;++index){
+        unsigned char c=static_cast<unsigned char>(lpszText[index]);
+        switch(c){
+        case '\n':
+            m_iNoteStyle=NORMAL;
+            StartNewLine(true,flags);SetNewLineColour(flags);break;
+        case '\r':case 27:break;
+        case '\a':if(onBell)onBell();break;
+#include "note_tab.inc"
+        default:{char one[]={static_cast<char>(c),0};AddToLine(one,flags);break;}
+        }
+        DispatchDisplayLines();
+    }
+    if(onDisplayChanged)onDisplayChanged();
 }
 
 // ───────────────────────────────────────────────────────────────────────

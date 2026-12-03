@@ -36,6 +36,7 @@
 #include <zlib.h>
 #include <functional>
 #include "../display/display_boundary.h"
+#include "output_pane.h"
 
 // stdafx.h is force-included by the build, so CString / CFont / Bytef /
 // LPCTSTR / etc. are already in scope. Don't re-include it here.
@@ -200,6 +201,16 @@ public:
     bool m_wrap=true,m_indent_paras=false;
     std::function<void(std::unique_ptr<CLine>)> onDisplayLine;
     bool displayEnabled=false;
+    void Note(LPCTSTR);
+    void Tell(LPCTSTR);
+    void DisplayMsg(LPCTSTR,int,int);
+    void SetNewLineColour(int);
+    void *m_pLinePositions=nullptr;
+    bool m_bNotesNotWantedNow=false,m_bNotesInRGB=false,m_bKeepCommandsOnSameLine=false;
+    unsigned short m_iNoteTextColour=4,m_iNoteStyle=0,m_echo_colour=65535;
+    COLORREF m_iNoteColourFore=RGB(255,255,255),m_iNoteColourBack=RGB(0,0,0);
+    std::vector<CPaneStyle> m_OutstandingLines;
+    std::function<void()> onDisplayChanged,onBell;
     std::unique_ptr<CLine> currentLine;
     CLine *m_pCurrentLine=nullptr;
     CActionList m_ActionList;

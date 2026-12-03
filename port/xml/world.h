@@ -144,6 +144,10 @@ public:
     NativeScriptEngine *m_ScriptEngine=nullptr;
     long long m_iScriptTimeTaken=0;
     unsigned short m_iNoteStyle=0;
+    bool m_bNotesInRGB=false;
+    COLORREF m_iNoteColourFore=RGB(255,255,255),m_iNoteColourBack=RGB(0,0,0);
+    std::function<void(const CString &)> onTell;
+    std::function<void(int)> onNewLineColour;
     std::function<void(const CString &)> onScriptError;
     NativeScriptEngine *GetScriptEngine(){return m_CurrentPlugin?m_CurrentPlugin->m_ScriptEngine:m_ScriptEngine;}
     std::function<bool(CAlias *,const CString &)> onAliasScript;
@@ -159,6 +163,15 @@ public:
     bool CheckConnected();
     void Trace(const char *,...);
     void ColourNote(const char *,const char *,const char *);
+    void Note(LPCTSTR);
+    void Tell(LPCTSTR text){if(onTell)onTell(CString(text));else DisplayMsg(text,std::strlen(text),COMMENT);}
+    void SetNewLineColour(int flags){if(onNewLineColour)onNewLineColour(flags);}
+    void ColourTell(LPCTSTR,LPCTSTR,LPCTSTR);
+    short GetNoteColour();void SetNoteColour(short);
+    long GetNoteColourFore();void SetNoteColourFore(long);
+    long GetNoteColourBack();void SetNoteColourBack(long);
+    void NoteColourRGB(long,long);void NoteColourName(LPCTSTR,LPCTSTR);
+    void NoteStyle(short);short GetNoteStyle();
     void PortCommandBuffer(const CString &);
     void PortNotepad(const CString &,const CString &,bool,bool);
     void ShowStatusLine(bool=false){if(onStatus)onStatus(m_strStatusMessage);}

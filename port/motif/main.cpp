@@ -212,14 +212,13 @@ public:
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
     void changed(){bool follow=top+visibleRows>=previousCount;if(lines.size()>5000){int drop=int(lines.size())-5000;lines.erase(lines.begin(),lines.begin()+drop);top=std::max(0,top-drop);}if(follow)top=std::max(0,total()-visibleRows);previousCount=total();updateScroll();redraw();setLabel(fields[1],std::to_string(lines.size()));}
     void append(string text,int flags=COMMENT){
-        // Original DisplayMsg terminates a pending MUD line before a note/echo,
-        // except when commands are explicitly kept on the prompt line.
-        if(telnet->displayEnabled&&telnet->m_pCurrentLine&&telnet->m_pCurrentLine->len>0&&
-           !((flags&USER_INPUT)&&world&&world->m_bKeepCommandsOnSameLine)){
-            pending.clear();telnet->StartNewLine(true,0);telnet->DispatchDisplayLines();
+        auto &d=document();
+        if(flags&COMMENT)d.Note(text.c_str());
+        else {
+            if(text.size()<2||text.substr(text.size()-2)!="\r\n")text+="\r\n";
+            d.DisplayMsg(text.data(),text.size(),flags);
         }
-        if(text.size()>=2&&text.substr(text.size()-2)=="\r\n")text.resize(text.size()-2);size_t begin=0,pos;do{pos=text.find('\n',begin);string line=text.substr(begin,pos==string::npos?pos:pos-begin);if(!line.empty()&&line.back()=='\r')line.pop_back();std::unique_ptr<CLine> entry(new CLine(lines.size(),line.size()+1,COLOUR_RGB,RGB(192,192,192),RGB(0,0,0),false));
-            std::memcpy(entry->text,line.data(),line.size());entry->len=line.size();entry->styleList.GetTail()->iLength=line.size();entry->hard_return=true;entry->flags=flags;lines.push_back(std::move(entry));begin=pos+1;}while(pos!=string::npos&&begin<text.size());changed();}
+    }
     unsigned long pixel(COLORREF colour){
         auto found=colourCache.find(colour);if(found!=colourCache.end())return found->second;
         Colormap map=DefaultColormapOfScreen(XtScreen(draw));
@@ -297,8 +296,27 @@ public:
         if(status!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}
         if(XmClipboardEndCopy(display,window,item)!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}return true;
     }
+    void prepareOutput(){auto &d=*world;
+        telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bUTF_8=d.m_bUTF_8;
+        telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;
+        telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
+        std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
+        std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
+        if(!telnet->displayEnabled)telnet->EnableDisplay();
+        telnet->onDisplayLine=[this](std::unique_ptr<CLine> line){acceptLine(std::move(line));};
+        telnet->onDisplayChanged=[this]{pending=spans(*telnet->m_pCurrentLine);changed();};
+        telnet->onBell=[this]{if(world->m_enable_beeps)XBell(display,0);};
+    }
+    void syncNoteState(){auto &d=*world;
+        telnet->m_bNotesInRGB=d.m_bNotesInRGB;telnet->m_iNoteStyle=d.m_iNoteStyle;
+        telnet->m_iNoteTextColour=d.m_iNoteTextColour;telnet->m_iNoteColourFore=d.m_iNoteColourFore;telnet->m_iNoteColourBack=d.m_iNoteColourBack;
+        telnet->m_echo_colour=d.m_echo_colour;telnet->m_bKeepCommandsOnSameLine=d.m_bKeepCommandsOnSameLine;
+    }
     void bind(){auto &d=*world;
-        d.onPacket=[this](const string &s){wire(s.data(),s.size());};d.onDisplay=[this](const string &s,int flags){append(s,flags);};
+        d.onPacket=[this](const string &s){wire(s.data(),s.size());};
+        d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};
+        d.onTell=[this](const CString &s){prepareOutput();syncNoteState();telnet->Tell(s);world->m_iNoteStyle=telnet->m_iNoteStyle;};
+        d.onNewLineColour=[this](int flags){prepareOutput();syncNoteState();telnet->SetNewLineColour(flags);};
         d.onClipboard=[this](CString &s,bool utf8){return clipboard(s,utf8);};
         d.onClipboardWrite=[this](const CString &s,bool utf8){if(!writeClipboard(s,utf8))message(shell,"The clipboard is busy. The trigger could not copy its text.");};
         d.onCommandBuffer=[this](const CString &s){if(getText(input).empty())setText(input,encoding(s.str(),"UTF-8",nl_langinfo(CODESET)));};
@@ -363,7 +381,7 @@ public:
     void flush(){if(fd<0||connecting)return;while(outputOffset<output.size()){ssize_t n=::send(fd,output.data()+outputOffset,output.size()-outputOffset,0);if(n>0)outputOffset+=n;else if(n<0&&errno==EINTR)continue;else if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)){watchWrite();return;}else{append("--- socket write failed ---");disconnect();return;}}
         output.clear();outputOffset=0;if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}}
     static void readReady(XtPointer p,int*,XtInputId*){static_cast<Client*>(p)->receive();}
-    void receive(){unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){telnet->FilterTelnet(data,count);if(epoch!=generation)return;got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=spans(*telnet->m_pCurrentLine);changed();}disconnect();return;}}
+    void receive(){unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){if(world)world->m_iNoteStyle=NORMAL;telnet->FilterTelnet(data,count);if(epoch!=generation)return;got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=spans(*telnet->m_pCurrentLine);changed();}disconnect();return;}}
         if(got){pending=spans(*telnet->m_pCurrentLine);changed();}}
     void sendInput(){string local=getText(input),command=encoding(local,nl_langinfo(CODESET),"UTF-8");try{auto &d=document();d.m_bNoEcho=telnet->m_bNoEcho;d.m_bOmitFromCommandHistory=false;d.m_iExecutionDepth=0;CString text(command.c_str());d.Execute(d.m_bTranslateBackslashSequences?FixupEscapeSequences(text):text);}catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}setText(input,"");XmProcessTraversal(input,XmTRAVERSE_CURRENT);refreshMenus();}
     bool canPaste(){if(!XtIsRealized(shell))return false;unsigned long size=0;return XmClipboardInquireLength(display,XtWindow(shell),const_cast<char*>("STRING"),&size)==XmClipboardSuccess&&size>0;}
