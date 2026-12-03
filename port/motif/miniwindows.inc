@@ -8,6 +8,10 @@ struct XMiniDrawing : mushworld::MiniDrawing {
     XMiniDrawing(Display *d,Window w):display(d),output(w){}
     template<typename Draw>
     void mask(CMiniWindow &window,MiniRect bounds,COLORREF colour,Draw draw) {
+        paintMask(window,bounds,[colour](long,long)->long{return colour;},draw);
+    }
+    template<typename Colour,typename Draw>
+    void paintMask(CMiniWindow &window,MiniRect bounds,Colour colour,Draw draw) {
         long x=std::max(0L,bounds.left),y=std::max(0L,bounds.top);
         long w=std::min(bounds.right,window.m_iWidth)-x;
         long h=std::min(bounds.bottom,window.m_iHeight)-y;
@@ -24,7 +28,10 @@ struct XMiniDrawing : mushworld::MiniDrawing {
             XImage *image=XGetImage(display,bits,0,0,width,height,1,ZPixmap);
             if(image) {
                 for(unsigned row=0;row<height;++row) for(unsigned col=0;col<width;++col)
-                    if(XGetPixel(image,col,row)) window.SetPixel(x+tx+col,y+ty+row,colour);
+                    if(XGetPixel(image,col,row)) {
+                        long value=colour(x+tx+col,y+ty+row);
+                        if(value>=0) window.SetPixel(x+tx+col,y+ty+row,value);
+                    }
                 XDestroyImage(image);
             }
             XFreeGC(display,brush);XFreePixmap(display,bits);
@@ -111,23 +118,86 @@ struct XMiniDrawing : mushworld::MiniDrawing {
         }
         return nullptr;
     }
-    void line(CMiniWindow &window,long x1,long y1,long x2,long y2,COLORREF colour,long style,long width) override {
-        long pen=std::min(65535L,std::max(1L,width)),margin=pen/2+1;
-        MiniRect box(std::min(x1,x2)-margin,std::min(y1,y2)-margin,
-                     std::max(x1,x2)+margin+1,std::max(y1,y2)+margin+1);
-        mask(window,box,colour,[&](Pixmap bits,GC gc,long x,long y){
+    void setPen(GC gc,long style,long pen) {
             int base=style&15;
             bool dashed=base>=1 && base<=4;
             int cap=(style&0xf00)==256?CapProjecting:((style&0xf00)==512?CapButt:CapRound);
-            XSetLineAttributes(display,gc,pen==1?0:pen,dashed?LineOnOffDash:LineSolid,pen==1?CapNotLast:cap,JoinRound);
+            XSetLineAttributes(display,gc,pen==1?0:pen,dashed?LineOnOffDash:LineSolid,pen==1?CapNotLast:cap,(style&0xf000)==4096?JoinBevel:(style&0xf000)==8192?JoinMiter:JoinRound);
             if(dashed){
                 static const char patterns[][6]={{6,2},{1,2},{6,2,1,2},{6,2,1,2,1,2}};
                 static const int lengths[]={2,2,4,6};
                 XSetDashes(display,gc,0,patterns[base-1],lengths[base-1]);
             }
+    }
+    void line(CMiniWindow &window,long x1,long y1,long x2,long y2,COLORREF colour,long style,long width) override {
+        long pen=std::min(65535L,std::max(1L,width)),margin=pen/2+1;
+        MiniRect box(std::min(x1,x2)-margin,std::min(y1,y2)-margin,
+                     std::max(x1,x2)+margin+1,std::max(y1,y2)+margin+1);
+        mask(window,box,colour,[&](Pixmap bits,GC gc,long x,long y){
+            setPen(gc,style,pen);
             XDrawLine(display,bits,gc,x1-x,y1-y,x2-x,y2-y);
         });
     }
+    void shape(CMiniWindow &window,short action,MiniRect box,mushworld::MiniPoint first,mushworld::MiniPoint last,
+               long penColour,long style,long penWidth,const mushworld::MiniBrush &brush) override {
+        long long w=static_cast<long long>(box.right)-box.left,h=static_cast<long long>(box.bottom)-box.top;
+        if(w<=0 || h<=0 || w>65535 || h>65535) return;
+        long pen=std::clamp(penWidth,1L,65535L);
+        auto render=[&](Pixmap bits,GC gc,long tx,long ty,bool fill) {
+            long x=box.left-tx,y=box.top-ty;
+            int width=int(w)-!fill,height=int(h)-!fill;
+            if(!fill) setPen(gc,style,pen);
+            auto arc=[&](int ax,int ay,int aw,int ah,int start,int sweep) {
+                if(fill) XFillArc(display,bits,gc,ax,ay,aw,ah,start,sweep);
+                else XDrawArc(display,bits,gc,ax,ay,aw,ah,start,sweep);
+            };
+            if(action==2 || (action==3 && (first.x<=0 || first.y<=0))) {
+                if(fill) XFillRectangle(display,bits,gc,x,y,width,height);
+                else XDrawRectangle(display,bits,gc,x,y,width,height);
+            } else if(action==3) {
+                int ew=std::min<long>(width,first.x),eh=std::min<long>(height,first.y);
+                if(fill){
+                    XFillRectangle(display,bits,gc,x+ew/2,y,width-ew+1,height);
+                    XFillRectangle(display,bits,gc,x,y+eh/2,width,height-eh+1);
+                } else {
+                    XDrawLine(display,bits,gc,x+ew/2,y,x+width-ew/2,y);
+                    XDrawLine(display,bits,gc,x+ew/2,y+height,x+width-ew/2,y+height);
+                    XDrawLine(display,bits,gc,x,y+eh/2,x,y+height-eh/2);
+                    XDrawLine(display,bits,gc,x+width,y+eh/2,x+width,y+height-eh/2);
+                }
+                arc(x,y,ew,eh,90*64,90*64);arc(x+width-ew,y,ew,eh,0,90*64);
+                arc(x,y+height-eh,ew,eh,180*64,90*64);arc(x+width-ew,y+height-eh,ew,eh,270*64,90*64);
+            } else if(action==1) arc(x,y,width,height,0,360*64);
+            else {
+                double cx=box.left+w/2.,cy=box.top+h/2.;
+                auto angle=[&](mushworld::MiniPoint p){return std::atan2((cy-p.y)/h,(p.x-cx)/w);};
+                const double rad=64*180/std::acos(-1.);
+                double a=angle(first),b=angle(last);
+                int start=std::lround(a*rad),sweep=std::lround(b*rad)-start;
+                if(sweep<=0)sweep+=360*64;
+                XSetArcMode(display,gc,action==4?ArcChord:ArcPieSlice);
+                arc(x,y,width,height,start,sweep);
+                if(!fill && action!=6 && sweep!=360*64){
+                    auto px=[&](double k){return int(x+std::lround(width*(1+std::cos(k))/2));};
+                    auto py=[&](double k){return int(y+std::lround(height*(1-std::sin(k))/2));};
+                    if(action==4) XDrawLine(display,bits,gc,px(a),py(a),px(b),py(b));
+                    else {
+                        XDrawLine(display,bits,gc,px(a),py(a),x+width/2,y+height/2);
+                        XDrawLine(display,bits,gc,x+width/2,y+height/2,px(b),py(b));
+                    }
+                }
+            }
+        };
+        if(brush) paintMask(window,box,brush,[&](Pixmap p,GC gc,long x,long y){render(p,gc,x,y,true);});
+        if((style&15)!=5) {
+            long margin=pen/2+1;
+            MiniRect bounds(std::max(0L,box.left)-margin,std::max(0L,box.top)-margin,
+                long(std::min<long long>(LONG_MAX,static_cast<long long>(box.right)+margin)),
+                long(std::min<long long>(LONG_MAX,static_cast<long long>(box.bottom)+margin)));
+            mask(window,bounds,penColour,[&](Pixmap p,GC gc,long x,long y){render(p,gc,x,y,false);});
+        }
+    }
+
 };
 
 static void paintMiniwindows(mushworld::WorldOptions *doc,Widget draw,Widget frame,GC gc,

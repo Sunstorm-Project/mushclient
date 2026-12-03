@@ -9,6 +9,7 @@ names = ('WindowCreate WindowDelete WindowShow WindowPosition WindowResize Windo
          'WindowSetPixel WindowGetPixel WindowSetZOrder WindowRectOp WindowLine '
          'WindowAddHotspot WindowDeleteHotspot WindowDeleteAllHotspots WindowHotspotList WindowHotspotInfo '
          'WindowMoveHotspot WindowHotspotTooltip WindowDragHandler WindowScrollwheelHandler '
+         'WindowTransformImage WindowCreateImage WindowImageOp WindowCircleOp WindowArc '
          'WindowBlendImage WindowMergeImageAlpha WindowFilter WindowGradient '
          'WindowLoadImage WindowLoadImageMemory WindowDrawImageAlpha WindowGetImageAlpha '
          'WindowDrawImage WindowImageFromWindow WindowImageList WindowImageInfo '
@@ -122,6 +123,10 @@ apply_filter=section('miniwindow.cpp','   switch (Operation)','  // copy result 
     merge.replace('COLORREF opaque = ::GetPixel (A_DC, 0, 0);','')+'return eOK;\n}\n#undef Blend_Mask\n'+
     filters+'static long filterRows(unsigned char *pA,long iWidth,long iHeight,short Operation,double Options){\n'+
     apply_filter+'return eOK;\n}')
+brushes=section('miniwindow.cpp','long ValidateBrushStyle (','  br.CreateBrushIndirect')
+patterns=re.findall(r'WORD\s+wBits\[\] = \{([^}]+)\}',brushes)
+assert len(patterns)==5
+(out/'miniwindow_patterns.inc').write_text(',\n'.join('{'+row+'}' for row in patterns))
 (out/'miniwindow_pen.inc').write_text(section('miniwindow.cpp','static long ValidatePenStyle (','long ValidateBrushStyle ('))
 (out/'miniwindow_original.inc').write_text('\n#define VARIANT NativeStringVariant\n'
     '#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'

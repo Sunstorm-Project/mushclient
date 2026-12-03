@@ -20,10 +20,12 @@ public:
     virtual ~MiniFont()=default;
     virtual long text(CMiniWindow *,const char *,bool,MiniRect,COLORREF)=0;
 };
+using MiniBrush=std::function<long(long,long)>;
 class MiniDrawing {
 public:
     virtual ~MiniDrawing()=default;
     virtual std::unique_ptr<MiniFont> font(const char *,double,bool,bool,bool,bool,short,short)=0;
+    virtual void shape(CMiniWindow &,short,MiniRect,MiniPoint,MiniPoint,long,long,long,const MiniBrush &)=0;
     virtual void line(CMiniWindow &,long,long,long,long,COLORREF,long,long)=0;
 };
 class CMiniWindow {
@@ -79,6 +81,11 @@ public:
         std::vector<COLORREF> pixels;
     };
     std::map<std::string,Image> m_Images;
+    long TransformImage(LPCTSTR,float,float,short,float,float,float,float);
+    long CreateImage(LPCTSTR,long,long,long,long,long,long,long,long);
+    long ImageOp(short,long,long,long,long,long,long,long,long,LPCTSTR,long,long);
+    long CircleOp(short,long,long,long,long,long,long,long,long,long,long,long,long,long);
+    long Arc(long,long,long,long,long,long,long,long,long,long,long);
     long BlendImage(LPCTSTR,long,long,long,long,short,double,long,long,long,long);
     long MergeImageAlpha(LPCTSTR,LPCTSTR,long,long,long,long,short,double,long,long,long,long);
     long Filter(long,long,long,long,short,double);

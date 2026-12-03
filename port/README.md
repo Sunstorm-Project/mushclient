@@ -567,6 +567,17 @@ Playing sends the original empty-string plugin callback. The SDL audio
 subsystem opens on demand. WAV playback uses a mixer channel and other
 files use the installed music decoders.
 
+For General MIDI music on an external MT-32, a world script can load a
+local copy of Roland's setup with `Sound("/path/to/MTGM.MID")`. Allow the
+setup file to finish before starting a song, since a new music request
+cancels the previous one. Native MT-32 scores can supply their own timbres.
+[Roland’s setup and instructions](https://www.roland.com/global/support/by_product/all/general_apps_tools/508451ba-ab7a-44bb-979c-a4097dfe1142/)
+
+On Solaris 7 SPARC under CDE, a Lua world-open handler returned `eOK` for
+the setup file. With the updated Sunstorm SDL2_mixer backend, a test capture
+of writes to `/dev/midi0` matched all 27,211 expected SysEx bytes. This
+check used QEMU and a capture file in place of the external MIDI device.
+
 Open `port/tests/sound-fixture.mcl` with its Lua script in a disposable working
 directory. It writes a short stereo WAV and checks the original API results.
 For PCM verification, select SDL_AUDIODRIVER=audio and capture the QEMU

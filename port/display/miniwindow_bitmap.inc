@@ -97,6 +97,9 @@ long CMiniWindow::ImageFromWindow(LPCTSTR id,CMiniWindow *source) {
 
 // Average the source area covered by one destination pixel for a halftone stretch.
 static COLORREF sampleMiniImage(const CMiniWindow::Image &image,double x0,double y0,double x1,double y1) {
+    // At extreme magnification both bounds can round to the same coordinate.
+    if(x0==x1) { x0=std::floor(x0); x1=x0+1; }
+    if(y0==y1) { y0=std::floor(y0); y1=y0+1; }
     double red=0,green=0,blue=0;
     for(long y=long(y0);y<y1;++y) {
         double height=std::min(y1,double(y+1))-std::max(y0,double(y));
@@ -276,5 +279,97 @@ long CMiniWindow::Gradient(long l,long t,long r,long b,long start,long end,short
             pixels[size_t(y)*m_iWidth+x]=RGB(channel(GetRValue(start),GetRValue(end)),
                 channel(GetGValue(start),GetGValue(end)),channel(GetBValue(start),GetBValue(end)));
         }
+    return eOK;
+}
+
+long CMiniWindow::CreateImage(LPCTSTR id,long r1,long r2,long r3,long r4,long r5,long r6,long r7,long r8) try {
+    long rows[]={r1,r2,r3,r4,r5,r6,r7,r8};
+    Image image;
+    image.bmWidth=image.bmHeight=8;image.bmWidthBytes=2;image.bmBitsPixel=1;
+    image.pixels.resize(64);
+    for(int y=0;y<8;++y) for(int x=0;x<8;++x)
+        image.pixels[y*8+x]=(rows[y]&(128>>x))?0xffffff:0;
+    m_Images[id]=std::move(image);
+    return eOK;
+} catch(const std::bad_alloc &) {return eBadParameter;}
+
+long CMiniWindow::TransformImage(LPCTSTR id,float left,float top,short mode,float xx,float xy,float yx,float yy) {
+    auto it=m_Images.find(id);
+    if(it==m_Images.end()) return eImageNotInstalled;
+    const auto &image=it->second;
+    if(image.pixels.empty()) return eOK;
+    double determinant=double(xx)*yy-double(xy)*yx;
+    if((mode!=1 && mode!=3) || !std::isfinite(left) || !std::isfinite(top) ||
+       !std::isfinite(determinant) || determinant==0) return eBadParameter;
+    double dx=double(xx)*image.bmWidth,ex=double(xy)*image.bmHeight;
+    double dy=double(yx)*image.bmWidth,ey=double(yy)*image.bmHeight;
+    auto bound=[](double v,long size){return long(std::clamp(v,0.0,double(size)));};
+    long x0=bound(std::floor(left+std::min(0.,dx)+std::min(0.,ex)),m_iWidth);
+    long x1=bound(std::ceil(left+std::max(0.,dx)+std::max(0.,ex)),m_iWidth);
+    long y0=bound(std::floor(top+std::min(0.,dy)+std::min(0.,ey)),m_iHeight);
+    long y1=bound(std::ceil(top+std::max(0.,dy)+std::max(0.,ey)),m_iHeight);
+    for(long y=y0;y<y1;++y) for(long x=x0;x<x1;++x) {
+        double u=double(x)+0.5-left,v=double(y)+0.5-top;
+        double sx=(yy*u-xy*v)/determinant,sy=(xx*v-yx*u)/determinant;
+        if(sx<0 || sx>=image.bmWidth || sy<0 || sy>=image.bmHeight) continue;
+        COLORREF colour=image.pixels[size_t(sy)*image.bmWidth+long(sx)];
+        if(mode==3 && colour==image.pixels.front()) continue;
+        if(mode==1 && xy==0 && yx==0 && (std::abs(xx)<1 || std::abs(yy)<1)) {
+            double rx=0.5/std::abs(double(xx)),ry=0.5/std::abs(double(yy));
+            colour=sampleMiniImage(image,std::max(0.,sx-rx),std::max(0.,sy-ry),
+                                   std::min(double(image.bmWidth),sx+rx),std::min(double(image.bmHeight),sy+ry));
+        }
+        pixels[size_t(y)*m_iWidth+x]=colour;
+    }
+    return eOK;
+}
+long CMiniWindow::ImageOp(short action,long l,long t,long r,long b,long pen,long style,long width,
+                          long brush,LPCTSTR id,long ew,long eh) {
+    auto it=m_Images.find(id);
+    if(it==m_Images.end()) return eImageNotInstalled;
+    if(ValidatePenStyle(style,width)) return ePenStyleNotValid;
+    if(action<1 || action>3) return eUnknownOption;
+    const auto &image=it->second;
+    if(drawing && !image.pixels.empty())
+        drawing->shape(*this,action,{l,t,FixRight(r),FixBottom(b)},{ew,eh},{},pen,style,width,
+            [&](long x,long y)->long {
+                auto c=image.pixels[size_t(y%image.bmHeight)*image.bmWidth+x%image.bmWidth];
+                if(image.bmBitsPixel==1) return (c?pen:brush)&0xffffff;
+                return c;
+            });
+    return eOK;
+}
+long CMiniWindow::CircleOp(short action,long l,long t,long r,long b,long pen,long style,long width,
+                           long brush,long pattern,long x1,long y1,long x2,long y2) {
+    if(ValidatePenStyle(style,width)) return ePenStyleNotValid;
+    if(pattern<0 || pattern>12) return eBrushStyleNotValid;
+    if(action<1 || action>5) return eUnknownOption;
+    if(!drawing)return eOK;
+    MiniBrush fill;
+    if(pattern!=1) fill=[=](long x,long y)->long {
+        if(!pattern) return brush&0xffffff;
+        static const unsigned char rows[][8]={
+#include "miniwindow_patterns.inc"
+        };
+        bool stroke;
+        x%=8;y%=8;
+        switch(pattern) {
+            case 2: stroke=y==0;break;
+            case 3: stroke=x==0;break;
+            case 4: stroke=(x+y)%8==0;break;
+            case 5: stroke=x==y;break;
+            case 6: stroke=x==0 || y==0;break;
+            case 7: stroke=x==y || (x+y)%8==0;break;
+            default: stroke=(rows[pattern-8][7-y]&(128>>x))!=0;
+        }
+        return stroke?(pen&0xffffff):brush;
+    };
+    drawing->shape(*this,action,{l,t,FixRight(r),FixBottom(b)},{x1,y1},{x2,y2},pen,style,width,fill);
+    return eOK;
+}
+long CMiniWindow::Arc(long l,long t,long r,long b,long x1,long y1,long x2,long y2,long pen,long style,long width) {
+    if(ValidatePenStyle(style,width)) return ePenStyleNotValid;
+    if(drawing) drawing->shape(*this,6,{l,t,FixRight(r),FixBottom(b)},{x1,y1},
+                               {FixRight(x2),FixBottom(y2)},pen,style,width,{});
     return eOK;
 }
