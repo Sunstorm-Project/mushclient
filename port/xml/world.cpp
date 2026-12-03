@@ -29,3 +29,35 @@ CString TFormat(const char *format,...) {
     va_list ap;va_start(ap,format);CString text;text.FormatV(format,ap);va_end(ap);return text;
 }
 }
+
+namespace mushworld {
+bool WorldOptions::CheckConnected() {
+    if(m_pSocket)return false;
+    if(m_server!="0.0.0.0") {
+        if(onNeedConnection)onNeedConnection();
+        else ColourNote("white","red","The connection to the world is not open.");
+    }
+    return true;
+}
+void WorldOptions::ColourNote(const char *,const char *,const char *text) {
+    CString line=CString(text)+ENDLINE;DisplayMsg(line,line.GetLength(),COMMENT);
+}
+void WorldOptions::Trace(const char *format,...) {
+    if(!onTrace)return;
+    va_list args;va_start(args,format);CString line;line.FormatV(format,args);va_end(args);onTrace(line);
+}
+bool WorldOptions::PortAliasScript(CAlias *alias,const CString &input) {
+    if(alias->strProcedure.IsEmpty())return false;
+    if(onAliasScript)return onAliasScript(alias,input);
+    ColourNote("white","red","Alias script cannot execute because scripting is not available in this build.");
+    return false;
+}
+void WorldOptions::PortCommandBuffer(const CString &text) {
+    if(onCommandBuffer)onCommandBuffer(text);
+    else ColourNote("white","red","The command input service is not attached.");
+}
+void WorldOptions::PortNotepad(const CString &title,const CString &text,bool replace,bool fresh) {
+    if(onNotepad)onNotepad(title,text,replace,fresh);
+    else ColourNote("white","red","The notepad service is not attached.");
+}
+}

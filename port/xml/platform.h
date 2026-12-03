@@ -185,3 +185,5 @@ int WideCharToMultiByte(unsigned,unsigned,LPCWSTR,int,char*,int,const char*,BOOL
 #include "../../xml/xmlparse.h"
 
 CString FixupEscapeSequences(const CString &);
+
+int PortMessageBox(LPCTSTR,UINT=0,UINT=0);

@@ -44,11 +44,11 @@ for name in field_names:
     fields.append(f'    {matches[0]} {name}{{}};\n')
 (out/'world_fields.h').write_text('// Generated from original doc.h; do not edit.\n'+''.join(fields))
 constants=between('doc.h','#define OPT_CUSTOM_COLOUR','// for Lua tables mainly')
-needed={'eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE'}
+needed={'eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone','eOnCommandMXP','eReloadConfirm','DBG_NONE','MAC_QUIT','eKeypad_0','SEND_NOW'}
 for source in ['OtherTypes.h','doc.h','stdafx.h']:
     for enum in re.findall(r'enum\s*\{[^}]*\}\s*;',read(source)):
         if any(re.search(r'\b'+name+r'\b',enum) for name in needed):constants+='\n'+enum
-    for name in ['DEFAULT_ALIAS_SEQUENCE','DEFAULT_TRIGGER_SEQUENCE','DEFAULT_CHAT_PORT','MAX_CUSTOM','MAX_LINE_WIDTH','NOSOUNDLIT','PLUGIN_UNIQUE_ID_LENGTH','LOAD_INCLUDE','ENDLINE','MAX_RECENT_LINES','SAMECOLOUR','HILITE','UNDERLINE','BLINK','INVERSE','ALIASES_USE_UTF8','COMMAND_QUEUE_TIMER_ID','QUEUE_WITH_ECHO','QUEUE_WITHOUT_ECHO','IMMEDIATE_WITH_ECHO','IMMEDIATE_WITHOUT_ECHO']:
+    for name in ['DEFAULT_ALIAS_SEQUENCE','DEFAULT_TRIGGER_SEQUENCE','DEFAULT_CHAT_PORT','MAX_CUSTOM','MAX_LINE_WIDTH','NOSOUNDLIT','PLUGIN_UNIQUE_ID_LENGTH','LOAD_INCLUDE','ENDLINE','MAX_RECENT_LINES','SAMECOLOUR','HILITE','UNDERLINE','BLINK','INVERSE','MAX_EXECUTION_DEPTH','ALIASES_USE_UTF8','COMMAND_QUEUE_TIMER_ID','QUEUE_WITH_ECHO','QUEUE_WITHOUT_ECHO','IMMEDIATE_WITH_ECHO','IMMEDIATE_WITHOUT_ECHO']:
         for define in re.findall(r'^#define\s+'+name+r'\b[^\n]*',read(source),re.M):constants+='\n'+define
 constants+='\n'+re.search(r'const int VERSION\s*=\s*\d+;',read('doc.h')).group(0)+'\n#define DEFAULT_CHARSET 1\n#define FW_DONTCARE 0\n#define ENDLINE "\\r\\n"\n'
 constants+='\n'+between('OtherTypes.h','const int COMMENT =','class CLine')
@@ -57,6 +57,8 @@ for define in re.findall(r'^#define\s+TRIGGER_MATCH_\w+[^\n]*',read('OtherTypes.
 (out/'world_constants.h').write_text('#pragma once\n'+constants+'\n#include "scripting/errors.h"\n')
 automation_types=between('OtherTypes.h','class CAlias : public CObject','//  CTimer')
 (out/'automation_types.h').write_text('// Original alias, trigger and variable data model.\n'+automation_types+between('OtherTypes.h','class CVariable : public CObject','//  CMud')+between('OtherTypes.h','// for storing map directions, and inverses of them','/*'))
+(out/'alias_context.h').write_text(between('doc.h','class OneShotItem \n','// option get/set stuff'))
+(out/'alias_maps.h').write_text(between('doc.h','  CAliasMap & GetAliasMap (void)','  CTimerMap & GetTimerMap (void)')+between('doc.h','  CVariableMap & GetVariableMap (void)','  CScriptEngine * GetScriptEngine (void)'))
 chunks=[options,
  between('xml/xml_load_world.cpp','#define DEFAULTS_LIT','#ifdef _DEBUG'),
  between('xml/xml_load_world.cpp','long GetDateAndVersion (','#define TIMER_TEST'),
@@ -76,6 +78,12 @@ chunks=[options,
 a=read('scriptingoptions.cpp');start=a.index('void CMUSHclientDoc::SetAlphaDefaults (');end=a.index('// end of CMUSHclientDoc::SetAlphaDefaults',start)
 chunks[10]=a[start:end+len('// end of CMUSHclientDoc::SetAlphaDefaults')]
 chunks += [
+ between('doc.cpp','void CMUSHclientDoc::setupstrings (','// end of CMUSHclientDoc::setupstrings')+'// end of CMUSHclientDoc::setupstrings',
+ between('evaluate.cpp','BOOL CMUSHclientDoc::EvaluateCommand (','// wildcard fixer'),
+ between('evaluate.cpp','bool CMUSHclientDoc::ProcessOneAliasSequence (','// ==============================================================================='),
+ between('doc.cpp','void CMUSHclientDoc::SendTo (','bool CMUSHclientDoc::LookupHostName ('),
+ between('scripting/methods/methods_variables.cpp','long CMUSHclientDoc::SetVariable(','// world.GetVariable ('),
+ between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::Execute(','long CMUSHclientDoc::DoCommand('),
  between('mapping.cpp','CMapDirectionsMap MapDirectionsMap;','void CMUSHclientDoc::OnGameMapper'),
  between('scripting/methods/methods_speedwalks.cpp','CString MakeSpeedWalkErrorString','BSTR CMUSHclientDoc::EvaluateSpeedwalk'),
  between('scripting/methods/methods_speedwalks.cpp','CString CMUSHclientDoc::DoReverseSpeedwalk','BSTR CMUSHclientDoc::ReverseSpeedwalk'),
@@ -83,7 +91,7 @@ chunks += [
  between('Utilities.cpp','CString FixUpGerman (','CString GetConnectionStatus ('),
  between('TimerWnd.cpp','void CTimerWnd::OnTimer(','void CTimerWnd::OnDestroy'),
  between('TimerWnd.cpp','void CTimerWnd::ChangeTimerRate (','// end of ChangeTimerRate')+'// end of ChangeTimerRate',
- 'const string ON_PLUGIN_SEND("OnPluginSend");\nconst string ON_PLUGIN_SENT("OnPluginSent");',
+ 'const string ON_PLUGIN_SEND("OnPluginSend");\nconst string ON_PLUGIN_SENT("OnPluginSent");\nconst string ON_PLUGIN_COMMAND("OnPluginCommand");',
  between('xml/xml_load_world.cpp','UINT CMUSHclientDoc::Load_Variables_XML','// colour groups'),
  between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Variables_XML','void CMUSHclientDoc::Save_Timers_XML'),
  between('xml/xml_serialize.cpp','static int CompareVariable (','// end of SortVariables')+'// end of SortVariables',
@@ -102,16 +110,16 @@ constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);
  for(unsigned i=0;AlphaOptionsTable[i].pName;++i) m_AlphaConfiguration.emplace_back(new AlphaConfiguration);
- LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
+ setupstrings();LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''
-(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nstatic CString strFileName;\n#define CMUSHclientDoc WorldOptions\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
+(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nstatic CString strFileName;\n#define CMUSHclientDoc WorldOptions\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
 extra=['',
        between('Utilities.cpp','static char base64code[64]','// takes a base64 character'),
        between('Utilities.cpp','// to wrap at column 76','CString ColourToName ('),
        between('Utilities.cpp','CString ColourToName (','CString GetGUID ('),
-       read('Replace.cpp').replace('#include "stdafx.h"','')]
+]
 # The HTML helper range ends before the next standalone function.
 a=read('Utilities.cpp');start=a.index('CString FixHTMLString (');end=a.index('// end of FixHTMLMultilineString',start)
 extra[0]=a[start:end+len('// end of FixHTMLMultilineString')]
-(out/'world_helpers.cpp').write_text('#include "world.h"\nnamespace mushworld {\n'+'\n'.join(extra)+'\n}\n')
+(out/'world_helpers.cpp').write_text('#include "world.h"\nnamespace mushworld {\n'+'\n'.join(extra)+'\n}\n'+read('Replace.cpp').replace('#include "stdafx.h"',''))

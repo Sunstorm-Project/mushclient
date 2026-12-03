@@ -15,7 +15,8 @@ Telnet, trigger, alias, or script engines.
   field declarations, option defaults, load/save methods, alias/trigger types,
   validation, comparison and ordering code, variables, and the original
   wildcard/variable expansion, trigger evaluation, sender, command queue timer,
-  speedwalk expansion/reversal and direction table routines. Selected function bodies are not
+  speedwalk expansion/reversal and direction table routines, command stacking,
+  alias dispatch, one-shot cleanup, action dispatch, and variable assignment. Selected function bodies are not
   rewritten. The parser's three Windows includes are replaced with the native
   file/container boundary in `port/xml/platform.h`.
 * `port/core/stage-regexp.py`: original regexp/wildcard code, excluding its
@@ -28,7 +29,9 @@ Telnet, trigger, alias, or script engines.
 
 The two Windows option-notification tails in `scriptingoptions.cpp` use a native
 notification hook under `SPARC_SOLARIS7_PORT`. Their value validation and storage
-remain original. Explicit string casts in imported diagnostics accommodate the
+remain original. `doc.cpp` routes Windows view/notepad services to native
+callbacks, and `evaluate.cpp` routes alias script invocation to an explicit
+script-engine boundary under the same define. Explicit string casts in imported diagnostics accommodate the
 SPARC variadic ABI. Original Windows paths remain available when that define is
 absent.
 
@@ -49,7 +52,7 @@ sysroot and wxWidgets dependencies:
 
 The source mount must identify this focused checkout and should be read-only.
 Use an isolated `/opt/output`. The outputs are `mushclient` and
-`test-binaries/{telnet,xml,world,regexp,send}-test`. Cross-compilation does not execute
+`test-binaries/{telnet,xml,world,regexp,send,command}-test`. Cross-compilation does not execute
 those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 
 ```
@@ -58,9 +61,10 @@ those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 ./test-binaries/world-test /tmp/mush-world-test.mcl
 ./test-binaries/regexp-test
 ./test-binaries/send-test
+./test-binaries/command-test /tmp/mush-command-test.mcl
 ```
 
-The two `.mcl` arguments are disposable scratch filenames, not existing worlds.
+The XML, world and command `.mcl` arguments are disposable scratch filenames, not existing worlds.
 They are overwritten by the regressions.
 
 Host checks:
@@ -141,25 +145,44 @@ connect through the existing wx transport. Loaded NAWS/window-width settings
 feed the original Telnet handler. Canceling the connection dialog cancels the
 action. Unavailable TLS/proxy transports are rejected explicitly.
 
-Typed commands use the original `SendMsg`/`DoSendMsg` routines, including CRLF
+Typed commands now enter the original `Execute`, `EvaluateCommand` and
+`ProcessOneAliasSequence` routines. The original `SendTo` dispatcher routes
+actions to the sender, output, variables, status, queue and native UI services.
+World commands use the original `SendMsg`/`DoSendMsg` routines, including CRLF
 splitting, IAC escaping, negotiated echo suppression and spam prevention. The
 native socket boundary retains unsent bytes after partial writes. The original
 queue timer uses a native wx timer. Speedwalk expansion/reversal is compiled
-and checked as a dispatcher dependency; command interpretation is still pending.
+and connected through the original evaluator. Empty socket polls no longer
+repaint the entire output pane, reducing emulated input lag.
 The Telnet document owns and releases its zlib state and compression buffers
 when a connection document is replaced. A counted-allocation regression
 reproduced the previous leak before the fix.
 
-The regression exercises original alias/trigger/variable load-save roundtrips,
-wildcard captures, variable/name/clipboard expansion, and trigger evaluation. Importing definitions does **not** mean their command/line
-execution paths are connected yet. The UI reports that limitation. World Save
-is not exposed until all original document sections are loaded and serialized;
-opening a world never overwrites it or discards unported sections on disk.
+The regressions exercise original alias/trigger/variable load-save roundtrips,
+wildcard captures, variable/name/clipboard expansion, and trigger evaluation.
+Alias command execution is active. Trigger line execution, timers, script engines
+and plugin loading remain unavailable; the UI states that limitation. Native
+plugin storage contexts let the unchanged evaluator preserve plugin ordering and
+map selection, but do not constitute a plugin loader or scripting engine.
+Unavailable scripts report that they cannot execute.
+
+The command regression checks ordering, keep-evaluating, disabled aliases,
+one-shot deletion, variable and output actions, command-stack escaping, empty
+commands, recursion limits, and isolation of plugin-context one-shot cleanup.
+On Solaris 7 SPARC under CDE, the same `.mcl` fixture sent raw `go north` on the
+previous application and `walk north torch` after the original evaluator was
+connected. Typed one-shot commands sent `single` then raw `once`; a local-output
+alias emitted its note without a network packet. Native clipboard expansion
+sent `clipboard copper` after cutting `copper` from the command widget. All wire
+commands included the original CRLF terminator.
+
+World Save is not exposed until all original document sections are loaded and
+serialized; opening a world never overwrites it or discards unported sections.
 
 Next original components to connect:
 
-* `evaluate.cpp`: connect the ported evaluator/expansion routines to the full
-  command and line-action dispatch paths, including scripting.
+* Original command-view behavior: history, auto-say, macro/keypad integration
+  and complete input notifications, plus script dispatch adapters.
 * Original line/style/ANSI model, replacing the bring-up renderer's limited
   parser rather than adding another interpretation layer.
 * Timers, macros, includes and complete document serialization.

@@ -991,6 +991,10 @@ bool CMUSHclientDoc::ProcessOneAliasSequence (const CString strCurrentLine,
 bool CMUSHclientDoc::ExecuteAliasScript (CAlias * alias_item,
                              const CString strCurrentLine)
   {
+#ifdef SPARC_SOLARIS7_PORT
+  return PortAliasScript(alias_item,strCurrentLine);
+#else
+
 
   if (CheckScriptingAvailable ("Alias", alias_item->dispid, alias_item->strProcedure))
      return false;
@@ -1078,6 +1082,7 @@ bool CMUSHclientDoc::ExecuteAliasScript (CAlias * alias_item,
     }     // end of having a dispatch ID
 
   return false;
+#endif
   } // end of CMUSHclientDoc::ExecuteAliasScript
 
 // ===============================================================================

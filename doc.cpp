@@ -6457,6 +6457,10 @@ void CMUSHclientDoc::SendTo (
   switch (iWhere)
     {
     case eSendToCommand:
+#ifdef SPARC_SOLARIS7_PORT
+      PortCommandBuffer(strSendText);
+#else
+
 
       // put trigger response into command buffer - provided it is empty
       for (pos = GetFirstViewPosition(); pos != NULL; )
@@ -6477,6 +6481,7 @@ void CMUSHclientDoc::SendTo (
             }   // end of command being empty
 	        }	  // end of being a CMUSHView
         }   // end of loop through views
+#endif
       break;
 
     case eSendToWorld:
@@ -6511,6 +6516,10 @@ void CMUSHclientDoc::SendTo (
         break;
 
     case eSendToNotepad:
+#ifdef SPARC_SOLARIS7_PORT
+      PortNotepad(strDescription,strSendText + ENDLINE,false,true);
+      break;
+#else
       {
         CString strContents = strSendText;
         strContents += ENDLINE;
@@ -6537,6 +6546,7 @@ void CMUSHclientDoc::SendTo (
       }
         break;
 
+#endif
     case eAppendToNotepad:
         AppendToTheNotepad (strDescription,
                             strSendText + ENDLINE,  

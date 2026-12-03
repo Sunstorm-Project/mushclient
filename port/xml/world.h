@@ -4,8 +4,11 @@
 #include <functional>
 #include <vector>
 #include <deque>
+#include <list>
+#include <set>
 #include "../core/regexp_port.h"
 CString GetUniqueID();
+CString Replace(CString,CString,CString,bool bAll=true);
 namespace mushworld {
 #include "world_constants.h"
 
@@ -20,6 +23,8 @@ struct AlphaConfiguration {bool bInclude=false;CString sValue;};
 using std::vector;
 using std::string;
 using std::map;
+using std::list;
+using std::set;
 using mushregexp::t_regexp;
 using mushregexp::Translate;
 using mushregexp::LONGLONG;
@@ -29,11 +34,31 @@ using DISPID=long;
 constexpr DISPID DISPID_UNKNOWN=-1;
 #define DECLARE_DYNAMIC(type) public:
 #include "automation_types.h"
-struct PluginImportContext {bool m_bSendToScriptUsed=false;CString m_strLanguage="lua";};
+class NativeScriptEngine {
+public:
+    virtual ~NativeScriptEngine()=default;
+    virtual void Parse(const CString &,const CString &)=0;
+};
+// Native storage boundary for the original evaluator's plugin context. Loading
+// plugins and attaching the original script engine are separate, pending work.
+struct PluginImportContext {
+    bool m_bSendToScriptUsed=false,m_bEnabled=true;
+    int m_iSequence=0;
+    CString m_strLanguage="lua";
+    CAliasMap m_AliasMap;CAliasArray m_AliasArray;CAliasRevMap m_AliasRevMap;
+    CVariableMap m_VariableMap;
+    NativeScriptEngine *m_ScriptEngine=nullptr;
+    ~PluginImportContext(){DELETE_MAP(m_AliasMap,CAlias);DELETE_MAP(m_VariableMap,CVariable);}
+};
+using CPlugin=PluginImportContext;
+using PluginListIterator=std::list<CPlugin*>::iterator;
+#include "alias_context.h"
+struct NativeCurrentLine {unsigned char flags=0;};
 std::string tolower(const std::string &);
 using ::tolower;
 void SortVariables(CVariableMap &,CVariableArray &);
 BOOL CheckLabel(const CString &,bool bScript=false);
+string FixWildcard(string,bool,int,CString);
 class WorldOptions;
 class CommandQueueTimer {
 public:
@@ -49,6 +74,7 @@ public:
 };
 extern const string ON_PLUGIN_SEND;
 extern const string ON_PLUGIN_SENT;
+extern const string ON_PLUGIN_COMMAND;
 CString FixUpGerman(CString);
 void LoadMapDirections();
 class WorldOptions {
@@ -82,9 +108,41 @@ public:
     CString DoReverseSpeedwalk(LPCTSTR);
     void SendMsg(CString,bool,bool,bool);
     void DoSendMsg(const CString &,bool,bool);
+    std::list<CPlugin*> m_PluginList;
     PluginImportContext *m_CurrentPlugin=nullptr;
+    NativeCurrentLine *m_pCurrentLine=nullptr;
+    long m_iAliasesEvaluatedCount=0,m_iAliasesMatchedCount=0,m_iAliasesMatchedThisSessionCount=0;
+    bool m_bOmitFromCommandHistory=false,m_bDisconnectOK=false,m_bVariablesChanged=false;
+    bool m_bPluginProcessingCommand=false,m_bInSendToScript=false;
+    int m_iExecutionDepth=0;
+    CString m_macros[MACRO_COUNT],m_keypad[eKeypad_Max_Items];
+    unsigned short m_macro_type[MACRO_COUNT]{};
+    CString m_strStatusMessage;
+    FILE *m_logfile=nullptr;
+    NativeScriptEngine *m_ScriptEngine=nullptr;
+    NativeScriptEngine *GetScriptEngine(){return m_CurrentPlugin?m_CurrentPlugin->m_ScriptEngine:m_ScriptEngine;}
+    std::function<bool(CAlias *,const CString &)> onAliasScript;
+    std::function<void(const CString &)> onCommandBuffer,onStatus;
+    std::function<void(const CString &,const CString &,bool,bool)> onNotepad;
+    std::function<void(const CString &)> onTrace;
+    std::function<void()> onNeedConnection;
+    void setupstrings();
+    BOOL EvaluateCommand(const CString &,bool,bool &,bool=false);
+    bool ProcessOneAliasSequence(CString,bool,bool &,bool &,CAliasList &,OneShotItemMap &);
+    bool ExecuteAliasScript(CAlias *,CString);
+    bool PortAliasScript(CAlias *,const CString &);
+    bool CheckConnected();
+    void Trace(const char *,...);
+    void ColourNote(const char *,const char *,const char *);
+    void PortCommandBuffer(const CString &);
+    void PortNotepad(const CString &,const CString &,bool,bool);
+    void ShowStatusLine(bool){if(onStatus)onStatus(m_strStatusMessage);}
+    void WriteToLog(const char *text,int size=-1){if(m_logfile)std::fwrite(text,1,size<0?std::strlen(text):size,m_logfile);}
+    long SetVariable(LPCTSTR,LPCTSTR);
+    long Execute(LPCTSTR);
+    void SendTo(unsigned short,CString,bool,bool,CString,CString,CString &);
     CVariableMap m_VariableMap;
-    CVariableMap &GetVariableMap(){return m_VariableMap;}
+    #include "alias_maps.h"
     std::function<bool(CString &,bool)> onClipboard;
     bool GetClipboardContents(CString &text,bool utf8){return onClipboard?onClipboard(text,utf8):false;}
     CString GetLanguage(){return m_CurrentPlugin?m_CurrentPlugin->m_strLanguage:m_strLanguage;}
@@ -105,9 +163,9 @@ public:
     CTriggerMap &GetTriggerMap(){return m_TriggerMap;}
     CTriggerArray &GetTriggerArray(){return m_TriggerArray;}
     CTriggerRevMap &GetTriggerRevMap(){return m_TriggerRevMap;}
-    CAliasMap &GetAliasMap(){return m_AliasMap;}
-    CAliasArray &GetAliasArray(){return m_AliasArray;}
-    CAliasRevMap &GetAliasRevMap(){return m_AliasRevMap;}
+
+
+
     void SortTriggers();
     void SortAliases();
     long CheckObjectName(CString &,bool conform=true);
@@ -126,14 +184,14 @@ public:
     std::function<void(const std::string &,const std::string &)> onImportNote;
     WorldOptions();
     ~WorldOptions() {DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
-    void SetModifiedFlag() {modified=true;}
+    void SetModifiedFlag(BOOL flag=TRUE) {modified=flag;}
     long OnPortOptionChanged(int i,bool alpha) {if(onOptionChanged)onOptionChanged(i,alpha);return 0;}
     void HandleLoadException(const char *,CException *);
     void LoadError(const char *,const char *,UINT line=0);
     void CheckUsed(CXMLelement &);
     void Load_Comments_XML(CXMLelement &);
     void Load_General_XML(CXMLelement &,unsigned long);
-    void AppendToTheNotepad(const char *title,const char *text,bool,int) {importNotes.emplace_back(title,text);}
+    void AppendToTheNotepad(const char *title,const char *text,bool replace,int) {if(onNotepad)onNotepad(title,text,replace,false);else importNotes.emplace_back(title,text);}
     void ActivateNotepad(const char *title) {
         if(onImportNote) for(const auto &note:importNotes) if(note.first==title)onImportNote(note.first,note.second);
     }
@@ -157,7 +215,7 @@ CString TFormat(const char *,...);
 CString ColourToName(COLORREF);
 CString FixHTMLString(CString);
 CString FixHTMLMultilineString(CString);
-CString Replace(CString,CString,CString,bool bAll=true);
+using ::Replace;
 CString encodeBase64(const char *,bool);
 const char *TranslateTime(const char *);
 extern CString MUSHCLIENT_VERSION;

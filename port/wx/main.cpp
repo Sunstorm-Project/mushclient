@@ -11,6 +11,7 @@
 #include <wx/splitter.h>
 #include <wx/textctrl.h>
 #include <wx/clipbrd.h>
+#include <wx/weakref.h>
 #if defined(__WXMOTIF__)
 #include <Xm/Xm.h>
 #endif
@@ -690,7 +691,7 @@ private:
     void OnAbout(wxCommandEvent &) {
         wxMessageBox(wxT("MUSHclient 5.07\nSolaris 7 SPARC development port\n\n"
                          "World settings and Telnet connections are available.\n"
-                         "Automation and plugin support are not yet available."),
+                         "Aliases and command stacking are available.\nTriggers, scripting and plugins are not yet available."),
                      wxT("About MUSHclient"),wxOK|wxICON_INFORMATION,this);
     }
 
@@ -721,6 +722,39 @@ private:
             wxString line=wxString::FromUTF8(text.data(),text.size());
             if(line.EndsWith(wxT("\r\n")))line.RemoveLast(2);
             m_output->AppendLine(line);
+        };
+        doc.onNotepad=[this](const CString &title,const CString &text,bool replace,bool fresh){
+            auto &reference=m_notepads[title.str()];
+            wxTextCtrl *editor=reference.get();
+            if(fresh||!editor) {
+                auto *window=new wxFrame(this,wxID_ANY,wxString::FromUTF8(title),wxDefaultPosition,wxSize(600,400));
+                editor=new wxTextCtrl(window,wxID_ANY,wxEmptyString,wxDefaultPosition,wxDefaultSize,wxTE_MULTILINE);
+                auto *layout=new wxBoxSizer(wxVERTICAL);layout->Add(editor,1,wxEXPAND);window->SetSizer(layout);
+                reference=editor;window->Show();
+            }
+            if(replace)editor->SetValue(wxString::FromUTF8(text));else editor->AppendText(wxString::FromUTF8(text));
+            editor->GetParent()->Raise();
+        };
+        doc.onCommandBuffer=[this](const CString &text){if(m_input->IsEmpty())m_input->SetValue(wxString::FromUTF8(text));};
+        doc.onStatus=[this](const CString &text){m_status->Set(SegmentedStatusBar::F_Status,wxString::FromUTF8(text));};
+        doc.onClipboard=[](CString &text,bool utf8){
+            if(!wxTheClipboard->Open())return false;
+            // Motif supports the STRING format, not wxDF_UNICODETEXT.
+            wxCustomDataObject data{wxDataFormat(wxDF_TEXT)};
+            const bool ok=wxTheClipboard->GetData(data);wxTheClipboard->Close();
+            if(ok) {
+                const char *raw=static_cast<const char*>(data.GetData());
+                std::size_t size=data.GetSize();if(size&&raw[size-1]==0)--size;
+                wxString value(raw,wxConvLocal,size);
+                if(utf8){auto bytes=value.utf8_str();text=CString(bytes.data(),static_cast<int>(bytes.length()));}
+                else {auto bytes=value.mb_str();text=CString(bytes.data(),static_cast<int>(bytes.length()));}
+            }
+            return ok;
+        };
+        doc.onNeedConnection=[this]{
+            if(wxMessageBox(wxT("The connection to this world is not open. Attempt to reconnect?"),wxT("MUSHclient"),wxYES_NO|wxICON_QUESTION,this)==wxYES) {
+                wxCommandEvent event;OnConnect(event);
+            }
         };
         doc.onQueueChanged=[this](unsigned count){m_status->Set(SegmentedStatusBar::F_Output,wxString::Format("Queued: %u",count));};
         doc.queueTimer.onRate=[this](int rate){if(rate)m_commandTimer.Start(rate);else m_commandTimer.Stop();};
@@ -762,7 +796,7 @@ public:
             for(POSITION pos=parent->ChildrenList.GetHeadPosition();pos;) {
                 auto *node=parent->ChildrenList.GetNext(pos);
                 if(node->strName=="triggers"||node->strName=="aliases"||node->strName=="timers"||node->strName=="include"||node->strName=="script") {
-                    m_output->AppendLine(wxT("This build loads world settings; automation and plugins are not active yet."));break;
+                    m_output->AppendLine(wxT("Aliases execute in this build. Triggers, timers, scripting and plugins are not active yet."));break;
                 }
             }
             std::fprintf(stderr,"[world] loaded site=%s port=%u naws=%d wrap=%u\n",(const char*)m_world->m_server,m_world->m_port,m_world->m_bNAWS,m_world->m_nWrapColumn);
@@ -953,21 +987,24 @@ private:
         // widget's value directly; fall back to the event string only
         // if m_input is somehow null.
         const wxString line = m_input ? m_input->GetValue() : ev.GetString();
-        if (m_socket && m_socket->IsConnected()) {
+        {
             try {
                 auto &document=CurrentDocument();
+                BindDocument(document);
                 document.m_bNoEcho=m_doc->m_bNoEcho;
                 const wxScopedCharBuffer utf8=line.utf8_str();
-                document.SendMsg(CString(utf8.data(),static_cast<int>(utf8.length())),document.m_display_my_input,false,document.LoggingInput());
+                document.m_bOmitFromCommandHistory=false;
+                document.m_iExecutionDepth=0;
+                CString command(utf8.data(),static_cast<int>(utf8.length()));
+                document.Execute(document.m_bTranslateBackslashSequences?FixupEscapeSequences(command):command);
             }catch(CException *e){wxMessageBox(wxString::FromUTF8(e->what()),wxT("Send"),wxOK|wxICON_ERROR,this);e->Delete();}
              catch(const std::exception &e){wxMessageBox(wxString::FromUTF8(e.what()),wxT("Send"),wxOK|wxICON_ERROR,this);}
-        } else {
-            m_output->AppendLine(wxString::Format(wxT("(offline) > %s"), line));
         }
         m_input->Clear();
         m_input->SetFocus();
     }
 
+    std::map<std::string,wxWeakRef<wxTextCtrl>> m_notepads;
     std::unique_ptr<mushworld::WorldOptions> m_world;
     std::unique_ptr<CXMLparser> m_worldTree;
     std::unique_ptr<mushworld::WorldOptions> m_session;
@@ -998,17 +1035,21 @@ public:
     // we drive reads off m_pollTimer at 50ms instead.
     void DrainSocket() {
         if (!m_socket || !m_socket->IsConnected()) return;
-        m_output->BatchBegin();
+        bool received=false;
         for (;;) {
             char buf[4096];
             m_socket->Read(buf, sizeof(buf));
             const std::size_t n = m_socket->LastCount();
             if (n == 0) break;
+            if(!received)m_output->BatchBegin();
+            received=true;
             DisplayReceived(buf, n);
             if (n < sizeof(buf)) break;
         }
-        m_output->BatchEnd();
-        m_output->SetPendingLine(m_parser.Pending());
+        if(received) {
+            m_output->BatchEnd();
+            m_output->SetPendingLine(m_parser.Pending());
+        }
 
         // DEBUG: dump IAC counters whenever they change. Goes to stderr
         // so the framebuffer isn't polluted; tail /tmp/mushmot.out on
@@ -1087,6 +1128,7 @@ public:
             std::fprintf(stderr, "[wx] base OnInit returned false\n");
             return false;
         }
+        CException::reporter=[](const char *text){wxMessageBox(wxString::FromUTF8(text),wxT("MUSHclient"),wxOK|wxICON_ERROR);};
         wxSocketBase::Initialize();
         std::fprintf(stderr, "[wx] base OnInit OK; creating MainFrame\n");
         MainFrame * f = new MainFrame();

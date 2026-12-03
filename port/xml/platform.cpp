@@ -32,3 +32,5 @@ CString CMUSHclientApp::GetUniqueString() {
 }
 
 void (*CException::reporter)(const char *)=nullptr;
+
+int PortMessageBox(LPCTSTR text,UINT,UINT) {CException error(text);return error.ReportError();}
