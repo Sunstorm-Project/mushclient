@@ -52,6 +52,7 @@
 namespace mapperFlags {
 #include "../../flags.h"
 }
+#include "output_colours.h"
 #include "world_menu.h"
 #include "input_keys.h"
 
@@ -169,7 +170,7 @@ public:
     std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
     CLineList completionLines;
     std::vector<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
-    std::map<COLORREF,unsigned long> colourCache;std::vector<unsigned long> allocatedColours;
+    std::unique_ptr<OutputColours> outputColours;
     int top=0,previousCount=0,visibleRows=1,lineHeight=16,ascent=12;
     int fd=-1;bool connecting=false,running=true,closePending=false,fullscreen=false,inputWrite=false;unsigned long generation=0;
     XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0,timerWatch=0;int queueRate=0;
@@ -181,7 +182,7 @@ public:
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
     }return *world;}
     ~Client(){if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
-        if(!allocatedColours.empty())XFreeColors(display,DefaultColormapOfScreen(XtScreen(shell)),allocatedColours.data(),allocatedColours.size(),0);
+        outputColours.reset();
         if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
     void initialize(int &argc,char **argv) {
         App.m_strMUSHclientFileName=Make_Absolute_Path(argv[0]);
@@ -191,6 +192,9 @@ public:
         display=XtDisplay(shell);
         form=XtVaCreateManagedWidget("main",xmFormWidgetClass,shell,NULL);
         buildMenus();buildArea();XtRealizeWidget(shell);
+        XWindowAttributes outputAttributes{};
+        XGetWindowAttributes(display,XtWindow(draw),&outputAttributes);
+        outputColours.reset(new OutputColours(display,outputAttributes));
         XtAddEventHandler(shell,FocusChangeMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
             if(event->xfocus.detail!=NotifyInferior && event->xfocus.mode==NotifyNormal)
                 static_cast<Client*>(data)->frameSound.setFocused(event->type==FocusIn);
@@ -290,21 +294,6 @@ public:
             d.DisplayMsg(text.data(),text.size(),flags);
         }
     }
-    unsigned long pixel(COLORREF colour){
-        auto found=colourCache.find(colour);if(found!=colourCache.end())return found->second;
-        Colormap map=DefaultColormapOfScreen(XtScreen(draw));
-        XColor value{};value.red=GetRValue(colour)*257;value.green=GetGValue(colour)*257;value.blue=GetBValue(colour)*257;
-        if(colourCache.size()<512&&XAllocColor(display,map,&value))allocatedColours.push_back(value.pixel);
-        else {
-            int count=DisplayCells(display,DefaultScreen(display));std::vector<XColor> cells(count);
-            for(int i=0;i<count;++i)cells[i].pixel=i;XQueryColors(display,map,cells.data(),count);
-            unsigned long long best=~0ULL;
-            for(const auto &cell:cells){long long r=long(value.red)-cell.red,g=long(value.green)-cell.green,b=long(value.blue)-cell.blue;
-                unsigned long long distance=r*r+g*g+b*b;if(distance<best){best=distance;value.pixel=cell.pixel;}}
-        }
-        // Retain only a bounded lookup table; allocated colours are owned until exit.
-        if(colourCache.size()<512)colourCache[colour]=value.pixel;return value.pixel;
-    }
     std::vector<DisplaySpan> spans(const CLine &line){
         std::vector<DisplaySpan> result;int offset=0;
         for(POSITION pos=line.styleList.GetHeadPosition();pos;){CStyle *style=line.styleList.GetNext(pos);
@@ -333,7 +322,7 @@ public:
     }
     void paint(){if(!gc||!normal||!XtIsRealized(draw))return;Window window=XtWindow(draw);XClearWindow(display,window);
         for(int row=0;row<visibleRows;++row){int index=top+row;std::vector<DisplaySpan> rendered;if(index<int(lines.size()))rendered=spans(*lines[index]);const std::vector<DisplaySpan> *runs=index<int(lines.size())?&rendered:(index==int(lines.size())?&pending:nullptr);if(!runs)break;int x=2,y=row*lineHeight+ascent;
-            for(const auto &span:*runs){string text=encoding(span.text,"UTF-8",nl_langinfo(CODESET));XSetForeground(display,gc,pixel(span.fg));XSetBackground(display,gc,pixel(span.bg));XFontSet font=(span.flags&HILITE)?bold:normal;if(span.flags&BLINK){XFontSet slanted=(span.flags&HILITE)?boldItalic:italic;if(slanted)font=slanted;}
+            for(const auto &span:*runs){string text=encoding(span.text,"UTF-8",nl_langinfo(CODESET));XSetForeground(display,gc,outputColours->pixel(span.fg));XSetBackground(display,gc,outputColours->pixel(span.bg));XFontSet font=(span.flags&HILITE)?bold:normal;if(span.flags&BLINK){XFontSet slanted=(span.flags&HILITE)?boldItalic:italic;if(slanted)font=slanted;}
                 XmbDrawImageString(display,window,font,gc,x,y,text.data(),text.size());int width=XmbTextEscapement(font,text.data(),text.size());
                 if(span.flags&UNDERLINE)XDrawLine(display,window,gc,x,y+1,x+width,y+1);
                 if(span.flags&STRIKEOUT)XDrawLine(display,window,gc,x,y-ascent/3,x+width,y-ascent/3);
@@ -646,7 +635,9 @@ public:
 };
 Client *active=nullptr;
 }
-int main(int argc,char **argv){sst_sol7_run_init_array();signal(SIGPIPE,SIG_IGN);Client app;active=&app;
+int main(int argc,char **argv){sst_sol7_run_init_array();signal(SIGPIPE,SIG_IGN);
+    mushworld::init_genrand(std::time(nullptr));
+    Client app;active=&app;
     try{app.initialize(argc,argv);CException::reporter=[](const char *s){if(active)message(active->shell,s);};
         if(argc>1&&!app.open(argv[1]))return 1;
         if(const char *endpoint=getenv("MUSHCLIENT_AUTOCONNECT"))if(*endpoint)app.connectTo(endpoint);

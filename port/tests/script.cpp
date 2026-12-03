@@ -237,6 +237,23 @@ int main(){
         "assert(lpeg.match(grammar,'torch,42')==nil and lpeg.version()=='1.0.0')",
         "Bundled Lua modules"),"original bit, PCRE rex and LPeg modules");
     require(!engine.Parse(R"lua(
+        assert(colour_names.red==0xff and extended_colours[196]==0xff)
+        assert(ColourNameToRGB("blue")==0xff0000 and ColourNameToRGB("invalid")==-1)
+        assert(ColourNameToRGB(RGBColourToName(0x123456))==0x123456)
+        assert(BlendPixel(0x123456,0xabcdef,miniwin.blend_red,1)==0xabcd56)
+        assert(world.BlendPixel(0xffffff,0,miniwin.blend_normal,0.5)==0x808080)
+        assert(BlendPixel(0,0,65,1)==-1 and BlendPixel(0,0,1,2)==-2)
+        assert(FilterPixel(0x1234ff,miniwin.filter_brightness,2)==0x1436ff)
+        assert(FilterPixel(0x123456,miniwin.filter_average,0)==0x123456)
+        assert(FilterPixel(0,miniwin.filter_blur,0)==-1)
+        for mode=1,64 do assert(BlendPixel(0x123456,0xabcdef,mode,1)>=0) end
+        MtSrand({1,2,3})
+        local noisy=FilterPixel(0x808080,miniwin.filter_noise,50)
+        local next_value=MtRand()
+        MtSrand({1,2,3})
+        assert(noisy==FilterPixel(0x808080,miniwin.filter_noise,50) and next_value==MtRand())
+    )lua","Original pixel APIs"),"pixel channels, opacity, unsupported arguments and shared random sequence");
+    require(!engine.Parse(R"lua(
         assert(GetEntity('Test')=='')
         SetEntity('Test','value')
         assert(GetEntity('Test')=='value' and GetEntity('test')=='')

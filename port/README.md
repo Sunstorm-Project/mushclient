@@ -623,8 +623,15 @@ The original `Phase_ESC`/`Phase_ANSI`, `ansi.cpp`, `GetStyleRGB`, `RememberStyle
 and `AddStyle` overload handle incoming style changes. Native drawing resolves
 those styles and paints foreground/background, underline and strikeout. Italic
 flags select an italic font when available; the current CDE fallback can remain
-upright. Palette allocation is bounded and falls back to the nearest available
-colormap entry on an exhausted 8-bit display.
+upright. Lua and world files retain the original RGB values. The renderer requests
+read-only colours in the drawing area's colormap. On an exhausted 8-bit TCX it
+selects the nearest colour for which it holds a read-only reference, so desktop
+palette changes cannot recolour existing output.
+
+On an 8-bit PseudoColor CDE display, run the cross-built `tcx-colours` with
+`DISPLAY=:0`. It fills a private, uninstalled colormap, changes a writable
+cell, reads back a drawn pixel, and checks that the renderer released its colour
+references.
 
 Host and Solaris Telnet regressions exercise every two-packet split of an ANSI
 stream containing bold/reset, 256-colour, 24-bit RGB, background and inverse,

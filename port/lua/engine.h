@@ -9,6 +9,8 @@ extern "C" {
 int CallLuaWithTraceBack(lua_State *, int, int);
 void CallLuaCFunction(lua_State *,lua_CFunction);
 namespace mushworld {
+void init_genrand(unsigned long seed);
+void init_by_array(unsigned long seeds[],int count);
 class CScriptEngine : public NativeScriptEngine {
 public:
     WorldOptions *m_pDoc;

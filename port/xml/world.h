@@ -357,6 +357,12 @@ public:
     CMapStringToString m_CustomEntityMap;
     long ImportXML(LPCTSTR);
     CString ExportXML(short,LPCTSTR);
+    long ColourNameToRGB(LPCTSTR name);
+    CString RGBColourToName(long colour);
+    long BlendPixel(long blend,long base,short mode,double opacity);
+    long FilterPixel(long pixel,short operation,double options);
+    void MtSrand(long seed);
+    double MtRand();
     CString GetEntity(LPCTSTR);
     void SetEntity(LPCTSTR,LPCTSTR);
     CString GetXMLEntity(LPCTSTR);

@@ -85,6 +85,7 @@ names = ['AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','Ge
          'DatabaseTotalChanges', 'DatabaseChanges', 'DatabaseLastInsertRowid',
          'DatabaseList', 'DatabaseInfo', 'DatabaseExec', 'DatabaseColumnNames',
          'DatabaseColumnValues', 'DatabaseGetField', 'DatabaseReset',
+         'BlendPixel', 'FilterPixel', 'MtSrand', 'MtRand', 'ColourNameToRGB', 'RGBColourToName',
          'ImportXML', 'ExportXML', 'GetEntity', 'SetEntity', 'GetXMLEntity',
          'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
@@ -122,6 +123,9 @@ bindings = [
     'static int our_lua_debug_function(lua_State *L) { return luaL_error(L,"The native Lua debugger dialog is not available yet"); }',
     span('scripting/lua_methods.cpp', 'int DisableDLLs (', '  } // end of DisableDLLs') + '  } // end of DisableDLLs',
     span('scripting/lua_methods.cpp', 'static void GetDatabaseColumnValue (', '  }  // end of GetDatabaseColumnValue')+'  }  // end of GetDatabaseColumnValue',
+    'static flags_pair miniwindow_flags[] = {\n' +
+    span('scripting/lua_methods.cpp', '  {  "filter_noise"', '  // WindowAddHotspot cursor modes') +
+    '{NULL, 0}};',
     *wrappers,
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
     'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{NULL,NULL}};',
@@ -130,9 +134,20 @@ bindings = [
 register = span('scripting/lua_methods.cpp', 'int RegisterLuaRoutines (lua_State *L)', '  // our print function')
 register = register.replace('RegisterLuaRoutines', 'RegisterNativeLuaRoutines')
 register += span('scripting/lua_methods.cpp', '  // our print function', '  // see manual, 28.2')
-register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclient_typename)', '  // colour names')
+register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclient_typename)', '  // add xml reader to utils lib')
 register += '\n  return 0;\n}\n'
-register = register.replace('  MakeFlagsTable (L, "miniwin", miniwindow_flags);', '')
+# The two pixel operators share the application-wide original Mersenne Twister.
+(out / 'pixel_original.cpp').write_text(
+    '#include "engine.h"\n#include "Color.h"\n#include "blending.h"\n#include <cmath>\n'
+    'namespace mushworld {\nusing std::min; using std::max;\n'
+    '#include "scripting/mt19937ar.c"\n#undef M\n#undef N\n'
+    '#define CMUSHclientDoc WorldOptions\n' +
+    span('scripting/methods/methods_colours.cpp', 'long CMUSHclientDoc::ColourNameToRGB(',
+         '/*').replace('BSTR CMUSHclientDoc::', 'CString CMUSHclientDoc::').replace('strResult.AllocSysString()', 'strResult') +
+    span('scripting/methods/methods_utilities.cpp', 'void CMUSHclientDoc::MtSrand(',
+         '}   // end of CMUSHclientDoc::MtRand') + '}\n' +
+    span('scripting/methods/methods_miniwindows.cpp', 'long CMUSHclientDoc::FilterPixel(',
+         'long CMUSHclientDoc::WindowMergeImageAlpha(') + '\n}\n')
 (out / 'lua_bindings_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n'
     '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define BSTR CString\n'
