@@ -193,7 +193,10 @@ public:
     // Optional native display sink; ANSI interpretation uses the original engine.
     void EnableDisplay();
     void DisplayByte(unsigned char c);
-    void FinishDisplayLine(bool hardReturn);
+    void StartNewLine(bool hardReturn,int flags);
+    void StartNewLine_KeepPreviousStyle(int flags);
+    std::vector<std::unique_ptr<CLine>> readyLines;
+    bool m_wrap=true,m_indent_paras=false;
     std::function<void(std::unique_ptr<CLine>)> onDisplayLine;
     bool displayEnabled=false;
     std::unique_ptr<CLine> currentLine;
@@ -234,7 +237,7 @@ public:
     void Handle_TELOPT_TERMINAL_TYPE();
     void OutputBadUTF8characters    ();
 
-    // ─── External methods (defined in doc.cpp; stubbed) ────────
+    // ─── Original output and native boundary methods ─────────────
     void SendPacket                 (const char * lpBuf, const int nBufLen);
     void SendPacket                 (const unsigned char * lpBuf, const int nBufLen);
     void SendToAllPluginCallbacks   (const std::string & sName);

@@ -304,6 +304,7 @@ public:
         disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;
         pending.clear();redraw();
         telnet.reset(new CMUSHclientDoc);telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
+        telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;
         telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
         std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
         std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);

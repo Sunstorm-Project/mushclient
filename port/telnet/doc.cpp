@@ -53,7 +53,7 @@ CMUSHclientDoc::CMUSHclientDoc() {
 }
 
 CMUSHclientDoc::~CMUSHclientDoc() {
-    currentLine.reset();
+    readyLines.clear();currentLine.reset();
     if(m_bCompressInitOK)inflateEnd(&m_zCompress);
     std::free(m_CompressInput);
     std::free(m_CompressOutput);
@@ -104,6 +104,8 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
         data[written++] = m_cLastChar;
         if(displayEnabled)DisplayByte(c);
     }
+    if(onDisplayLine){for(auto &line:readyLines)onDisplayLine(std::move(line));}
+    readyLines.clear();
     return written;
 }
 
@@ -175,36 +177,26 @@ void CMUSHclientDoc::MXP_mode_change(int /*iNewMode*/) {
 
 // ───────────────────────────────────────────────────────────────────────
 // Display storage boundary. ANSI semantics, styles, palettes and line ownership
-// are upstream; incoming text accumulation and notification are native services.
+// and text accumulation are upstream. Line allocation/notifications are native.
 void CMUSHclientDoc::EnableDisplay() {
     displayEnabled=true;
     currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
     m_pCurrentLine=currentLine.get();
 }
-void CMUSHclientDoc::FinishDisplayLine(bool hardReturn) {
+void CMUSHclientDoc::StartNewLine(bool hardReturn,int flags) {
     m_pCurrentLine->hard_return=hardReturn;
     RememberStyle(m_pCurrentLine->styleList.GetTail());
-    if(onDisplayLine)onDisplayLine(std::move(currentLine));
+    // AddToLine still adjusts the previous line after StartNewLine returns.
+    // Keep ownership until the complete packet has finished processing.
+    readyLines.push_back(std::move(currentLine));
     ++m_total_lines;
     currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
-    m_pCurrentLine=currentLine.get();
+    m_pCurrentLine=currentLine.get();m_pCurrentLine->flags=flags;
 }
 void CMUSHclientDoc::DisplayByte(unsigned char c) {
     if(c=='\r')return;
-    if(c=='\n'){FinishDisplayLine(true);return;}
-    // Keep original 16-bit style lengths within range until full upstream wrapping lands.
-    if(m_pCurrentLine->len>=32760)FinishDisplayLine(false);
-    if(m_pCurrentLine->len>=m_pCurrentLine->iMemoryAllocated){
-        int capacity=std::max(64,m_pCurrentLine->iMemoryAllocated*2);
-        std::unique_ptr<char[]> next(new char[capacity]);
-        std::memcpy(next.get(),m_pCurrentLine->text,m_pCurrentLine->len);
-        delete[] m_pCurrentLine->text;m_pCurrentLine->text=next.release();m_pCurrentLine->iMemoryAllocated=capacity;
-    }
-    m_pCurrentLine->text[m_pCurrentLine->len++]=c;
-    ++m_pCurrentLine->styleList.GetTail()->iLength;
-}
-void CMUSHclientDoc::AddToLine(LPCTSTR text,const int) {
-    if(displayEnabled&&text)while(*text)DisplayByte(static_cast<unsigned char>(*text++));
+    if(c=='\n'){StartNewLine(true,0);return;}
+    char text[]={static_cast<char>(c),0};AddToLine(text,0);
 }
 
 // ───────────────────────────────────────────────────────────────────────

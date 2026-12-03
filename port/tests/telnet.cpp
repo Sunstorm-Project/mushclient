@@ -67,6 +67,29 @@ int main() {
         CStyle *style=doc.m_pCurrentLine->styleList.GetTail();COLORREF f,b;doc.GetStyleRGB(style,f,b);
         if((style->iFlags&COLOURTYPE)!=COLOUR_RGB||f!=RGB(128,0,0)||b!=doc.m_customback[15])return 1;
     }
+    struct WrapCase {unsigned width;bool wrap,indent,utf8;const char *text;std::vector<std::string> lines;};
+    const WrapCase wrapping[]={
+        {8,true,false,false,"one two three\n",{"one two ","three"}},
+        {8,true,true,false,"one two three\n",{"one two"," three"}},
+        {8,false,false,false,"abcdefghij\n",{"abcdefgh","ij"}},
+        {8,true,false,false,"one \x1b[31mtwo three\n",{"one two ","three"}},
+        {3,false,false,true,"a\xc3\xa9\xe4\xb8\xad" "b\n",{"a\xc3\xa9\xe4\xb8\xad","b"}},
+        {3,false,false,true,"a\xf0\x9f\x98\x80" "b\n",{"a\xf0\x9f\x98\x80","b"}},
+    };
+    for(const auto &test:wrapping){std::string text=test.text;
+        for(size_t split=0;split<=text.size();++split){CMUSHclientDoc doc;
+            doc.m_nWrapColumn=test.width;doc.m_wrap=test.wrap;doc.m_indent_paras=test.indent;doc.m_bUTF_8=test.utf8;doc.EnableDisplay();
+            std::vector<std::string> actual;bool consistent=true;
+            doc.onDisplayLine=[&](std::unique_ptr<CLine> line){
+                actual.emplace_back(line->text,line->len);unsigned length=0;
+                for(POSITION pos=line->styleList.GetHeadPosition();pos;)length+=line->styleList.GetNext(pos)->iLength;
+                consistent=consistent&&length==unsigned(line->len)&&line->hard_return==(actual.size()==test.lines.size());
+                if(test.text==wrapping[3].text&&actual.size()==2){COLORREF f,b;doc.GetStyleRGB(line->styleList.GetHead(),f,b);consistent=consistent&&f==RGB(128,0,0);}
+            };
+            std::vector<char> bytes(text.begin(),text.end());doc.FilterTelnet(bytes.data(),split);doc.FilterTelnet(bytes.data()+split,bytes.size()-split);
+            if(actual!=test.lines||!consistent){std::fprintf(stderr,"Original wrap replay failed: width %u at split %zu\n",test.width,split);return 1;}
+        }
+    }
     {
         CMUSHclientDoc doc;
         doc.m_zCompress.zalloc=countedAlloc;
@@ -74,7 +97,7 @@ int main() {
         if(inflateInit(&doc.m_zCompress)!=Z_OK)return 1;
         doc.m_bCompressInitOK=true;
     }
-    std::puts("Original MUSHclient Telnet/ANSI style regression passed");
+    std::puts("Original MUSHclient Telnet/ANSI/wrapping regression passed");
     if(zAllocations!=zFrees) {
         std::fprintf(stderr,"Telnet document leaked zlib allocations: %u allocated, %u freed\n",zAllocations,zFrees);
         return 1;

@@ -21,6 +21,8 @@ s=read('doc.cpp');assert s.count('CStyle * CMUSHclientDoc::AddStyle (')==2
 start=s.index('CStyle * CMUSHclientDoc::AddStyle (',s.index('CStyle * CMUSHclientDoc::AddStyle (')+1)
 end=s.index('// end of CMUSHclientDoc::AddStyle',start)+len('// end of CMUSHclientDoc::AddStyle')
 chunks=[unit('ansi.cpp'),unit('Line.cpp'),
+ between('doc.cpp','void CMUSHclientDoc::StartNewLine_KeepPreviousStyle (','// called from DisplayMsg to actually add'),
+ between('doc.cpp','void CMUSHclientDoc::AddToLine (','// called when starting a new line to get colours right'),
  between('doc.cpp','void CMUSHclientDoc::GetStyleRGB (','bool CMUSHclientDoc::CheckConnected'),
  between('doc.cpp','void CMUSHclientDoc::RememberStyle (','void CMUSHclientDoc::OnDebugWorldInput'),s[start:end],
  between('mxp/mxputils.cpp','void CAction::AddRef (','void CMUSHclientDoc::CheckArgumentsUsed'),

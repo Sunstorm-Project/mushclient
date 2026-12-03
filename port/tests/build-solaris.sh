@@ -3,7 +3,7 @@
 set -euo pipefail
 source /opt/cross-build-userland/common.sh
 prepare_sysroot
-ensure_staged zlib
+ensure_staged zlib libiconv
 root=$(cd "$(dirname "$0")/../.." && pwd)
 stage=/opt/output/test-staged
 bin=/opt/output/test-binaries
@@ -18,7 +18,7 @@ libs=(-L"$SYSROOT/opt/sst/lib" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/
 startup="$root/port/solaris/startup.cpp"
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "$root/port/core/build-pcre.sh" /opt/output/pcre
 libs=(/opt/output/pcre/libmush-pcre.a "${libs[@]}")
-"$CXX" "${flags[@]}" "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$stage/output_original.cpp" "$stage/output_color.cpp" "$root/port/tests/telnet.cpp" "$startup" "${libs[@]}" -o "$bin/telnet-test" -lrt
+"$CXX" "${flags[@]}" "$stage/telnet_phases.cpp" "$root/port/telnet/doc.cpp" "$stage/output_original.cpp" "$stage/output_color.cpp" "$root/port/tests/telnet.cpp" "$startup" "${libs[@]}" -o "$bin/telnet-test" -lrt -liconv
 xml=("$stage/xmlparse.cpp" "$stage/helpers.cpp" "$root/port/xml/platform.cpp")
 "$CXX" "${flags[@]}" "${xml[@]}" "$root/port/tests/xml.cpp" "$startup" "${libs[@]}" -o "$bin/xml-test"
 "$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$root/port/tests/world.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/world-test"

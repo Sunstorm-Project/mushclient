@@ -10,7 +10,8 @@ Telnet, trigger, alias, or script engines.
   nonblocking POSIX sockets registered with Xt input callbacks.
 * `port/telnet/`: toolkit-independent boundary for the original Telnet handler.
 * `port/display/stage.py`: stages the original ANSI interpreter, `CLine`/`CStyle`
-  types, style ownership/colour resolution, colour conversion and palettes.
+  types, style ownership/colour resolution, original `AddToLine` wrapping,
+  colour conversion and palettes.
   `display_boundary.h` supplies native timing/container services. The temporary
   standalone ANSI parser has been removed.
 * `port/resources/`: pinned original world-menu resource and its build-time native menu
@@ -217,7 +218,7 @@ Next original components to connect:
 
 * Original command-view behavior: history, auto-say, macro/keypad integration
   and complete input notifications, plus script dispatch adapters.
-* Complete original display/receive processing, wrapping/reflow, selection,
+* Complete original display/receive processing, reflow, selection,
   search, output-font handling and trigger integration around the now-active
   original ANSI/line/style model.
 * Timers, macros, includes and complete document serialization.
@@ -257,6 +258,24 @@ original palette import and serialization roundtrip. All six target regressions
 passed. A private loopback ANSI fixture was visually checked under Solaris 7/CDE
 for these colours, backgrounds, underline, strikeout, carryover and pending prompt.
 
-Text accumulation/notifications remain a native boundary with a safety split for
-very long lines; original wrapping, complete display processing, trigger execution,
-MXP actions, selection/search and full font handling are not claimed complete.
+The original `AddToLine` and `StartNewLine_KeepPreviousStyle` now accumulate and
+wrap incoming text, preserving word-wrap, paragraph-indent and style-run movement.
+Native line allocation and notifications remain separate. Completed lines are
+published only after packet processing, because the original wrap routine can
+adjust the previous line after allocating its successor. The UTF-8 length adapter
+uses UTF-16 counts, including surrogate pairs, rather than byte counts; ASCII
+length queries avoid opening an encoding converter.
+
+Host and Solaris tests check every packet split of word-wrap, indentation,
+fixed-width, colour-boundary and two-/three-/four-byte UTF-8 cases. All six Solaris
+regressions passed. CDE checks covered the existing PennMUSH world's loaded wrap
+settings and a separate 40-column word-wrap fixture with coloured backgrounds.
+Complete display processing, reflow, trigger execution, MXP actions,
+selection/search and full font handling are not claimed complete.
+
+The next trigger integration source is `ProcessPreviousLine.cpp`, especially
+`ProcessPreviousLine` and `ProcessOneTriggerSequence`. It must preserve paragraph
+assembly across soft wraps, colour/style matches, original dispatch and omission,
+keep-evaluating behavior, script deferral and one-shot cleanup. Calling only the
+already-imported matcher does not provide that behavior. Native display echo and
+notes also need their original line classifications retained in this pipeline.

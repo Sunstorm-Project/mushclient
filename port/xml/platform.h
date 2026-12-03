@@ -70,6 +70,11 @@ public:
             if(tail==n)tail=previous;delete n;--count;return;
         }
     }
+    T GetHead() const {return head->value;}
+    POSITION GetTailPosition() const {return tail;}
+    void AddHead(const T &value) {
+        Node *n=new Node(value);n->next=head;head=n;if(!tail)tail=n;++count;
+    }
     T GetTail() const {return tail->value;}
     T RemoveTail() {T value=tail->value;RemoveAt(tail);return value;}
     POSITION Find(const T &value) const {

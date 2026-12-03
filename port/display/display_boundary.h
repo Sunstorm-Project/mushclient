@@ -1,5 +1,6 @@
 // Native platform services for the original CLine/CStyle and ANSI implementation.
 #pragma once
+#include "../stdafx.h"
 #include "../xml/platform.h"
 #include <cassert>
 #include <ctime>
