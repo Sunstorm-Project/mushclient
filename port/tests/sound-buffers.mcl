@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <world defaults="y" name="Numbered Sound Test" id="cdedcdedcdedcdedcdedcded" enable_timers="y"
+  play_sounds_in_background="y" enable_scripts="y" script_language="Lua"
+  script_filename="sound-buffers.lua" on_world_open="on_open"/>
+</muclient>

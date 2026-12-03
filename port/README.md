@@ -563,8 +563,20 @@ directory. It writes a short stereo WAV and checks the original API results.
 For PCM verification, select SDL_AUDIODRIVER=audio and capture the QEMU
 audio backend attached to the emulated CS4231. The 44.1 kHz QEMU capture
 contained all 11,024 source stereo frames, alternating between (1024, 2048)
-and (-1024, -2048), in order. Numbered sound buffers and the bundled
-MSP plugin's VBScript runtime remain separate integration work.
+and (-1024, -2048), in order. Numbered sounds use an independent ten-slot bank per document. Original source
+selects the automatic slot, validates file arguments and computes DirectSound
+attenuation. The Solaris mixer converts WAV input to stereo signed PCM, mixes
+active slots, and advances a muted foreground sound while the main shell lacks
+focus. GetSoundStatus reports 2 for a looping slot as specified in the original
+method's contract. The Windows implementation checks PLAYING before LOOPING
+when both status flags are present.
+
+To exercise numbered sounds, launch `sound-buffers.mcl` with its Lua script
+beside the executable and a writable `sounds` subdirectory. The test checks
+slot allocation, failure and replacement ordering, loop adjustment and stop.
+The captured device samples reached (4000, 200) when the looping file played
+at full volume on the left and the memory buffer at -20 dB on the right.
+The bundled MSP plugin's VBScript runtime remains pending.
 
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.

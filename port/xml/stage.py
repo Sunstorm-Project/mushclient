@@ -284,8 +284,40 @@ assert sound.count('return Frame.PlaySoundFile (strSound);')==1
 sound=sound.replace('return Frame.PlaySoundFile (strSound);','return onSound && onSound(strSound);')
 assert sound.count('Frame.CancelSound ();')==1 and sound.count('StopSound (0);')==1
 sound=sound.replace('Frame.CancelSound ();','if(onCancelSound)onCancelSound();')
-# The native cancel hook owns the playback devices.
-sound=sound.replace('  StopSound (0);    // also DirectSound','')
+methods='scripting/methods/methods_sounds.cpp'
+limit=re.search(r'^#define MAX_SOUND_BUFFERS\s+(\d+)',read('MUSHclient.h'),re.M).group(1)
+(out/'sound_limit.h').write_text('#pragma once\nconstexpr int MAX_SOUND_BUFFERS='+limit+';\n')
+sound+='\n#include "sound_limit.h"\n'
+sound+=between(methods,'long CMUSHclientDoc::PlaySound(short','// stop the sound in the numbered Buffer')
+sound+=between(methods,'long CMUSHclientDoc::PlaySoundHelper(','  // no sound object?')
+sound+='\nif(!soundBuffers || !soundBuffers->available())return eCannotPlaySound;\n'
+sound+='for(i=0;i<MAX_SOUND_BUFFERS;++i)if(soundBuffers->status(i)==0)soundBuffers->stop(i);\n'
+adjust=between(methods,'  // -------------------------- convert volume','      // can\'t if not there')
+sound+=adjust.replace('DSBVOLUME_MIN','(-10000)').replace('DSBPAN_RIGHT','10000')
+sound+='if(soundBuffers->status(Buffer)==-2)return eBadParameter;\nreturn soundBuffers->adjust(Buffer,Loop,iVolume,iPan)?eOK:eCannotPlaySound;\n}\n'
+selection=between(methods,'    // no file name AND no buffer number','  // ---------- open multimedia file')
+assert selection.count('m_pDirectSoundSecondaryBuffer [i] == NULL')==1
+sound+=selection.replace('m_pDirectSoundSecondaryBuffer [i] == NULL','soundBuffers->status(i)==-2')
+sound+=r"""
+  strName.Replace("\\","/");
+  auto result=soundBuffers->load(Buffer,strName,MemoryBuffer,MemLen,Loop,iVolume,iPan,m_bPlaySoundsInBackground);
+  if(result==SoundBuffers::missing)return eFileNotFound;
+  return result==SoundBuffers::played?eOK:eCannotPlaySound;
+}
+long WorldOptions::StopSound(short buffer){
+  if(buffer<0||buffer>MAX_SOUND_BUFFERS)return eBadParameter;
+  if(soundBuffers){
+    if(buffer)soundBuffers->stop(buffer-1);
+    else for(int i=0;i<MAX_SOUND_BUFFERS;++i)soundBuffers->stop(i);
+  }
+  return eOK;
+}
+long WorldOptions::GetSoundStatus(short buffer){
+  if(!soundBuffers||!soundBuffers->available())return -3;
+  if(buffer<1||buffer>MAX_SOUND_BUFFERS)return -1;
+  return soundBuffers->status(buffer-1);
+}
+"""
 chunks += [logging,colour,session,sound]
 constructor='''
 WorldOptions::WorldOptions() {

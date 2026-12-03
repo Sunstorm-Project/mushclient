@@ -1,7 +1,9 @@
 // Frame-owned audio used by world.Sound and trigger sounds.
 #pragma once
 #include <memory>
+#include "buffers.h"
 class FrameSound {
+    struct Bank;
     struct State;
     std::unique_ptr<State> state;
 public:
@@ -10,4 +12,6 @@ public:
     bool play(const char *path);
     void cancel();
     void reap();
+    std::unique_ptr<SoundBuffers> createBank();
+    void setFocused(bool);
 };

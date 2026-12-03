@@ -1,6 +1,7 @@
 // Native document boundary for upstream world option routines.
 #pragma once
 #include "platform.h"
+#include "../audio/buffers.h"
 #include "script_value.h"
 #include "../display/display_boundary.h"
 #include "output_pane.h"
@@ -350,6 +351,11 @@ public:
     void putontoclipboard(const char *text,bool utf8){if(onClipboardWrite)onClipboardWrite(CString(text),utf8);else ColourNote("white","red","Clipboard write service is unavailable.");}
     bool m_bInPlaySoundFilePlugin=false,m_bInCancelSoundFilePlugin=false;
     std::function<void()> onCancelSound;
+    std::unique_ptr<SoundBuffers> soundBuffers;
+    long PlaySound(short,LPCTSTR,BOOL,double,double);
+    long PlaySoundHelper(short,LPCTSTR,BOOL,double,double,LPCTSTR,size_t);
+    long GetSoundStatus(short);
+    long StopSound(short);
     long Sound(LPCTSTR);
     bool PlaySoundFile(CString);
     void CancelSound();

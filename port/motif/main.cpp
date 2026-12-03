@@ -179,6 +179,10 @@ public:
         display=XtDisplay(shell);
         form=XtVaCreateManagedWidget("main",xmFormWidgetClass,shell,NULL);
         buildMenus();buildArea();XtRealizeWidget(shell);
+        XtAddEventHandler(shell,FocusChangeMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
+            if(event->xfocus.detail!=NotifyInferior && event->xfocus.mode==NotifyNormal)
+                static_cast<Client*>(data)->frameSound.setFocused(event->type==FocusIn);
+        },this);
         Atom close=XmInternAtom(display,const_cast<char*>("WM_DELETE_WINDOW"),False);
         XmAddWMProtocolCallback(shell,close,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->running=false;},this);
         XtVaSetValues(shell,XmNdeleteResponse,XmDO_NOTHING,NULL);
@@ -400,6 +404,7 @@ public:
     }
     void closeScriptWorld(){watchScript(false);if(world)runWorldHandler(world->m_dispidWorldClose,world->m_strWorldClose,"world close","closing world");}
     void bindSound(mushworld::WorldOptions &d){
+        if(!d.soundBuffers)d.soundBuffers=frameSound.createBank();
         d.onSound=[this](const CString &filename){
             CString path=filename;path.Replace("\\","/");
             return frameSound.play(path);
