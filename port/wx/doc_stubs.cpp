@@ -49,6 +49,12 @@ CMUSHclientDoc::CMUSHclientDoc() {
     m_bDisableCompression = true;
 }
 
+CMUSHclientDoc::~CMUSHclientDoc() {
+    if(m_bCompressInitOK)inflateEnd(&m_zCompress);
+    std::free(m_CompressInput);
+    std::free(m_CompressOutput);
+}
+
 std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
     std::size_t written = 0;
     for (std::size_t i = 0; i < size; ++i) {

@@ -232,6 +232,9 @@ public:
     CString & operator+=(const char * rhs)    { m_str += (rhs ? rhs : ""); return *this; }
     CString & operator+=(char ch)             { m_str += ch; return *this; }
 
+    friend CString operator+(char a, const CString & b) {
+        CString result; result += a; result += b; return result;
+    }
     friend CString operator+(const CString & a, const CString & b) {
         CString r(a); r += b; return r;
     }

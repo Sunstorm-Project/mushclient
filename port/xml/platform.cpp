@@ -1,4 +1,6 @@
 #include "platform.h"
+#include "regexp_preferences.h"
+bool UpstreamRegexpMatchEmptyDefault(){return kRegexpMatchEmpty;}
 CMUSHclientApp App;
 CMUSHclientApp::CMUSHclientApp() { MXP_LoadEntities(); MXP_LoadColours(); }
 [[noreturn]] void ThrowErrorException(const char *format,...) {

@@ -48,14 +48,15 @@ needed={'eNotepadXMLcomments','eSendToWorld','eNoAutoConnect','eProxyServerNone'
 for source in ['OtherTypes.h','doc.h','stdafx.h']:
     for enum in re.findall(r'enum\s*\{[^}]*\}\s*;',read(source)):
         if any(re.search(r'\b'+name+r'\b',enum) for name in needed):constants+='\n'+enum
-    for name in ['DEFAULT_ALIAS_SEQUENCE','DEFAULT_TRIGGER_SEQUENCE','DEFAULT_CHAT_PORT','MAX_CUSTOM','MAX_LINE_WIDTH','NOSOUNDLIT','PLUGIN_UNIQUE_ID_LENGTH','LOAD_INCLUDE','ENDLINE','MAX_RECENT_LINES','SAMECOLOUR','HILITE','UNDERLINE','BLINK','INVERSE','ALIASES_USE_UTF8']:
+    for name in ['DEFAULT_ALIAS_SEQUENCE','DEFAULT_TRIGGER_SEQUENCE','DEFAULT_CHAT_PORT','MAX_CUSTOM','MAX_LINE_WIDTH','NOSOUNDLIT','PLUGIN_UNIQUE_ID_LENGTH','LOAD_INCLUDE','ENDLINE','MAX_RECENT_LINES','SAMECOLOUR','HILITE','UNDERLINE','BLINK','INVERSE','ALIASES_USE_UTF8','COMMAND_QUEUE_TIMER_ID','QUEUE_WITH_ECHO','QUEUE_WITHOUT_ECHO','IMMEDIATE_WITH_ECHO','IMMEDIATE_WITHOUT_ECHO']:
         for define in re.findall(r'^#define\s+'+name+r'\b[^\n]*',read(source),re.M):constants+='\n'+define
 constants+='\n'+re.search(r'const int VERSION\s*=\s*\d+;',read('doc.h')).group(0)+'\n#define DEFAULT_CHARSET 1\n#define FW_DONTCARE 0\n#define ENDLINE "\\r\\n"\n'
+constants+='\n'+between('OtherTypes.h','const int COMMENT =','class CLine')
 for define in re.findall(r'^#define\s+XML_\w+[^\n]*',read('doc.h'),re.M):constants+='\n'+define
 for define in re.findall(r'^#define\s+TRIGGER_MATCH_\w+[^\n]*',read('OtherTypes.h'),re.M):constants+='\n'+define
 (out/'world_constants.h').write_text('#pragma once\n'+constants+'\n#include "scripting/errors.h"\n')
 automation_types=between('OtherTypes.h','class CAlias : public CObject','//  CTimer')
-(out/'automation_types.h').write_text('// Original alias, trigger and variable data model.\n'+automation_types+between('OtherTypes.h','class CVariable : public CObject','//  CMud'))
+(out/'automation_types.h').write_text('// Original alias, trigger and variable data model.\n'+automation_types+between('OtherTypes.h','class CVariable : public CObject','//  CMud')+between('OtherTypes.h','// for storing map directions, and inverses of them','/*'))
 chunks=[options,
  between('xml/xml_load_world.cpp','#define DEFAULTS_LIT','#ifdef _DEBUG'),
  between('xml/xml_load_world.cpp','long GetDateAndVersion (','#define TIMER_TEST'),
@@ -75,6 +76,14 @@ chunks=[options,
 a=read('scriptingoptions.cpp');start=a.index('void CMUSHclientDoc::SetAlphaDefaults (');end=a.index('// end of CMUSHclientDoc::SetAlphaDefaults',start)
 chunks[10]=a[start:end+len('// end of CMUSHclientDoc::SetAlphaDefaults')]
 chunks += [
+ between('mapping.cpp','CMapDirectionsMap MapDirectionsMap;','void CMUSHclientDoc::OnGameMapper'),
+ between('scripting/methods/methods_speedwalks.cpp','CString MakeSpeedWalkErrorString','BSTR CMUSHclientDoc::EvaluateSpeedwalk'),
+ between('scripting/methods/methods_speedwalks.cpp','CString CMUSHclientDoc::DoReverseSpeedwalk','BSTR CMUSHclientDoc::ReverseSpeedwalk'),
+ between('doc.cpp','void CMUSHclientDoc::SendMsg(','void CMUSHclientDoc::ReceiveMsg'),
+ between('Utilities.cpp','CString FixUpGerman (','CString GetConnectionStatus ('),
+ between('TimerWnd.cpp','void CTimerWnd::OnTimer(','void CTimerWnd::OnDestroy'),
+ between('TimerWnd.cpp','void CTimerWnd::ChangeTimerRate (','// end of ChangeTimerRate')+'// end of ChangeTimerRate',
+ 'const string ON_PLUGIN_SEND("OnPluginSend");\nconst string ON_PLUGIN_SENT("OnPluginSent");',
  between('xml/xml_load_world.cpp','UINT CMUSHclientDoc::Load_Variables_XML','// colour groups'),
  between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Variables_XML','void CMUSHclientDoc::Save_Timers_XML'),
  between('xml/xml_serialize.cpp','static int CompareVariable (','// end of SortVariables')+'// end of SortVariables',
@@ -93,10 +102,10 @@ constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);
  for(unsigned i=0;AlphaOptionsTable[i].pName;++i) m_AlphaConfiguration.emplace_back(new AlphaConfiguration);
- SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
+ LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''
-(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nstatic CString strFileName;\n#define CMUSHclientDoc WorldOptions\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
+(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nstatic CString strFileName;\n#define CMUSHclientDoc WorldOptions\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
 extra=['',
        between('Utilities.cpp','static char base64code[64]','// takes a base64 character'),
        between('Utilities.cpp','// to wrap at column 76','CString ColourToName ('),

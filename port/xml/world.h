@@ -21,6 +21,7 @@ using std::vector;
 using std::string;
 using std::map;
 using mushregexp::t_regexp;
+using mushregexp::Translate;
 using mushregexp::LONGLONG;
 using mushregexp::regcomp;
 using mushregexp::ConvertToRegularExpression;
@@ -33,6 +34,23 @@ std::string tolower(const std::string &);
 using ::tolower;
 void SortVariables(CVariableMap &,CVariableArray &);
 BOOL CheckLabel(const CString &,bool bScript=false);
+class WorldOptions;
+class CommandQueueTimer {
+public:
+    WorldOptions *m_pDoc;
+    UINT m_iTimer=0;
+    std::function<void(int)> onRate;
+    explicit CommandQueueTimer(WorldOptions *doc):m_pDoc(doc){}
+    ~CommandQueueTimer(){if(m_iTimer)KillTimer(m_iTimer);}
+    UINT SetTimer(UINT,int rate,void *) {if(onRate)onRate(rate);return 1;}
+    void KillTimer(UINT){if(onRate)onRate(0);m_iTimer=0;}
+    void OnTimer(UINT);
+    void ChangeTimerRate(int);
+};
+extern const string ON_PLUGIN_SEND;
+extern const string ON_PLUGIN_SENT;
+CString FixUpGerman(CString);
+void LoadMapDirections();
 class WorldOptions {
 public:
 #include "world_fields.h"
@@ -41,6 +59,29 @@ public:
     std::vector<std::string> errors;
     std::function<void(int,bool)> onOptionChanged;
     bool modified=false;
+    bool m_bPluginProcessingSend=false,m_bPluginProcessingSent=false;
+    bool m_bNoEcho=false,m_bMapping=false;
+    CString m_strLastCommandSent;
+    int m_iLastCommandCount=0;
+    long m_nTotalLinesSent=0;
+    void *m_pSocket=nullptr;
+    CStringList m_QueuedCommandsList;
+    CommandQueueTimer queueTimer{this};
+    std::function<void(const std::string &)> onPacket,onLog,onMap;
+    std::function<void(const std::string &,int)> onDisplay;
+    std::function<void(unsigned)> onQueueChanged;
+    std::function<bool(const std::string &,const CString &)> onPluginSend;
+    bool SendToAllPluginCallbacks(const string &name,const CString &text){return onPluginSend?onPluginSend(name,text):true;}
+    void SendPacket(const char *data,int size){if(onPacket)onPacket(std::string(data,size));}
+    void DisplayMsg(const char *data,int size,int flags){if(onDisplay)onDisplay(std::string(data,size),flags);}
+    void LogCommand(const char *text){if(onLog)onLog(text);}
+    void AddToMap(const char *text){if(onMap)onMap(text);}
+    void ShowQueuedCommands(){if(onQueueChanged)onQueueChanged(m_QueuedCommandsList.GetCount());}
+    bool LoggingInput(){return m_log_input;}
+    CString DoEvaluateSpeedwalk(LPCTSTR);
+    CString DoReverseSpeedwalk(LPCTSTR);
+    void SendMsg(CString,bool,bool,bool);
+    void DoSendMsg(const CString &,bool,bool);
     PluginImportContext *m_CurrentPlugin=nullptr;
     CVariableMap m_VariableMap;
     CVariableMap &GetVariableMap(){return m_VariableMap;}

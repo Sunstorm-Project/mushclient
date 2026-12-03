@@ -16,8 +16,6 @@ const CString Convert_PCRE_Runtime_Error(int);
 bool IsStringNumber(const string &,bool bSigned=false);
 CString ConvertToRegularExpression(const CString &,bool bWholeLine=true,bool bMakeAsterisksWildcards=true);
 char *_itoa(int,char *,int);
-#include "regexp_preferences.h"
-struct RegexpPreferences {bool m_bRegexpMatchEmpty=kRegexpMatchEmpty;long long m_iCounterFrequency=1000000000;};
-extern RegexpPreferences App;
+using ::App;
 #include "upstream_regexp.h"
 }

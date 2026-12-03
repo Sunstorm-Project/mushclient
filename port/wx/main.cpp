@@ -40,15 +40,16 @@ WX_USE_THEME(mono);
 #include <vector>
 
 // Upstream MUSHclient telnet/IAC state machine. Compiled into
-// port/wx/build/ at build time so its `#include "doc.h"
-#include "../xml/world.h"` resolves to
+// port/wx/build/ at build time so its `#include "doc.h"` resolves to
 // our port-side shim rather than the repo-root real doc.h. See
 // port/wx/doc.h for the design rationale.
 #include "doc.h"
 #include "../xml/world.h"
 
 void CMUSHclientDoc::SendPacket(const char * lpBuf, const int nBufLen) {
-    if (!m_pPortSocket || nBufLen <= 0) return;
+    if(nBufLen<=0)return;
+    if(m_pWireWriter){m_pWireWriter(m_pWireContext,lpBuf,nBufLen);return;}
+    if (!m_pPortSocket) return;
     m_pPortSocket->Write(lpBuf, static_cast<wxUint32>(nBufLen));
 }
 
@@ -483,6 +484,7 @@ enum {
     ID_File_Disconnect,
     ID_Socket,
     ID_PollTimer,
+    ID_CommandTimer,
 };
 
 // SegmentedStatusBar — wxMotif's default wxStatusBar paints as a flat
@@ -572,6 +574,13 @@ private:
     }
 
     void OnQuit(wxCommandEvent &)  { Close(true); }
+public:
+    ~MainFrame() override {
+        DoDisconnect();m_commandTimer.Stop();
+        if(m_world)m_world->queueTimer.onRate=nullptr;
+        if(m_session)m_session->queueTimer.onRate=nullptr;
+    }
+private:
     void OnAbout(wxCommandEvent &) {
         wxMessageBox(wxT("MUSHclient 5.07\nSolaris 7 SPARC development port\n\n"
                          "World settings and Telnet connections are available.\n"
@@ -579,6 +588,46 @@ private:
                      wxT("About MUSHclient"),wxOK|wxICON_INFORMATION,this);
     }
 
+private:
+    mushworld::WorldOptions &CurrentDocument() {
+        if(m_world)return *m_world;
+        if(!m_session)m_session.reset(new mushworld::WorldOptions);
+        return *m_session;
+    }
+    void PumpWire() {
+        if(!m_socket||m_transportFailed)return;
+        while(m_wireOffset<m_wireOutput.size()) {
+            m_socket->Write(m_wireOutput.data()+m_wireOffset,m_wireOutput.size()-m_wireOffset);
+            const std::size_t written=m_socket->LastCount();
+            m_wireOffset+=written;
+            if(m_socket->Error()&&m_socket->LastError()!=wxSOCKET_WOULDBLOCK){m_transportFailed=true;return;}
+            if(!written)return;
+        }
+        m_wireOutput.clear();m_wireOffset=0;
+    }
+    void QueueWire(const char *data,std::size_t size) {
+        if(!m_socket)return;
+        m_wireOutput.append(data,size);PumpWire();
+    }
+    void BindDocument(mushworld::WorldOptions &doc) {
+        doc.onPacket=[this](const std::string &bytes){QueueWire(bytes.data(),bytes.size());};
+        doc.onDisplay=[this](const std::string &text,int){
+            wxString line=wxString::FromUTF8(text.data(),text.size());
+            if(line.EndsWith(wxT("\r\n")))line.RemoveLast(2);
+            m_output->AppendLine(line);
+        };
+        doc.onQueueChanged=[this](unsigned count){m_status->Set(SegmentedStatusBar::F_Output,wxString::Format("Queued: %u",count));};
+        doc.queueTimer.onRate=[this](int rate){if(rate)m_commandTimer.Start(rate);else m_commandTimer.Stop();};
+    }
+    void UnbindTransport() {
+        if(m_world)m_world->m_pSocket=nullptr;
+        if(m_session)m_session->m_pSocket=nullptr;
+        m_wireOutput.clear();m_wireOffset=0;m_transportFailed=false;
+    }
+    void OnCommandTimer(wxTimerEvent &) {
+        if(m_world)m_world->queueTimer.OnTimer(0);
+        else if(m_session)m_session->queueTimer.OnTimer(0);
+    }
 public:
     bool OpenWorld(const wxString &path) {
         try {
@@ -648,7 +697,8 @@ public:
             m_socket->Destroy();
             m_socket = nullptr;
         }
-        m_doc.SetSocket(nullptr);
+        m_doc->SetSocket(nullptr);
+        UnbindTransport();
         m_lastHostPort = hp;
 
         wxString host, portstr;
@@ -679,17 +729,20 @@ public:
         // Wire upstream telnet_phases.cpp's IAC state machine. m_doc's
         // SendPacket / SendWindowSizes need a sink (the connected
         // socket); OnConnectionDisconnect needs a callback into us.
-        m_doc = CMUSHclientDoc{};
-        if(m_world) {
-            m_doc.m_bNAWS=m_world->m_bNAWS;
-            m_doc.m_nWrapColumn=m_world->m_nWrapColumn;
-            m_doc.m_bConvertGAtoNewline=m_world->m_bConvertGAtoNewline;
-            m_doc.m_bUTF_8=m_world->m_bUTF_8;
-            m_doc.m_bNoEchoOff=m_world->m_bNoEchoOff;
-            m_doc.m_strTerminalIdentification=m_world->m_strTerminalIdentification;
-        }
-        m_doc.SetSocket(m_socket);
-        m_doc.SetDisconnectCb(
+        m_doc.reset(new CMUSHclientDoc);
+        mushworld::WorldOptions &document=CurrentDocument();
+        BindDocument(document);
+        m_doc->m_bNAWS=document.m_bNAWS;
+        m_doc->m_nWrapColumn=document.m_nWrapColumn;
+        m_doc->m_bConvertGAtoNewline=document.m_bConvertGAtoNewline;
+        m_doc->m_bUTF_8=document.m_bUTF_8;
+        m_doc->m_bNoEchoOff=document.m_bNoEchoOff;
+        m_doc->m_strTerminalIdentification=document.m_strTerminalIdentification;
+        m_doc->SetWireWriter([](void *context,const char *data,int size){
+            static_cast<MainFrame*>(context)->QueueWire(data,static_cast<std::size_t>(size));
+        },this);
+        m_doc->SetSocket(m_socket);
+        m_doc->SetDisconnectCb(
             [](void * ud) { static_cast<MainFrame *>(ud)->DoDisconnect(); },
             this);
 
@@ -704,6 +757,8 @@ public:
             m_output->AppendLine(wxT("--- connect failed (timeout or refused) ---"));
             return;
         }
+        document.m_pSocket=m_socket;
+        document.queueTimer.ChangeTimerRate(document.m_iSpeedWalkDelay);
         m_output->AppendLine(wxT("--- connected ---"));
         UpdateStatus();
         m_pollTimer.Start(50);
@@ -729,7 +784,8 @@ public:
             m_socket = nullptr;
             m_output->AppendLine(wxT("--- disconnected ---"));
         }
-        m_doc.SetSocket(nullptr);
+        m_doc->SetSocket(nullptr);
+        UnbindTransport();
         m_pollTimer.Stop();
         UpdateStatus();
     }
@@ -763,7 +819,8 @@ private:
             case wxSOCKET_LOST:
                 m_output->AppendLine(wxT("--- connection lost ---"));
                 if (m_socket) { m_socket->Destroy(); m_socket = nullptr; }
-                m_doc.SetSocket(nullptr);
+                m_doc->SetSocket(nullptr);
+                UnbindTransport();
                 m_pollTimer.Stop();
                 UpdateStatus();
                 break;
@@ -790,15 +847,13 @@ private:
         // if m_input is somehow null.
         const wxString line = m_input ? m_input->GetValue() : ev.GetString();
         if (m_socket && m_socket->IsConnected()) {
-            wxString out = line + wxT("\r\n");
-            const wxScopedCharBuffer utf8 = out.utf8_str();
-            m_socket->Write(utf8.data(), utf8.length());
-            // local echo so the user sees what they typed even before
-            // the server echoes it back. MUDs typically suppress echo
-            // of password lines via TELNET WILL ECHO; we'll handle
-            // that later when we add a real ANSI/telnet parser.
-            if(!m_doc.m_bNoEcho&&(!m_world||m_world->m_display_my_input))
-                m_output->AppendLine(wxString::Format(wxT("> %s"), line));
+            try {
+                auto &document=CurrentDocument();
+                document.m_bNoEcho=m_doc->m_bNoEcho;
+                const wxScopedCharBuffer utf8=line.utf8_str();
+                document.SendMsg(CString(utf8.data(),static_cast<int>(utf8.length())),document.m_display_my_input,false,document.LoggingInput());
+            }catch(CException *e){wxMessageBox(wxString::FromUTF8(e->what()),wxT("Send"),wxOK|wxICON_ERROR,this);e->Delete();}
+             catch(const std::exception &e){wxMessageBox(wxString::FromUTF8(e.what()),wxT("Send"),wxOK|wxICON_ERROR,this);}
         } else {
             m_output->AppendLine(wxString::Format(wxT("(offline) > %s"), line));
         }
@@ -808,20 +863,25 @@ private:
 
     std::unique_ptr<mushworld::WorldOptions> m_world;
     std::unique_ptr<CXMLparser> m_worldTree;
+    std::unique_ptr<mushworld::WorldOptions> m_session;
+    std::string m_wireOutput;
+    std::size_t m_wireOffset=0;
+    bool m_transportFailed=false;
     wxString m_worldPath;
     OutputPane *         m_output{nullptr};
     wxTextCtrl *         m_input{nullptr};
     wxSocketClient *     m_socket{nullptr};
     SegmentedStatusBar * m_status{nullptr};
     AnsiParser     m_parser;        // server-side ANSI parser (color)
-    CMUSHclientDoc       m_doc;           // upstream IAC/TELNET state machine
+    std::unique_ptr<CMUSHclientDoc> m_doc{new CMUSHclientDoc};           // upstream IAC/TELNET state machine
     wxString             m_lastHostPort;  // remember last destination
     wxTimer              m_pollTimer{this, ID_PollTimer};
+    wxTimer              m_commandTimer{this, ID_CommandTimer};
 
 public:
     // Pulled out of OnSocketEvent so the poll-timer path can call it.
     void DisplayReceived(char *buf, std::size_t size) {
-        const std::size_t textSize = m_doc.FilterTelnet(buf, size);
+        const std::size_t textSize = m_doc->FilterTelnet(buf, size);
         m_parser.Feed(buf, textSize, [this](std::vector<AnsiSpan> &&spans) {
             m_output->AppendStyledLine(std::move(spans));
         });
@@ -849,32 +909,39 @@ public:
         // machine is actually firing on negotiating MUDs.
         static long s_lastDO = -1, s_lastDONT = -1, s_lastWILL = -1,
                     s_lastWONT = -1, s_lastSB = -1;
-        if (m_doc.m_nCount_IAC_DO   != s_lastDO   ||
-            m_doc.m_nCount_IAC_DONT != s_lastDONT ||
-            m_doc.m_nCount_IAC_WILL != s_lastWILL ||
-            m_doc.m_nCount_IAC_WONT != s_lastWONT ||
-            m_doc.m_nCount_IAC_SB   != s_lastSB) {
+        if (m_doc->m_nCount_IAC_DO   != s_lastDO   ||
+            m_doc->m_nCount_IAC_DONT != s_lastDONT ||
+            m_doc->m_nCount_IAC_WILL != s_lastWILL ||
+            m_doc->m_nCount_IAC_WONT != s_lastWONT ||
+            m_doc->m_nCount_IAC_SB   != s_lastSB) {
             std::fprintf(stderr,
                 "[doc] IAC counters: DO=%ld DONT=%ld WILL=%ld WONT=%ld SB=%ld; phase=%d\n",
-                m_doc.m_nCount_IAC_DO, m_doc.m_nCount_IAC_DONT,
-                m_doc.m_nCount_IAC_WILL, m_doc.m_nCount_IAC_WONT,
-                m_doc.m_nCount_IAC_SB, m_doc.m_phase);
-            s_lastDO   = m_doc.m_nCount_IAC_DO;
-            s_lastDONT = m_doc.m_nCount_IAC_DONT;
-            s_lastWILL = m_doc.m_nCount_IAC_WILL;
-            s_lastWONT = m_doc.m_nCount_IAC_WONT;
-            s_lastSB   = m_doc.m_nCount_IAC_SB;
+                m_doc->m_nCount_IAC_DO, m_doc->m_nCount_IAC_DONT,
+                m_doc->m_nCount_IAC_WILL, m_doc->m_nCount_IAC_WONT,
+                m_doc->m_nCount_IAC_SB, m_doc->m_phase);
+            s_lastDO   = m_doc->m_nCount_IAC_DO;
+            s_lastDONT = m_doc->m_nCount_IAC_DONT;
+            s_lastWILL = m_doc->m_nCount_IAC_WILL;
+            s_lastWONT = m_doc->m_nCount_IAC_WONT;
+            s_lastSB   = m_doc->m_nCount_IAC_SB;
         }
         if (m_socket->IsDisconnected()) {
             m_output->AppendLine(wxT("--- connection lost ---"));
             m_socket->Destroy();
             m_socket = nullptr;
-            m_doc.SetSocket(nullptr);
+            m_doc->SetSocket(nullptr);
+            UnbindTransport();
             m_pollTimer.Stop();
             UpdateStatus();
         }
     }
-    void OnPollTimer(wxTimerEvent &) { DrainSocket(); }
+    void OnPollTimer(wxTimerEvent &) {
+        DrainSocket();PumpWire();
+        if(m_transportFailed) {
+            m_output->AppendLine(wxT("--- socket write failed ---"));
+            DoDisconnect();
+        }
+    }
 
 private:
     wxDECLARE_EVENT_TABLE();
@@ -889,6 +956,7 @@ wxBEGIN_EVENT_TABLE(MainFrame, wxFrame)
     EVT_TEXT_ENTER(ID_Input_Send,  MainFrame::OnInputEnter)
     EVT_SOCKET(ID_Socket,          MainFrame::OnSocketEvent)
     EVT_TIMER(ID_PollTimer,        MainFrame::OnPollTimer)
+    EVT_TIMER(ID_CommandTimer,     MainFrame::OnCommandTimer)
 wxEND_EVENT_TABLE()
 
 // ─────────────────────────────────────────────────────────────────────

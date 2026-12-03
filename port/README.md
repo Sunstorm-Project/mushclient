@@ -11,7 +11,8 @@ Telnet, trigger, alias, or script engines.
 * `port/xml/stage.py`: selects the original XML parser, world option tables,
   field declarations, option defaults, load/save methods, alias/trigger types,
   validation, comparison and ordering code, variables, and the original
-  wildcard/variable expansion and trigger evaluation routines. Selected function bodies are not
+  wildcard/variable expansion, trigger evaluation, sender, command queue timer,
+  speedwalk expansion/reversal and direction table routines. Selected function bodies are not
   rewritten. The parser's three Windows includes are replaced with the native
   file/container boundary in `port/xml/platform.h`.
 * `port/core/stage-regexp.py`: original regexp/wildcard code, excluding its
@@ -45,7 +46,7 @@ sysroot and wxWidgets dependencies:
 
 The source mount must identify this focused checkout and should be read-only.
 Use an isolated `/opt/output`. The outputs are `mushclient` and
-`test-binaries/{telnet,xml,world,regexp}-test`. Cross-compilation does not execute
+`test-binaries/{telnet,xml,world,regexp,send}-test`. Cross-compilation does not execute
 those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 
 ```
@@ -53,6 +54,7 @@ those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 ./test-binaries/xml-test /tmp/mush-xml-test.mcl
 ./test-binaries/world-test /tmp/mush-world-test.mcl
 ./test-binaries/regexp-test
+./test-binaries/send-test
 ```
 
 The two `.mcl` arguments are disposable scratch filenames, not existing worlds.
@@ -110,6 +112,15 @@ filename, import original world settings plus alias/trigger definitions, and
 connect through the existing wx transport. Loaded NAWS/window-width settings
 feed the original Telnet handler. Canceling the connection dialog cancels the
 action. Unavailable TLS/proxy transports are rejected explicitly.
+
+Typed commands use the original `SendMsg`/`DoSendMsg` routines, including CRLF
+splitting, IAC escaping, negotiated echo suppression and spam prevention. The
+native socket boundary retains unsent bytes after partial writes. The original
+queue timer uses a native wx timer. Speedwalk expansion/reversal is compiled
+and checked as a dispatcher dependency; command interpretation is still pending.
+The Telnet document owns and releases its zlib state and compression buffers
+when a connection document is replaced. A counted-allocation regression
+reproduced the previous leak before the fix.
 
 The regression exercises original alias/trigger/variable load-save roundtrips,
 wildcard captures, variable/name/clipboard expansion, and trigger evaluation. Importing definitions does **not** mean their command/line

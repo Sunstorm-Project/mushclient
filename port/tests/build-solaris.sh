@@ -24,6 +24,7 @@ xml=("$stage/xmlparse.cpp" "$stage/helpers.cpp" "$root/port/xml/platform.cpp")
 python3 "$root/port/core/stage-regexp.py" "$stage"
 "$CXX" "${flags[@]}" -Wno-register -I"$root/port/core" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" \
     "${xml[@]}" "$root/port/tests/regexp.cpp" "$startup" /opt/output/pcre/libmush-pcre.a "${libs[@]}" -lrt -o "$bin/regexp-test"
+"$CXX" "${flags[@]}" "${xml[@]}" "$stage/world_options.cpp" "$stage/world_helpers.cpp" "$root/port/xml/world.cpp" "$stage/upstream_regexp.cpp" "$root/port/core/regexp.cpp" -I"$root/port/core" "$root/port/tests/send.cpp" "$startup" "${libs[@]}" -lrt -o "$bin/send-test"
 for artifact in "$bin/"*-test; do
     file "$artifact"
     "$CROSS_PREFIX/bin/$TARGET-readelf" -h -d "$artifact" > "$artifact.elf.txt"

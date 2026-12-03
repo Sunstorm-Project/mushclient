@@ -4,6 +4,11 @@
 #include "doc.h"
 
 static std::string reply;
+static unsigned zAllocations=0,zFrees=0;
+static voidpf countedAlloc(voidpf,uInt count,uInt size) {
+    void *memory=std::calloc(count,size);if(memory)++zAllocations;return memory;
+}
+static void countedFree(voidpf,voidpf memory) {if(memory)++zFrees;std::free(memory);}
 void CMUSHclientDoc::SendPacket(const char *data, int size) {
     reply.append(data, size);
 }
@@ -36,4 +41,16 @@ int main() {
             return 1;
         }
     }
+    {
+        CMUSHclientDoc doc;
+        doc.m_zCompress.zalloc=countedAlloc;
+        doc.m_zCompress.zfree=countedFree;
+        if(inflateInit(&doc.m_zCompress)!=Z_OK)return 1;
+        doc.m_bCompressInitOK=true;
+    }
+    if(zAllocations!=zFrees) {
+        std::fprintf(stderr,"Telnet document leaked zlib allocations: %u allocated, %u freed\n",zAllocations,zFrees);
+        return 1;
+    }
+
 }

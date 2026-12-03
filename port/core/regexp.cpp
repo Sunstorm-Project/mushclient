@@ -4,7 +4,6 @@
 #include <sys/time.h>
 #endif
 namespace mushregexp {
-RegexpPreferences App;
 void QueryPerformanceCounter(LARGE_INTEGER *counter) {
 #if defined(__sun)
     // Solaris 7's native monotonic clock; CLOCK_MONOTONIC is a later interface.

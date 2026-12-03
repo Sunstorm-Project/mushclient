@@ -136,6 +136,7 @@ public:
     void Add(mushworld::WorldOptions *doc) {documents.AddTail(doc);}
     void Remove(mushworld::WorldOptions *doc) {documents.Remove(doc);}
 };
+bool UpstreamRegexpMatchEmptyDefault();
 class CMUSHclientApp {
 public:
     PortWorldDocTemplate worldTemplate;
@@ -144,6 +145,8 @@ public:
     CTypedPtrMap<CMapStringToPtr,CString,CColours*> m_ColoursMap;
     CMUSHclientApp();
     ~CMUSHclientApp() { DELETE_MAP(m_ColoursMap,CColours); }
+    bool m_bRegexpMatchEmpty=UpstreamRegexpMatchEmptyDefault();
+    long long m_iCounterFrequency=1000000000;
     long long m_nUniqueNumber=0;
     long long GetUniqueNumber() {return m_nUniqueNumber++;}
     CString GetUniqueString();

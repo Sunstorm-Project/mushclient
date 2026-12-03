@@ -163,7 +163,9 @@ extern const std::string ON_PLUGIN_BROADCAST;
 class CMUSHclientDoc {
 public:
     CMUSHclientDoc();
-    ~CMUSHclientDoc() = default;
+    ~CMUSHclientDoc();
+    CMUSHclientDoc(const CMUSHclientDoc &)=delete;
+    CMUSHclientDoc &operator=(const CMUSHclientDoc &)=delete;
 
     // Wx-shell injection points. main.cpp calls these once after the
     // socket is connected so SendPacket / SendWindowSizes have a sink.
@@ -176,6 +178,11 @@ public:
         m_pOnDisconnect = cb;
         m_pOnDisconnectUserdata = ud;
     }
+
+    typedef void (*WireWriter)(void *,const char *,int);
+    void SetWireWriter(WireWriter writer,void *context) {m_pWireWriter=writer;m_pWireContext=context;}
+    WireWriter m_pWireWriter=nullptr;
+    void *m_pWireContext=nullptr;
 
     // Strip Telnet commands in place. Keep protocol state across socket reads.
     std::size_t FilterTelnet(char *data, std::size_t size);
