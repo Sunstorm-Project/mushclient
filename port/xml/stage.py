@@ -107,7 +107,7 @@ chunks += [
  between('scripting/methods/methods_noting.cpp','void CMUSHclientDoc::NoteStyle(', '// horizontal rule (HR)'),
  between('doc.cpp','const bool CMUSHclientDoc::CheckScriptingAvailable (','void CMUSHclientDoc::ExecuteTriggerScript ('),
  between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::Execute(','long CMUSHclientDoc::DoCommand('),
- between('mapping.cpp','CMapDirectionsMap MapDirectionsMap;','void CMUSHclientDoc::OnGameMapper'),
+ between('Mapping.cpp','CMapDirectionsMap MapDirectionsMap;','void CMUSHclientDoc::OnGameMapper'),
  between('scripting/methods/methods_speedwalks.cpp','CString MakeSpeedWalkErrorString','BSTR CMUSHclientDoc::EvaluateSpeedwalk'),
  between('scripting/methods/methods_speedwalks.cpp','CString CMUSHclientDoc::DoReverseSpeedwalk','BSTR CMUSHclientDoc::ReverseSpeedwalk'),
  between('doc.cpp','void CMUSHclientDoc::SendMsg(','void CMUSHclientDoc::ReceiveMsg'),

@@ -24,6 +24,10 @@ includes=includes[:start]+includes[end:]
 start=includes.index('    // move progress dialog along');end=includes.index('    try',start)
 includes=includes[:start]+includes[end:]
 includes=includes.replace('  delete pDlg;','')
+# Original XML may use Windows separators. Keep its spelling for Save_Includes_XML.
+remember='    strOriginalName = strFileName;'
+assert includes.count(remember)==1
+includes=includes.replace(remember, remember+'\n'+r'    strFileName.Replace("\\", "/");')
 metadata=span('xml/xml_load_world.cpp','void CMUSHclientDoc::Load_Plugin_XML (','void CMUSHclientDoc::InternalLoadPlugin (')
 metadata=metadata.replace('Frame.SetStatusMessageNow','PortStatusMessage')
 metadata=metadata.replace('p->m_strName);','(LPCTSTR) p->m_strName);')

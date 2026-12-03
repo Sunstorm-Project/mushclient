@@ -13,6 +13,66 @@ static void testPluginLoader(){
     const CString oldPlugins=App.m_strPluginsDirectory,oldState=App.m_strDefaultStateFilesDirectory,oldWorlds=App.m_strDefaultWorldFileDirectory;
     struct Preferences {CString plugins,state,worlds;~Preferences(){App.m_strPluginsDirectory=plugins;App.m_strDefaultStateFilesDirectory=state;App.m_strDefaultWorldFileDirectory=worlds;}} prefs{oldPlugins,oldState,oldWorlds};
     App.m_strPluginsDirectory=(files.folder+"/").c_str();App.m_strDefaultStateFilesDirectory=(files.folder+"/state/").c_str();App.m_strDefaultWorldFileDirectory=(files.folder+"/").c_str();
+    {
+        const char *worldID="aa0011223344556677889900";
+        const char *pluginID="bb0011223344556677889900";
+        const auto include=[](const char *command){
+            return std::string("<muclient><aliases><alias name='external' match='travel *' enabled='y'><send>")+
+                command+" %1</send></alias></aliases></muclient>";
+        };
+        write("Routes.xml",include("walk"));
+        write("Persistent.xml",R"xml(<muclient>
+          <plugin name="Persistent" id="bb0011223344556677889900" language="Lua" save_state="y"/>
+          <script>function OnPluginSaveState() SetVariable('checkpoint','world save') end</script>
+        </muclient>)xml");
+        const std::string source=write("source.mcl",R"xml(<muclient>
+          <include name="$WORLDDIR\Routes.xml"/>
+          <world defaults="y" name="Linked world" id="aa0011223344556677889900"/>
+          <include name="$PLUGINSDEFAULTDIR\Persistent.xml" plugin="y"/>
+        </muclient>)xml");
+        const std::string saved=files.folder+"/saved.mcl";
+        files.names.push_back(saved);
+        files.names.push_back(files.folder+"/state/"+worldID+"-"+pluginID+"-state.xml");
+        auto openWorld=[](WorldOptions &world,const std::string &path){
+            BindLuaCallbacks(world);
+            world.m_nativePathName=path.c_str();
+            CFile input(path.c_str(),CFile::modeRead);
+            CArchive archive(&input,CArchive::load);
+            world.Serialize_World_XML(archive);
+            for(const auto &message:world.errors)std::fprintf(stderr,"%s\n",message.c_str());
+            require(world.errors.empty(),"load linked world without include warnings");
+        };
+        {
+            WorldOptions world;
+            openWorld(world,source);
+            CPlugin *plugin=world.GetPlugin(pluginID);
+            require(plugin && world.GetAliasMap().GetCount()==1,"load external alias and stateful plugin");
+            CFile output(saved.c_str(),CFile::modeWrite|CFile::modeCreate);
+            CArchive archive(&output,CArchive::store);
+            world.Serialize_World_XML(archive);
+            archive.Flush();
+            output.Close();
+            require(access(files.names.back().c_str(),F_OK)==0,"world save writes plugin state before close");
+            plugin->m_bSaveState=false; // Isolate the state produced by document serialization.
+        }
+        std::ifstream disk(saved);
+        std::string contents((std::istreambuf_iterator<char>(disk)),std::istreambuf_iterator<char>());
+        require(contents.find(R"($WORLDDIR\Routes.xml)")!=std::string::npos &&
+                contents.find("Persistent.xml")!=std::string::npos && contents.find("travel *")==std::string::npos,
+                "world retains external references without embedding included alias");
+        write("Routes.xml",include("ride"));
+        WorldOptions reopened;
+        openWorld(reopened,saved);
+        CPlugin *plugin=reopened.GetPlugin(pluginID);
+        CVariable *checkpoint=nullptr;
+        require(plugin && plugin->m_VariableMap.Lookup("checkpoint",checkpoint) && checkpoint->strContents=="world save",
+                "world reopen restores state written by plugin save callback");
+        std::string wire;
+        reopened.onPacket=[&](const std::string &packet){wire+=packet;};
+        reopened.m_iConnectPhase=eConnectConnectedToMud;
+        reopened.m_pSocket=&reopened;
+        require(reopened.Execute("travel west")==eOK && wire=="ride west\r\n","reopened world executes updated external alias");
+    }
     std::string notes,error;WorldOptions doc;BindLuaCallbacks(doc);
     doc.onTell=[&](const CString &text){notes+=text.str();};doc.onScriptError=[&](const CString &text){error=text.str();};
     {CScriptEngine empty(doc);require(!empty.CreateScriptEngine(),"empty plugin list engine");

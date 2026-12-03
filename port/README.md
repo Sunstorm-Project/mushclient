@@ -62,7 +62,7 @@ Telnet, trigger, alias, or script engines.
   flow, with original global/item entry-point lookup, named alias/trigger/timer
   invocation and open/connect/disconnect/close events. The native file watcher
   invokes the original reload policy, and the original Reprocess Script File
-  menu command is connected. Focus/save/MXP event delivery remains pending.
+  menu command is connected. World save callbacks run before serialization. Focus and MXP event delivery remain pending.
   `port/xml/script_value.h` owns native text results for the original
   EMPTY/NULL/BSTR-returning methods. Their original Lua conversion arms are
   reused; this is internal text storage, not an external COM ABI.
@@ -127,9 +127,11 @@ They are overwritten by the regressions.
 World XML also imports and serializes original macro names/types, keypad
 bindings and print-style masks. The native client loads these sections, and
 the world regression compares every stored entry after roundtrip. This restores
-their file representation; native macro/keypad execution and printing are still
-pending. Whole-world Save UI remains disabled pending complete lossless-world
-acceptance. Native `CArchive` file I/O and the original
+their file representation. The native client executes macros and keypad bindings.
+Printing remains pending. File > Save World Details and Save World Details As
+run the world and plugin callbacks, then use the original document serializer.
+The Solaris writer closes a temporary file in the destination directory before
+renaming it over the destination. Native `CArchive` file I/O and the original
 XML detector provide the archive boundary needed by plugin and state loading.
 Tests cover disk writes, file exceptions and ASCII/UTF-8/UTF-16LE detection.
 Null-terminated UTF-16 conversion failed against the previous adapter and
@@ -361,7 +363,7 @@ The native client exposes the original File, Edit, View, Connection, Input,
 Display, Game, Window and Help menu hierarchy. Implemented native actions
 include input editing/clipboard, connection controls, queue discard, output
 scrolling/clear, echo control, status bar, fullscreen and window controls.
-Full world saving and other unported commands remain disabled. Motif menu
+File commands include world save, save as and session logging. Motif menu
 state is refreshed explicitly because its automatic update behavior differs
 from the Windows shell. Clipboard readiness checks avoid the unsupported
 Motif Unicode data format (which otherwise raises X11 `BadAtom`), and Select
