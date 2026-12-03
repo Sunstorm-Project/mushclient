@@ -339,14 +339,9 @@ long CMiniWindow::ImageOp(short action,long l,long t,long r,long b,long pen,long
             });
     return eOK;
 }
-long CMiniWindow::CircleOp(short action,long l,long t,long r,long b,long pen,long style,long width,
-                           long brush,long pattern,long x1,long y1,long x2,long y2) {
-    if(ValidatePenStyle(style,width)) return ePenStyleNotValid;
-    if(pattern<0 || pattern>12) return eBrushStyleNotValid;
-    if(action<1 || action>5) return eUnknownOption;
-    if(!drawing)return eOK;
-    MiniBrush fill;
-    if(pattern!=1) fill=[=](long x,long y)->long {
+static MiniBrush miniBrush(long pen,long brush,long pattern) {
+    if(pattern==1) return {};
+    return [=](long x,long y)->long {
         if(!pattern) return brush&0xffffff;
         static const unsigned char rows[][8]={
 #include "miniwindow_patterns.inc"
@@ -364,6 +359,14 @@ long CMiniWindow::CircleOp(short action,long l,long t,long r,long b,long pen,lon
         }
         return stroke?(pen&0xffffff):brush;
     };
+}
+long CMiniWindow::CircleOp(short action,long l,long t,long r,long b,long pen,long style,long width,
+                           long brush,long pattern,long x1,long y1,long x2,long y2) {
+    if(ValidatePenStyle(style,width)) return ePenStyleNotValid;
+    if(pattern<0 || pattern>12) return eBrushStyleNotValid;
+    if(action<1 || action>5) return eUnknownOption;
+    if(!drawing)return eOK;
+    auto fill=miniBrush(pen,brush,pattern);
     drawing->shape(*this,action,{l,t,FixRight(r),FixBottom(b)},{x1,y1},{x2,y2},pen,style,width,fill);
     return eOK;
 }
@@ -372,4 +375,66 @@ long CMiniWindow::Arc(long l,long t,long r,long b,long x1,long y1,long x2,long y
     if(drawing) drawing->shape(*this,6,{l,t,FixRight(r),FixBottom(b)},{x1,y1},
                                {FixRight(x2),FixBottom(y2)},pen,style,width,{});
     return eOK;
+}
+
+// Scan the closed outline at pixel centres with the requested GDI fill rule.
+static void drawMiniPolygon(CMiniWindow &window,std::vector<MiniPoint> &points,long pen,long style,long width,
+                            long colour,long pattern,bool close,bool winding) {
+    if(close && pattern!=1) {
+        auto brush=miniBrush(pen,colour,pattern);
+        long top=window.m_iHeight,bottom=0;
+        for(auto p:points){top=std::min(top,p.y);bottom=std::max(bottom,p.y);}
+        std::vector<std::pair<double,int>> crossings;
+        for(long y=std::max(0L,top);y<std::min(window.m_iHeight,bottom);++y) {
+            crossings.clear();
+            auto a=points.back();
+            for(auto b:points) {
+                if((a.y<=y && y<b.y) || (b.y<=y && y<a.y)) {
+                    double x=a.x+(y+0.5-a.y)*(double(b.x)-a.x)/(double(b.y)-a.y);
+                    crossings.emplace_back(x,b.y>a.y?1:-1);
+                }
+                a=b;
+            }
+            std::sort(crossings.begin(),crossings.end());
+            int level=0;
+            long start=0;
+            for(auto crossing:crossings) {
+                long end=long(std::clamp(std::ceil(crossing.first-0.5),0.,double(window.m_iWidth)));
+                if(level) for(long x=start;x<end;++x) {
+                    long pixel=brush(x,y);
+                    if(pixel>=0) window.SetPixel(x,y,pixel);
+                }
+                level=winding?level+crossing.second:!level;
+                start=end;
+            }
+        }
+    }
+    if(window.drawing && (style&PS_STYLE_MASK)!=PS_NULL) {
+        if(close) points.push_back(points.front());
+        window.drawing->strokePath(window,points,pen,style,width);
+    }
+}
+
+struct CurvePoint {double x,y;};
+static CurvePoint midpoint(CurvePoint a,CurvePoint b){return {(a.x+b.x)/2,(a.y+b.y)/2};}
+static void flattenCubic(CurvePoint a,CurvePoint b,CurvePoint c,CurvePoint d,std::vector<MiniPoint> &out) {
+    // Bound the distance from the cubic to its linearly parameterized chord.
+    double bx=b.x-(2*a.x+d.x)/3,by=b.y-(2*a.y+d.y)/3;
+    double cx=c.x-(a.x+2*d.x)/3,cy=c.y-(a.y+2*d.y)/3;
+    if(std::max(bx*bx+by*by,cx*cx+cy*cy)<=0.0625) {
+        MiniPoint end(std::lround(d.x),std::lround(d.y));
+        if(out.back().x!=end.x || out.back().y!=end.y) out.push_back(end);
+        return;
+    }
+    auto ab=midpoint(a,b),bc=midpoint(b,c),cd=midpoint(c,d);
+    auto left=midpoint(ab,bc),right=midpoint(bc,cd),middle=midpoint(left,right);
+    flattenCubic(a,ab,left,middle,out);
+    flattenCubic(middle,right,cd,d,out);
+}
+static void drawMiniBezier(CMiniWindow &window,const std::vector<MiniPoint> &points,long pen,long style,long width) {
+    if((style&PS_STYLE_MASK)==PS_NULL) return;
+    std::vector<MiniPoint> path{points.front()};
+    auto at=[&](size_t i){return CurvePoint{double(points[i].x),double(points[i].y)};};
+    for(size_t i=0;i+3<points.size();i+=3) flattenCubic(at(i),at(i+1),at(i+2),at(i+3),path);
+    if(path.size()>1) window.drawing->strokePath(window,path,pen,style,width);
 }

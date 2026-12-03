@@ -138,6 +138,47 @@ struct XMiniDrawing : mushworld::MiniDrawing {
             XDrawLine(display,bits,gc,x1-x,y1-y,x2-x,y2-y);
         });
     }
+    void strokePath(CMiniWindow &window,const std::vector<mushworld::MiniPoint> &points,long colour,long style,long width) override {
+        long pen=std::clamp(width,1L,65535L),margin=pen/2+1;
+        auto first=points.front();
+        MiniRect box(first.x,first.y,first.x,first.y);
+        for(auto p:points) {
+            box.left=std::min(box.left,p.x);box.right=std::max(box.right,p.x);
+            box.top=std::min(box.top,p.y);box.bottom=std::max(box.bottom,p.y);
+        }
+        box.left=std::max(0L,box.left)-margin;box.top=std::max(0L,box.top)-margin;
+        box.right=long(std::min<double>(window.m_iWidth,double(box.right)+margin+1));
+        box.bottom=long(std::min<double>(window.m_iHeight,double(box.bottom)+margin+1));
+        mask(window,box,colour,[&](Pixmap bits,GC gc,long tx,long ty){
+            setPen(gc,style,pen);
+            std::vector<XPoint> run;
+            auto flush=[&](){
+                if(run.size()>1) XDrawLines(display,bits,gc,run.data(),run.size(),CoordModeOrigin);
+                run.clear();
+            };
+            for(size_t i=1;i<points.size();++i) {
+                // Clip before narrowing to X protocol coordinates. Keep adjacent
+                // segments together so joins and dash phase survive corners.
+                double x=double(points[i-1].x)-tx,y=double(points[i-1].y)-ty;
+                double dx=double(points[i].x)-points[i-1].x,dy=double(points[i].y)-points[i-1].y;
+                double lo=0,hi=1;
+                auto clip=[&](double v,double delta) {
+                    if(delta==0) return v>=SHRT_MIN && v<=SHRT_MAX;
+                    double a=(SHRT_MIN-v)/delta,b=(SHRT_MAX-v)/delta;
+                    lo=std::max(lo,std::min(a,b));hi=std::min(hi,std::max(a,b));
+                    return lo<=hi;
+                };
+                if(!clip(x,dx) || !clip(y,dy)){flush();continue;}
+                auto at=[&](double t){return XPoint{short(std::lround(x+t*dx)),short(std::lround(y+t*dy))};};
+                auto a=at(lo),b=at(hi);
+                if(!run.empty() && (lo>0 || run.back().x!=a.x || run.back().y!=a.y)) flush();
+                if(run.empty()) run.push_back(a);
+                run.push_back(b);
+                if(hi<1 || run.size()>=size_t(XMaxRequestSize(display)-4)) flush();
+            }
+            flush();
+        });
+    }
     void shape(CMiniWindow &window,short action,MiniRect box,mushworld::MiniPoint first,mushworld::MiniPoint last,
                long penColour,long style,long penWidth,const mushworld::MiniBrush &brush) override {
         long long w=static_cast<long long>(box.right)-box.left,h=static_cast<long long>(box.bottom)-box.top;

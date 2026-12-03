@@ -9,7 +9,7 @@ names = ('WindowCreate WindowDelete WindowShow WindowPosition WindowResize Windo
          'WindowSetPixel WindowGetPixel WindowSetZOrder WindowRectOp WindowLine '
          'WindowAddHotspot WindowDeleteHotspot WindowDeleteAllHotspots WindowHotspotList WindowHotspotInfo '
          'WindowMoveHotspot WindowHotspotTooltip WindowDragHandler WindowScrollwheelHandler '
-         'WindowTransformImage WindowCreateImage WindowImageOp WindowCircleOp WindowArc '
+         'WindowTransformImage WindowCreateImage WindowImageOp WindowCircleOp WindowArc WindowBezier WindowPolygon '
          'WindowBlendImage WindowMergeImageAlpha WindowFilter WindowGradient '
          'WindowLoadImage WindowLoadImageMemory WindowDrawImageAlpha WindowGetImageAlpha '
          'WindowDrawImage WindowImageFromWindow WindowImageList WindowImageInfo '
@@ -54,6 +54,20 @@ parts += [section('doc.cpp','bool lessWindow (','void CMUSHclientDoc::FixInputWr
           section('miniwindow.cpp','long CMiniWindow::Position(', '/*'),
           section('miniwindow.cpp','void  CMiniWindow::Show (','/*'),
           section('miniwindow.cpp','long CMiniWindow::SetZOrder(', 'long CMiniWindow::GetPixel')]
+# Keep the original point-count rules, coordinate parser and error ordering.
+for method, endpoint in [('Bezier', '  pdc->SetBkMode'), ('Polygon', '  // create requested pen')]:
+    body=section('miniwindow.cpp','long CMiniWindow::'+method+'(',endpoint)
+    if method=='Polygon':
+        a=body.index('  CBrush br;')
+        b=body.index('  vector<string> v;',a)
+        body=body[:a]+'  if(BrushStyle<0 || BrushStyle>12) return eBrushStyleNotValid;\n'+body[b:]
+    body=body.replace('vector<POINT>', 'vector<MiniPoint>').replace('IsStringNumber (','mushregexp::IsStringNumber (')
+    body=body.replace('StringToVector (Points, v, ",")','mushworld::StringToVector (Points, v, ",", true)')
+    if method=='Bezier':
+        body+='  if(drawing) drawMiniBezier(*this,points,PenColour,PenStyle,PenWidth);\n'
+    else:
+        body+='  drawMiniPolygon(*this,points,PenColour,PenStyle,PenWidth,BrushColour,BrushStyle,Close,Winding);\n'
+    parts.append(body+'  return eOK;\n}')
 parts.append(section('miniwindow.cpp','long CMiniWindow::Write (','  // get window data') +
              '  return WriteMiniBitmap(*this,FileName,strFileName.Right(4).CompareNoCase(".png")==0);\n}')
 helpers=section('miniwindow.cpp','static void SetUpVariantLong (','// return info about the select font')

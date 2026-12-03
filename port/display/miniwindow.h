@@ -25,6 +25,7 @@ class MiniDrawing {
 public:
     virtual ~MiniDrawing()=default;
     virtual std::unique_ptr<MiniFont> font(const char *,double,bool,bool,bool,bool,short,short)=0;
+    virtual void strokePath(CMiniWindow &,const std::vector<MiniPoint> &,long,long,long)=0;
     virtual void shape(CMiniWindow &,short,MiniRect,MiniPoint,MiniPoint,long,long,long,const MiniBrush &)=0;
     virtual void line(CMiniWindow &,long,long,long,long,COLORREF,long,long)=0;
 };
@@ -85,6 +86,8 @@ public:
     long CreateImage(LPCTSTR,long,long,long,long,long,long,long,long);
     long ImageOp(short,long,long,long,long,long,long,long,long,LPCTSTR,long,long);
     long CircleOp(short,long,long,long,long,long,long,long,long,long,long,long,long,long);
+    long Bezier(LPCTSTR,long,long,long);
+    long Polygon(LPCTSTR,long,short,long,long,long,BOOL,BOOL);
     long Arc(long,long,long,long,long,long,long,long,long,long,long);
     long BlendImage(LPCTSTR,long,long,long,long,short,double,long,long,long,long);
     long MergeImageAlpha(LPCTSTR,LPCTSTR,long,long,long,long,short,double,long,long,long,long);

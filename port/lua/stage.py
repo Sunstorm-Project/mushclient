@@ -89,7 +89,7 @@ names = ['AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','Ge
          'WindowSetPixel','WindowGetPixel','WindowSetZOrder','WindowRectOp','WindowLine',
          'WindowAddHotspot','WindowDeleteHotspot','WindowDeleteAllHotspots','WindowHotspotList','WindowHotspotInfo',
          'WindowMoveHotspot','WindowHotspotTooltip','WindowDragHandler','WindowScrollwheelHandler',
-         'WindowTransformImage','WindowCreateImage','WindowImageOp','WindowCircleOp','WindowArc',
+         'WindowTransformImage','WindowCreateImage','WindowImageOp','WindowCircleOp','WindowArc','WindowBezier','WindowPolygon',
          'WindowBlendImage','WindowMergeImageAlpha','WindowFilter','WindowGradient',
          'WindowLoadImage','WindowLoadImageMemory','WindowDrawImageAlpha','WindowGetImageAlpha',
          'WindowDrawImage','WindowImageFromWindow','WindowImageList','WindowImageInfo',
