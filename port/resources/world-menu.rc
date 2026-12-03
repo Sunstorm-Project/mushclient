@@ -1,0 +1,272 @@
+IDR_MUSHCLTYPE MENU PRELOAD DISCARDABLE 
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New World...\tCtrl+N",       ID_FILE_NEW
+        MENUITEM "&Open World...\tCtrl+O",      ID_FILE_OPEN
+        MENUITEM "Open Worlds In Startup List\tCtrl+Alt+O", 
+                                                ID_FILE_OPENWORLDSINSTARTUPLIST
+
+        MENUITEM "&Close World",                ID_FILE_CLOSE
+        MENUITEM "&Import...\tCtrl+Alt+I",      ID_FILE_IMPORT
+        MENUITEM "Pl&ugins...\tShift+Ctrl+P",   ID_FILE_PLUGINS
+        MENUITEM "Plugin Wizard...\tShift+Ctrl+Alt+P", ID_FILE_PLUGINWIZARD
+        MENUITEM "&Save World Details\tCtrl+S", ID_FILE_SAVE
+        MENUITEM "Save World Details &As...",   ID_FILE_SAVE_AS
+        MENUITEM "Save Selection...",           ID_FILE_SAVESELECTION
+        MENUITEM SEPARATOR
+        MENUITEM "&Print...\tCtrl+P",           ID_FILE_PRINT_WORLD
+        MENUITEM "Print Se&tup...",             ID_FILE_PRINT_SETUP
+        MENUITEM SEPARATOR
+        MENUITEM "&Global Preferences...\tCtrl+Alt+G", ID_FILE_PREFERENCES
+        MENUITEM "&Log Session...\tShift+Ctrl+J", ID_FILE_LOGSESSION
+        MENUITEM "&Reload Defaults\tCtrl+Alt+R", ID_FILE_RELOADDEFAULTS
+        MENUITEM "&World Properties...\tAlt+Enter", ID_GAME_PREFERENCES
+        MENUITEM "Windows Socket Info...",      ID_FILE_WINSOCK
+        MENUITEM SEPARATOR
+        MENUITEM "Recent File",                 ID_FILE_MRU_FILE1, GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                       ID_APP_EXIT
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",               ID_EDIT_UNDO
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X",                ID_EDIT_CUT
+        MENUITEM "&Copy\tCtrl+C",               ID_EDIT_COPY
+        MENUITEM "Copy as HTML\tCtrl+Alt+C",    ID_EDIT_COPYASHTML
+        MENUITEM "&Paste\tCtrl+V",              ID_EDIT_PASTE
+        MENUITEM SEPARATOR
+        MENUITEM "Paste To &World...\tShift+Ctrl+V", ID_EDIT_PASTETOMUSH
+        MENUITEM "Recall Last Word\tCtrl+Backspace", ID_REPEAT_LAST_WORD
+        MENUITEM SEPARATOR
+        MENUITEM "Select &All\tCtrl+A",         ID_EDIT_SELECT_ALL
+        MENUITEM "Sp&ell Check\tCtrl+J",        ID_EDIT_SPELLCHECK
+        MENUITEM SEPARATOR
+        MENUITEM "&Generate Character Name...\tCtrl+Alt+N", 
+                                                ID_EDIT_GENERATECHARACTERNAME
+
+        MENUITEM "&Reload Names File...",       ID_EDIT_RELOADNAMESFILE
+        MENUITEM "Generate Unique &ID...",      ID_EDIT_GENERATEUNIQUEID
+        MENUITEM SEPARATOR
+        MENUITEM "&Notepad\tCtrl+Alt+W",        ID_EDIT_NOTESWORKAREA
+        MENUITEM "&Flip To Notepad\tCtrl+Alt+Space", ID_EDIT_FLIPTONOTEPAD
+        MENUITEM SEPARATOR
+        MENUITEM "Colour Picker\tCtrl+Alt+P",   ID_EDIT_COLOURPICKER
+        MENUITEM "Debug Packets\tCtrl+Alt+F11", ID_EDIT_DEBUGINCOMINGPACKETS
+        MENUITEM SEPARATOR
+        MENUITEM "Go To &Matching Brace\tCtrl+E", ID_EDIT_GOTOMATCHINGBRACE
+        MENUITEM "Select To Matching &Brace\tShift+Ctrl+E", 
+                                                ID_EDIT_SELECTTOMATCHINGBRACE
+
+        MENUITEM SEPARATOR
+        MENUITEM "Convert Clipboard Forum Codes\tShift+Ctrl+Alt+Q", 
+                                                ID_EDIT_CONVERTCLIPBOARDFORUMCODES
+
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Toolbar",                    ID_VIEW_TOOLBAR
+        MENUITEM "&World Toolbar",              ID_VIEW_GAME_TOOLBAR
+        MENUITEM "&Activity Toolbar",           ID_VIEW_ACTIVITYTOOLBAR
+        MENUITEM "&Status Bar",                 ID_VIEW_STATUS_BAR
+        MENUITEM "&Info Bar",                   ID_VIEW_INFOBAR
+        MENUITEM SEPARATOR
+        MENUITEM "&Reset Toolbar Locations",    ID_VIEW_RESET_TOOLBARS
+        MENUITEM "Always &On Top",              ID_VIEW_ALWAYSONTOP
+        MENUITEM "&Full Screen Mode\tCtrl+Alt+F", ID_VIEW_FULLSCREENMODE
+    END
+    POPUP "&Connection"
+    BEGIN
+        MENUITEM "&Quick Connect...\tCtrl+Alt+Shift+K", 
+                                                ID_CONNECTION_QUICK_CONNECT
+        MENUITEM SEPARATOR
+        MENUITEM "&Connect\tCtrl+K",            ID_CONNECTION_CONNECT
+        MENUITEM "&Disconnect\tShift+Ctrl+K",   ID_CONNECTION_DISCONNECT
+        MENUITEM SEPARATOR
+        MENUITEM "&Auto Connect",               ID_CONNECTION_AUTOCONNECT
+        MENUITEM "&Reconnect On Disconnect",    ID_CONNECTION_RECONNECTONDISCONNECT
+
+        MENUITEM SEPARATOR
+        MENUITEM "Connect To All Open &Worlds\tCtrl+Alt+K", 
+                                                ID_CONNECTION_CONNECTTOALLOPENWORLDS
+
+        MENUITEM "Connect To Worlds &In Startup List", 
+                                                ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST
+
+    END
+    POPUP "&Input"
+    BEGIN
+        MENUITEM "Activate &Input Area\tTab",   ID_KEYS_ACTIVATECOMMANDVIEW
+        MENUITEM SEPARATOR
+        MENUITEM "&Next Command\tAlt+Down",     ID_KEYS_NEXTCOMMAND
+        MENUITEM "&Previous Command\tAlt+Up",   ID_KEYS_PREVCOMMAND
+        MENUITEM "&Repeat Last Command\tCtrl+R", ID_REPEAT_LAST_COMMAND
+        MENUITEM "&Quit From This World...\tShift+Ctrl+Q", ID_ACTIONS_QUIT
+        MENUITEM SEPARATOR
+        MENUITEM "Command &History...\tCtrl+H", ID_GAME_COMMANDHISTORY
+        MENUITEM "&Clear Command History...\tShift+Ctrl+D", 
+                                                ID_DISPLAY_CLEAR_COMMAND_HISTORY
+
+        MENUITEM "&Discard Queued Commands\tCtrl+D", 
+                                                ID_INPUT_DISCARDQUEUEDCOMMANDS
+
+        MENUITEM SEPARATOR
+        MENUITEM "&Auto Say\tShift+Ctrl+A",     ID_GAME_AUTOSAY
+        MENUITEM "&Send File...\tShift+Ctrl+O", ID_GAME_PASTEFILE
+        MENUITEM "Global Change...\tShift+Ctrl+G", ID_INPUT_GLOBALCHANGE
+        MENUITEM "&Key Name...",                ID_INPUT_KEYNAME
+    END
+    POPUP "&Display"
+    BEGIN
+        MENUITEM "&Start\tCtrl+Home",           ID_TEST_START
+        MENUITEM "Page &Up\tPageUp",            ID_TEST_PAGEUP
+        MENUITEM "Page &Down\tPageDown",        ID_TEST_PAGEDOWN
+        MENUITEM "&End\tCtrl+End",              ID_TEST_END
+        MENUITEM "Line Up\tCtrl+Up",            ID_TEST_LINEUP
+        MENUITEM "Line Down\tCtrl+Down",        ID_TEST_LINEDOWN
+        MENUITEM SEPARATOR
+        MENUITEM "&Activity List\tShift+Ctrl+L", ID_DISPLAY_ACTIVITYLIST
+        MENUITEM "Pause &Output\tCtrl+Space",   ID_DISPLAY_FREEZEOUTPUT
+        MENUITEM SEPARATOR
+        MENUITEM "&Find...\tCtrl+F",            ID_DISPLAY_FIND
+        MENUITEM "Find Again\tShift+Ctrl+F",    ID_DISPLAY_FINDAGAIN
+        MENUITEM "&Recall Text...\tCtrl+U",     ID_DISPLAY_RECALLTEXT
+        MENUITEM "Go To Line...\tCtrl+Alt+L",   ID_DISPLAY_GOTOLINE
+        MENUITEM SEPARATOR
+        MENUITEM "Go To URL...\tCtrl+Alt+J",    ID_DISPLAY_GOTOURL
+        MENUITEM "Send Mail To...",             ID_DISPLAY_SENDMAILTO
+        MENUITEM SEPARATOR
+        MENUITEM "Clear Output Buffer...\tShift+Ctrl+C", 
+                                                ID_DISPLAY_CLEAR_OUTPUT
+        MENUITEM "Stop Sound Playing\tCtrl+Alt+B", 
+                                                ID_DISPLAY_STOPSOUNDPLAYING
+        MENUITEM SEPARATOR
+        MENUITEM "&Bookmark Selection\tShift+Ctrl+B", 
+                                                ID_DISPLAY_BOOKMARKSELECTION
+        MENUITEM "&Go To Bookmark\tCtrl+B",     ID_DISPLAY_GOTOBOOKMARK
+        MENUITEM "&Highlight Word...\tCtrl+Alt+H", 
+                                                ID_DISPLAY_HIGHLIGHTPHRASE
+        MENUITEM "&Multi-Line Trigger...",      ID_DISPLAY_MULTILINETRIGGER
+        MENUITEM "&Text Attributes...\tCtrl+Alt+A", 
+                                                ID_DISPLAY_TEXTATTRIBUTES
+        MENUITEM SEPARATOR
+        MENUITEM "No Command Echo\tCtrl+Alt+E", ID_DISPLAY_NOCOMMANDECHO
+    END
+    POPUP "&Game"
+    BEGIN
+        POPUP "&Configure"
+        BEGIN
+            MENUITEM "All &Configuration...\tAlt+Enter", ID_GAME_PREFERENCES
+            MENUITEM SEPARATOR
+            MENUITEM "MUD Name/IP address...\tAlt+1", 
+                                                    ID_GAME_CONFIGURE_MUDADDRESS
+
+            MENUITEM "Connecting...\tAlt+2",        ID_GAME_CONFIGURE_NAME_AND_PASSWORD
+
+            MENUITEM "Chat...\tAlt+7",              ID_GAME_CONFIGURE_CHAT
+            MENUITEM "Logging...\tAlt+3",           ID_GAME_CONFIGURE_LOGGING
+
+            MENUITEM "Notes...\tAlt+4",             ID_GAME_CONFIGURE_NOTES
+            MENUITEM SEPARATOR
+            MENUITEM "Output...\tAlt+5",            ID_GAME_CONFIGURE_OUTPUT
+            MENUITEM "MXP / Pueblo...\tCtrl+Alt+U", ID_GAME_CONFIGURE_MXPPUEBLO
+
+            MENUITEM "ANSI Colours...\tAlt+6",      ID_GAME_CONFIGURE_COLOURS
+
+            MENUITEM "Custom Colours...\tAlt+8",    ID_GAME_CONFIGURE_CUSTOM_COLOURS
+
+            MENUITEM "Printing...\tAlt+9",          ID_GAME_CONFIGURE_PRINTING
+
+            MENUITEM SEPARATOR
+            MENUITEM "Commands...\tAlt+0",          ID_GAME_CONFIGURE_COMMANDS
+
+            MENUITEM "Keypad...\tShift+Ctrl+1",     ID_GAME_CONFIGURE_KEYPAD
+            MENUITEM "Macros...\tShift+Ctrl+2",     ID_GAME_CONFIGURE_MACROS
+            MENUITEM "Auto say...\tShift+Ctrl+3",   ID_GAME_CONFIGURE_AUTOSAY
+
+            MENUITEM SEPARATOR
+            MENUITEM "Paste to world...\tShift+Ctrl+4", 
+                                                    ID_GAME_CONFIGURE_PASTETOWORLD
+
+            MENUITEM "Send file...\tShift+Ctrl+5",  ID_GAME_CONFIGURE_SENDFILE
+
+            MENUITEM SEPARATOR
+            MENUITEM "Scripting...\tShift+Ctrl+6",  ID_GAME_CONFIGURE_SCRIPTING
+
+            MENUITEM "Variables...\tShift+Ctrl+7",  ID_GAME_CONFIGURE_VARIABLES
+
+            MENUITEM SEPARATOR
+            MENUITEM "Timers...\tShift+Ctrl+0",     ID_GAME_CONFIGURE_TIMERS
+            MENUITEM "Triggers...\tShift+Ctrl+8",   ID_GAME_CONFIGURE_TRIGGERS
+
+            MENUITEM "Aliases...\tShift+Ctrl+9",    ID_GAME_CONFIGURE_ALIASES
+
+            MENUITEM SEPARATOR
+            MENUITEM "Info...\tShift+Ctrl+I",       ID_GAME_CONFIGURE_INFO
+        END
+        MENUITEM "Chat Sessions\tCtrl+Alt+Shift+C", ID_GAME_CHATSESSIONS
+        MENUITEM "Wrap &Output",                ID_GAME_WRAPLINES
+        MENUITEM SEPARATOR
+        MENUITEM "Test &Trigger...\tShift+Ctrl+F12", ID_DEBUG_WORLD_INPUT
+        MENUITEM SEPARATOR
+        MENUITEM "Minimize &Program\tCtrl+M",   ID_GAME_MINIMISEPROGRAM
+        MENUITEM SEPARATOR
+        MENUITEM "&Immediate...\tCtrl+I",       ID_GAME_IMMEDIATE
+        MENUITEM "&Edit Script File...\tShift+Ctrl+H", 
+                                                ID_GAME_EDITSCRIPTFILE
+        MENUITEM "&Reload Script File\tShift+Ctrl+R", 
+                                                ID_GAME_RELOAD_SCRIPT_FILE
+        MENUITEM "Tr&ace\tCtrl+Alt+T",          ID_GAME_TRACE
+        MENUITEM SEPARATOR
+        MENUITEM "Reset All Timers\tShift+Ctrl+T", ID_GAME_RESETALLTIMERS
+        MENUITEM SEPARATOR
+        MENUITEM "&Send To All Worlds...\tCtrl+Alt+S", 
+                                                ID_GAME_SENDTOALLWORLDS
+        MENUITEM "&Mapper\tCtrl+Alt+M",         ID_GAME_MAPPER
+        MENUITEM "&Do Mapper Special...\tCtrl+Alt+D", 
+                                                ID_GAME_DOMAPPERSPECIAL
+        MENUITEM "Add Mapper Comment...\tCtrl+Alt+Shift+D", 
+                                                ID_GAME_DOMAPPERCOMMENT
+    END
+    POPUP "&Window"
+    BEGIN
+        MENUITEM "&New Window",                 ID_WINDOW_NEW
+        MENUITEM "&Cascade",                    ID_WINDOW_CASCADE
+        MENUITEM "&Tile Horizontally",          ID_WINDOW_TILE_HORZ
+        MENUITEM "Tile Vertically",             ID_WINDOW_TILE_VERT
+        MENUITEM "&Arrange Icons",              ID_WINDOW_ARRANGE
+        MENUITEM "&Minimize\tShift+Ctrl+M",     ID_WINDOW_MINIMIZE
+        MENUITEM "Close A&ll Notepad Windows",  ID_WINDOW_CLOSEALLNOTEPADWINDOWS
+
+        MENUITEM "Maximize",                    ID_WINDOW_MAXIMIZE
+        MENUITEM "Restore",                     ID_WINDOW_RESTORE
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Tip Of The Day...",          ID_HELP_TIPOFTHEDAY
+        MENUITEM SEPARATOR
+        MENUITEM "&Getting Started...",         ID_HELP_GETTINGSTARTED
+        MENUITEM SEPARATOR
+        MENUITEM "&Contents",                   ID_HELP_CONTENTS
+        MENUITEM "&Index",                      ID_HELP_INDEX
+        MENUITEM "&Using Help",                 ID_HELP_USING
+        MENUITEM SEPARATOR
+        MENUITEM "&Bug Reports...",             ID_HELP_BUGREPORTSUGGESTION
+        MENUITEM "&Documentation Web Page...",  ID_HELP_DOCUMENTATIONWEBPAGE
+        MENUITEM "&Forum...\tShift+Ctrl+Alt+F", ID_HELP_FORUM
+        MENUITEM "Functions &List...\tShift+Ctrl+Alt+L", 
+                                                ID_GAME_FUNCTIONSLIST
+        MENUITEM "Fu&nctions Web Page ...\tShift+Ctrl+Alt+U", 
+                                                ID_HELP_FUNCTIONSWEBPAGE
+        MENUITEM "&MUD Lists...",               ID_HELP_MUDLISTS
+        MENUITEM "MUSHclient &Web Page...\tShift+Ctrl+Alt+W", ID_WEB_PAGE
+        MENUITEM "&Plugins List...",            ID_HELP_PLUGINSLIST
+        MENUITEM "Regular &Expressions Web Page...", 
+                                                ID_HELP_REGULAREXPRESSIONSWEBPAGE
+
+        MENUITEM SEPARATOR
+        MENUITEM "&About MUSHclient...",        ID_APP_ABOUT
+    END
+END
+

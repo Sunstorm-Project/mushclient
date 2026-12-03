@@ -104,6 +104,7 @@ CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" "${MUSH_ROOT}/port/core/build-pcre.sh"
 LIBS="/opt/output/pcre/libmush-pcre.a ${LIBS}"
 CORE_STAGE="${STAGE}/xml"
 python3 "${MUSH_ROOT}/port/xml/stage.py" "${CORE_STAGE}"
+python3 "${MUSH_ROOT}/port/resources/stage-menu.py" "${CORE_STAGE}/world_menu.h"
 
 # Common defines / includes used by the port-side compile of all three
 # objects. -include port/stdafx.h pulls in the MFC shim umbrella and

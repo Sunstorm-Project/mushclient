@@ -7,8 +7,13 @@
 // still need to be connected; do not implement replacement engines here.
 
 #include <wx/wx.h>
+#include "world_menu.h"
 #include <wx/splitter.h>
 #include <wx/textctrl.h>
+#include <wx/clipbrd.h>
+#if defined(__WXMOTIF__)
+#include <Xm/Xm.h>
+#endif
 #include <wx/menu.h>
 #include <wx/statusbr.h>
 #include <wx/font.h>
@@ -299,6 +304,10 @@ public:
         m_paint->RequestRepaint();
     }
 
+    int PageRows() const {return VisibleRows();}
+    void ScrollOutput(int delta) {m_topLine+=delta;ClampTopLine();UpdateScrollbar();m_paint->RequestRepaint();}
+    void ClearOutput() {m_lines.clear();m_pending.clear();m_topLine=0;UpdateScrollbar();m_paint->RequestRepaint();}
+
     // Accessors used by PaintArea::OnPaint.
     const std::vector<std::vector<AnsiSpan> > & Lines()    const { return m_lines; }
     const std::vector<AnsiSpan>               & Pending()  const { return m_pending; }
@@ -527,23 +536,119 @@ public:
     {
         BuildMenuBar();
         BuildClientArea();
+        UpdateMenus();
         SetMinSize(wxSize(480, 360));
     }
 
 private:
     void BuildMenuBar() {
-        wxMenu * file = new wxMenu;
-        file->Append(ID_File_OpenWorld, wxT("&Open world...\tCtrl+O"), wxT("Open a MUSHclient world file"));
-        file->Append(ID_File_Connect,    wxT("&Connect...\tCtrl+N"), wxT("Connect to a MUD server"));
-        file->Append(ID_File_Disconnect, wxT("&Disconnect"),         wxT("Drop the current connection"));
-        file->AppendSeparator();
-        file->Append(ID_File_Quit,       wxT("E&xit\tCtrl+Q"),       wxT("Close MUSHclient"));
-        wxMenu * help = new wxMenu;
-        help->Append(ID_Help_About, wxT("&About...\tF1"), wxT("About MUSHclient SPARC port"));
-        wxMenuBar * mb = new wxMenuBar;
-        mb->Append(file, wxT("&File"));
-        mb->Append(help, wxT("&Help"));
-        SetMenuBar(mb);
+        SetMenuBar(mushmenu::Build());
+        Bind(wxEVT_MENU,&MainFrame::OnNativeMenu,this,mushmenu::First,mushmenu::Last);
+        Bind(wxEVT_UPDATE_UI,&MainFrame::OnNativeMenuUpdate,this,mushmenu::First,mushmenu::Last);
+        Bind(wxEVT_MENU_OPEN,[this](wxMenuEvent &event){UpdateMenus();event.Skip();});
+#if defined(__WXMOTIF__)
+        // wx 3.0 Motif omits wx menu-open events. Its cascade callback is the
+        // native point at which command availability must be refreshed.
+        for(unsigned i=0;i<GetMenuBar()->GetMenuCount();++i) {
+            Widget button=static_cast<Widget>(GetMenuBar()->GetMenu(i)->GetButtonWidget());
+            if(button)XtAddCallback(button,XmNcascadingCallback,
+                [](Widget,XtPointer context,XtPointer){static_cast<MainFrame*>(context)->UpdateMenus();},this);
+        }
+#endif
+    }
+
+    void UpdateMenus() {
+        if(!GetMenuBar())return;
+        for(unsigned i=0;i<GetMenuBar()->GetMenuCount();++i)GetMenuBar()->GetMenu(i)->UpdateUI(this);
+    }
+
+    void OnNativeMenuUpdate(wxUpdateUIEvent &event) {
+        using namespace mushmenu;
+        const bool connected=m_socket&&m_socket->IsConnected();
+        // The popup itself takes X focus; editing still targets the command area.
+        const bool input=m_input&&IsShown();
+        bool enabled=false;
+        switch(event.GetId()) {
+        case ID_FILE_OPEN: case ID_APP_EXIT: case ID_APP_ABOUT:
+        case ID_CONNECTION_QUICK_CONNECT: case ID_KEYS_ACTIVATECOMMANDVIEW:
+        case ID_VIEW_STATUS_BAR: case ID_VIEW_FULLSCREENMODE:
+        case ID_WINDOW_MINIMIZE: case ID_GAME_MINIMISEPROGRAM:
+        case ID_WINDOW_MAXIMIZE: case ID_WINDOW_RESTORE:
+        case ID_TEST_START: case ID_TEST_END: case ID_TEST_PAGEUP:
+        case ID_TEST_PAGEDOWN: case ID_TEST_LINEUP: case ID_TEST_LINEDOWN:
+        case ID_DISPLAY_NOCOMMANDECHO: enabled=true;break;
+        case ID_FILE_CLOSE: enabled=bool(m_world)||connected;break;
+        case ID_CONNECTION_CONNECT: enabled=!connected&&!m_lastHostPort.IsEmpty();break;
+        case ID_CONNECTION_DISCONNECT: enabled=connected;break;
+        case ID_EDIT_UNDO: enabled=input&&m_input->CanUndo();break;
+        case ID_EDIT_CUT: enabled=input&&m_input->CanCut();break;
+        case ID_EDIT_COPY: enabled=input&&m_input->CanCopy();break;
+        case ID_EDIT_PASTE:
+#if defined(__WXMOTIF__)
+            // wx 3.0 Motif does not implement wxDF_UNICODETEXT. CanPaste()
+            // probes it after an empty text clipboard and sends XGetAtomName(0).
+            enabled=input&&m_input->IsEditable()&&wxTheClipboard->IsSupported(wxDF_TEXT);
+#else
+            enabled=input&&m_input->CanPaste();
+#endif
+            break;
+        case ID_EDIT_SELECT_ALL: enabled=input&&!m_input->IsEmpty();break;
+        case ID_INPUT_DISCARDQUEUEDCOMMANDS:
+            enabled=(m_world&&!m_world->m_QueuedCommandsList.IsEmpty())||
+                    (m_session&&!m_session->m_QueuedCommandsList.IsEmpty());break;
+        case ID_DISPLAY_CLEAR_OUTPUT: enabled=m_output&&!m_output->Lines().empty();break;
+        }
+        event.Enable(enabled);
+        if(event.GetId()==ID_VIEW_STATUS_BAR)event.Check(m_status&&m_status->IsShown());
+        if(event.GetId()==ID_VIEW_FULLSCREENMODE)event.Check(IsFullScreen());
+        if(event.GetId()==ID_DISPLAY_NOCOMMANDECHO)
+            event.Check(m_world?!m_world->m_display_my_input:(m_session?!m_session->m_display_my_input:false));
+    }
+
+    void OnNativeMenu(wxCommandEvent &event) {
+        using namespace mushmenu;
+        switch(event.GetId()) {
+        case ID_FILE_OPEN: OnOpenWorld(event);break;
+        case ID_APP_EXIT: OnQuit(event);break;
+        case ID_APP_ABOUT: OnAbout(event);break;
+        case ID_FILE_CLOSE:
+            DoDisconnect();m_commandTimer.Stop();m_world.reset();m_worldTree.reset();m_session.reset();
+            m_worldPath.clear();m_lastHostPort.clear();SetTitle(wxT("MUSHclient"));break;
+        case ID_CONNECTION_CONNECT: OnConnect(event);break;
+        case ID_CONNECTION_QUICK_CONNECT: {
+            const wxString address=wxGetTextFromUser(wxT("Enter host:port"),wxT("Quick Connect"),m_lastHostPort,this);
+            if(!address.IsEmpty())DoConnect(address);break;
+        }
+        case ID_CONNECTION_DISCONNECT: OnDisconnect(event);break;
+        case ID_EDIT_UNDO: m_input->Undo();break;
+        case ID_EDIT_CUT: m_input->Cut();break;
+        case ID_EDIT_COPY: m_input->Copy();break;
+        case ID_EDIT_PASTE: m_input->Paste();break;
+        case ID_EDIT_SELECT_ALL:
+            // Motif forwards a negative start position instead of normalizing it.
+            m_input->SetSelection(0,m_input->GetLastPosition());break;
+        case ID_KEYS_ACTIVATECOMMANDVIEW: m_input->SetFocus();break;
+        case ID_INPUT_DISCARDQUEUEDCOMMANDS: {
+            auto &doc=CurrentDocument();doc.m_QueuedCommandsList.RemoveAll();doc.ShowQueuedCommands();break;
+        }
+        case ID_VIEW_STATUS_BAR: m_status->Show(!m_status->IsShown());Layout();break;
+        case ID_VIEW_FULLSCREENMODE: ShowFullScreen(!IsFullScreen());break;
+        case ID_WINDOW_MINIMIZE: case ID_GAME_MINIMISEPROGRAM: Iconize(true);break;
+        case ID_WINDOW_MAXIMIZE: Maximize(true);break;
+        case ID_WINDOW_RESTORE: Iconize(false);Maximize(false);break;
+        case ID_TEST_START: m_output->ScrollOutput(-1000000);break;
+        case ID_TEST_END: m_output->ScrollOutput(1000000);break;
+        case ID_TEST_PAGEUP: m_output->ScrollOutput(-m_output->PageRows());break;
+        case ID_TEST_PAGEDOWN: m_output->ScrollOutput(m_output->PageRows());break;
+        case ID_TEST_LINEUP: m_output->ScrollOutput(-1);break;
+        case ID_TEST_LINEDOWN: m_output->ScrollOutput(1);break;
+        case ID_DISPLAY_CLEAR_OUTPUT:
+            if(wxMessageBox(wxT("Clear the output buffer?"),wxT("MUSHclient"),wxYES_NO|wxICON_QUESTION,this)==wxYES)m_output->ClearOutput();break;
+        case ID_DISPLAY_NOCOMMANDECHO: {
+            auto &doc=CurrentDocument();doc.m_display_my_input=!doc.m_display_my_input;doc.SetModifiedFlag();break;
+        }
+        }
+        UpdateMenus();
     }
 
     void BuildClientArea() {
@@ -571,6 +676,7 @@ private:
         SetSizer(frame_sizer);
 
         m_input->SetFocus();
+        m_input->Bind(wxEVT_TEXT,[this](wxCommandEvent &event){UpdateMenus();event.Skip();});
     }
 
     void OnQuit(wxCommandEvent &)  { Close(true); }
@@ -830,6 +936,7 @@ private:
     }
 
     void UpdateStatus() {
+        UpdateMenus();
         if (!m_status) return;
         if (m_socket && m_socket->IsConnected()) {
             m_status->Set(SegmentedStatusBar::F_Status,
@@ -948,11 +1055,6 @@ private:
 };
 
 wxBEGIN_EVENT_TABLE(MainFrame, wxFrame)
-    EVT_MENU(ID_File_OpenWorld,   MainFrame::OnOpenWorld)
-    EVT_MENU(ID_File_Quit,         MainFrame::OnQuit)
-    EVT_MENU(ID_File_Connect,      MainFrame::OnConnect)
-    EVT_MENU(ID_File_Disconnect,   MainFrame::OnDisconnect)
-    EVT_MENU(ID_Help_About,        MainFrame::OnAbout)
     EVT_TEXT_ENTER(ID_Input_Send,  MainFrame::OnInputEnter)
     EVT_SOCKET(ID_Socket,          MainFrame::OnSocketEvent)
     EVT_TIMER(ID_PollTimer,        MainFrame::OnPollTimer)

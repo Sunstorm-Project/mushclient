@@ -7,6 +7,9 @@ Telnet, trigger, alias, or script engines.
 ## Source ownership
 
 * `port/wx/main.cpp`: native windows, drawing, input and wx socket transport.
+* `port/resources/`: pinned original world-menu resource and its build-time wx
+  translator. Menu captions, ordering, submenus and command names come from
+  the upstream resource repository; unavailable actions remain disabled.
 * `telnet_phases.cpp`: original Telnet negotiation, staged unchanged by the build.
 * `port/xml/stage.py`: selects the original XML parser, world option tables,
   field declarations, option defaults, load/save methods, alias/trigger types,
@@ -100,12 +103,37 @@ copies the compiler's matching C++ runtime libraries. It does not install over
 any shared guest package. The companion runtime records source/artifact hashes.
 Distribution package qualification remains a separate operation.
 
+For visual acceptance, start a CDE session in the isolated guest and launch
+the client with `DISPLAY=:0` under that session. Bare Xsun is useful for
+low-level checks but omits the `dtwm` title bar, controls and resize border;
+it is not the intended desktop presentation.
+
+The native menu acceptance check in Solaris 7 SPARC QEMU/CDE verified the
+`dtwm` title/controls, original menu hierarchy, connect/disconnect states,
+input selection/cut/paste (`abc` removed and restored), and menu-driven
+connection followed by a real socket send (`61 62 63 0d 0a`). The empty-clipboard
+`BadAtom` failure was reproduced before the Motif-specific readiness fix.
+Motif cascade callbacks refresh menu state when a dropdown opens; no recurring
+menu polling is required.
+These are emulated desktop checks; physical hardware remains untested.
+
 The startup bridge detects an already-run constructor marker before using its
 fallback walker. Running constructors twice registers duplicate destructors and
 corrupts native container teardown. It also excludes ET_EXEC from DSO relocation
 arithmetic. Both failures were reproduced on the target before their fixes.
 
 ## Current application behavior and remaining work
+
+The native client exposes the original File, Edit, View, Connection, Input,
+Display, Game, Window and Help menu hierarchy. Implemented native actions
+include input editing/clipboard, connection controls, queue discard, output
+scrolling/clear, echo control, status bar, fullscreen and window controls.
+Full world saving and other unported commands remain disabled. Motif menu
+state is refreshed explicitly because its automatic update behavior differs
+from the Windows shell. Clipboard readiness checks avoid the unsupported
+Motif Unicode data format (which otherwise raises X11 `BadAtom`), and Select
+All passes an explicit character range to the native text widget. Popup focus
+does not change the editing target away from the command input.
 
 The native client can open `.mcl` worlds through File/Open or a positional world
 filename, import original world settings plus alias/trigger definitions, and
