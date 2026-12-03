@@ -42,13 +42,7 @@ CMUSHclientDoc::CMUSHclientDoc() {
     Generate256colours();
     SetDefaultAnsiColours(m_normalcolour,m_boldcolour);
     SetDefaultCustomColours(m_customtext,m_customback);
-    // Decline MCCP for now — the native shell's read path doesn't run a
-    // zlib inflate pump, so accepting MCCP would mean handing
-    // compressed bytes to the display path as garbage. MUSHclient's
-    // doc.cpp owns the inflate loop; we wire that in when
-    // worldsock lands. Until then, m_bDisableCompression makes
-    // Phase_WILL reply DONT COMPRESS / DONT COMPRESS2.
-    m_bDisableCompression = true;
+
 }
 
 CMUSHclientDoc::~CMUSHclientDoc() {
@@ -56,6 +50,14 @@ CMUSHclientDoc::~CMUSHclientDoc() {
     if(m_bCompressInitOK)inflateEnd(&m_zCompress);
     std::free(m_CompressInput);
     std::free(m_CompressOutput);
+}
+
+void CMUSHclientDoc::Receive(const char *data,std::size_t size){
+    while(size&&!m_bReceiveFailed){char buffer[COMPRESS_BUFFER_LENGTH];int count=std::min<std::size_t>(4096,size);
+        std::memcpy(buffer,data,count);ReceivePacket(buffer,count);data+=count;size-=count;}
+}
+void CMUSHclientDoc::ReceivePacket(char *buff,int count){
+#include "mccp_receive.inc"
 }
 
 std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
@@ -67,8 +69,8 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
         }
     }
     std::size_t written = 0;
-    for (std::size_t i = 0; i < size; ++i) {
-        unsigned char c = static_cast<unsigned char>(data[i]);
+    for (char *p=data; size>0; ++p,--size) {
+        unsigned char c = static_cast<unsigned char>(*p);
         switch (m_phase) {
             case NONE:
                 if (c == IAC) {
@@ -102,9 +104,9 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
             case HAVE_DONT: Phase_DONT(c); continue;
             case HAVE_SB: Phase_SB(c); continue;
             case HAVE_SUBNEGOTIATION: Phase_SUBNEGOTIATION(c); continue;
-            case HAVE_SUBNEGOTIATION_IAC: Phase_SUBNEGOTIATION_IAC(c); continue;
+
             case HAVE_COMPRESS: Phase_COMPRESS(c); continue;
-            case HAVE_COMPRESS_WILL: Phase_COMPRESS_WILL(c); continue;
+#include "mccp_transition.inc"
         }
         m_cLastChar = static_cast<char>(c);
         data[written++] = m_cLastChar;
@@ -248,6 +250,7 @@ void CMUSHclientDoc::DisplayMsg(LPCTSTR lpszText,int size,int flags) {
 // ───────────────────────────────────────────────────────────────────────
 
 void CMUSHclientDoc::OnConnectionDisconnect() {
+    m_bReceiveFailed=true;
     if (m_pOnDisconnect) m_pOnDisconnect(m_pOnDisconnectUserdata);
 }
 

@@ -43,3 +43,18 @@ with (out/'output_original.cpp').open('a') as file:
 (out/'output_pane.cpp').write_text('#include "display_boundary.h"\n#include "output_pane.h"\n'+unit('paneline.cpp'))
 (out/'note_message_prefix.inc').write_text(between('doc.cpp','  // at the very start we may not have a current line','  for (p = lpszText; size > 0; p++, size--)'))
 (out/'note_tab.inc').write_text(between('doc.cpp',"      case '\\t':",'      case ESC:'))
+
+# Original receive decompression loop and the two Telnet compression transitions.
+pump=between('doc.cpp','  if (m_bCompress)   // if we are compressing, put data into zlib buffer','void CMUSHclientDoc::StartNewLine_KeepPreviousStyle (')
+pump=pump[:pump.rfind('}')]
+assert pump.count('App.m_iCounterFrequency')==2
+assert pump.count('if (m_logfile && m_bLogRaw)')==2
+assert pump.count('WriteToLog (')==2
+assert pump.count('DisplayMsg (')==2
+pump=pump.replace('App.m_iCounterFrequency','m_iCounterFrequency')
+pump=pump.replace('if (m_logfile && m_bLogRaw)', 'if (onRawLog)').replace('WriteToLog (','onRawLog (').replace('TMessageBox (','UMessageBox (')
+pump=pump.replace('DisplayMsg (buff, count, 0);','FilterTelnet (buff, count);').replace('DisplayMsg ((LPCTSTR) m_CompressOutput, iLength, 0);','FilterTelnet ((char *) m_CompressOutput, iLength);')
+(out/'mccp_receive.inc').write_text(pump)
+transition=between('doc.cpp','        case HAVE_COMPRESS_WILL:  ','        // MXP phases')
+assert transition.count('return;  // done with this loop')==2
+(out/'mccp_transition.inc').write_text(transition.replace('return;  // done with this loop','return written;  // done with this loop'))

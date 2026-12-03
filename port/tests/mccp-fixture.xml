@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<muclient>
+ <plugin name="Original_MCCP_Fixture" id="999999999999999999999999" language="Lua"/>
+ <triggers>
+  <trigger name="compressed" match="Compressed *." enabled="y" script="compressed">
+   <send>compressed-action %1</send>
+  </trigger>
+  <trigger name="plain" match="Plain tail." enabled="y" script="plain">
+   <send>plain-action</send>
+  </trigger>
+ </triggers>
+ <script><![CDATA[
+local folder=assert(os.getenv('MUSHCLIENT_TEST_MARKER_DIR'))
+local function write(name,text)
+ local file=assert(io.open(folder..'/'..name,'wb'));file:write(text or 'ok');file:close()
+end
+function compressed(name,text,wildcards,styles)
+ local ok,err=pcall(function()
+  assert(name=='compressed' and text=='Compressed Ruby.' and wildcards[1]=='Ruby')
+  local found=false
+  for _,style in ipairs(styles) do if style.text=='Ruby' then found=true end end
+  assert(found and #styles>=3)
+  write('compressed',text)
+ end)
+ if not ok then write('error',err);error(err) end
+end
+function plain(name,text)
+ if name~='plain' or text~='Plain tail.' then write('error','plain suffix mismatch');return end
+ write('plain',text)
+end
+function OnPluginConnect() write('connected') end
+function OnPluginDisconnect() write('disconnected') end
+function OnPluginClose() write('closed') end
+ ]]></script>
+</muclient>

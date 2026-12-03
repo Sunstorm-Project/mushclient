@@ -396,6 +396,35 @@ splitting, IAC escaping, negotiated echo suppression and spam prevention. The
 native socket boundary retains unsent bytes after partial writes. The original
 queue timer uses a native Xt timeout. Speedwalk expansion/reversal is compiled
 and connected through the original evaluator. Idle sockets do not schedule output repainting.
+The native socket now enters the original `doc.cpp` receive/inflate loop,
+with the original MCCP 1/2 transition blocks in the Telnet filter. The platform
+boundary supplies bounded socket-input copies, native nanosecond counter units,
+raw-log notification and the original ANSI/display path. World
+`disable_compression` controls negotiation. The original initial decompression
+buffer size is retained. A receive error stops further input and invokes the
+native disconnect boundary. Raw-log notification is an integration hook;
+complete logging lifecycle/options remain pending.
+
+The focused regression reproduced an original MCCP 1 handler bug: after SE,
+the parser remained in negotiation state, dropping the first decompressed
+character (`red` became `ed`). The fix is in `telnet_phases.cpp`, clearing that
+phase on successful initialization. The same host regression passed after the
+fix. Host and Solaris 7 SPARC tests cover both MCCP versions across every
+two-packet boundary, one-byte input, ANSI output, plain text after stream end,
+high compression ratio, disabled compression and corrupt-stream disconnect.
+All fourteen core suites passed on SPARC with this integration.
+
+`python3 port/tests/mccp-fixture-server.py --version 1` (or `2`) runs a credential-free peer bound
+to host loopback port 4058. In QEMU user networking, launch `mccp-fixture.mcl`
+with `MUSHCLIENT_AUTOCONNECT=10.0.2.2:4058` and a fresh writable
+`MUSHCLIENT_TEST_MARKER_DIR`. The guest needs access to the host loopback peer;
+restricted QEMU networking prevents this. Live CDE checks passed for both
+versions: bytewise compressed input retained the full line, ANSI styles reached
+the original Lua trigger callback, trigger actions reached the peer, and a
+plain suffix triggered after decompression ended. Peer disconnect and normal
+app close were verified. These are functional checks, not new screenshot or
+physical-hardware acceptance.
+
 The Telnet document owns and releases its zlib state and compression buffers
 when a connection document is replaced. A counted-allocation regression
 reproduced the previous leak before the fix.
@@ -488,7 +517,7 @@ Next original components to connect:
 * Existing Lua/plugin engine and native adapters for its platform services.
 * Audio/MSP, miniwindows/graphics, MXP, chat and the remaining scripting APIs.
   See [the source-based functionality audit](FEATURES.md) for their dependencies.
-* Original compressed receive path, logging, remaining input behavior,
+* Complete logging, remaining input behavior,
   and remaining native dialogs.
 
 This is a development port, not feature parity. No distribution recipe is

@@ -873,6 +873,7 @@ void CMUSHclientDoc::Phase_COMPRESS_WILL (const unsigned char c)
       if (izError == Z_OK)
         {
         m_bCompress  = true;
+        m_phase = NONE;  // SE ended negotiation before decompressed text arrives.
         TRACE ("Compression on\n");
         return;
         }

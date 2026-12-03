@@ -190,6 +190,9 @@ public:
 
     // Strip Telnet commands in place. Keep protocol state across socket reads.
     std::size_t FilterTelnet(char *data, std::size_t size);
+    void Receive(const char *,std::size_t);
+    void ReceivePacket(char *,int);
+    std::function<void(const char *,int)> onRawLog;
 
     // Optional native display sink; ANSI interpretation uses the original engine.
     void EnableDisplay();
@@ -289,8 +292,12 @@ public:
     z_stream m_zCompress{};
     Bytef *  m_CompressInput     = nullptr;
     Bytef *  m_CompressOutput    = nullptr;
-    long     m_nCompressionOutputBufferSize = 0;
+    long     m_nCompressionOutputBufferSize = COMPRESS_BUFFER_LENGTH;
+    // QueryPerformanceCounter in the native display boundary returns nanoseconds.
+    static constexpr std::int64_t m_iCounterFrequency=1000000000;
+    std::int64_t m_nTotalCompressed=0,m_nTotalUncompressed=0,m_iCompressionTimeTaken=0;
     int      m_iMCCP_type        = 0;
+    bool     m_bReceiveFailed=false;
     bool     m_bCompress         = false;
     bool     m_bCompressInitOK   = false;
     bool     m_bDisableCompression = false;

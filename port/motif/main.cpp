@@ -503,7 +503,7 @@ public:
     void flush(){if(fd<0||connecting)return;while(outputOffset<output.size()){ssize_t n=::send(fd,output.data()+outputOffset,output.size()-outputOffset,0);if(n>0)outputOffset+=n;else if(n<0&&errno==EINTR)continue;else if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)){watchWrite();return;}else{append("--- socket write failed ---");disconnect();return;}}
         output.clear();outputOffset=0;if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}}
     static void readReady(XtPointer p,int*,XtInputId*){static_cast<Client*>(p)->receive();}
-    void receive(){unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){if(world)world->m_iNoteStyle=NORMAL;telnet->FilterTelnet(data,count);if(epoch!=generation)return;got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=spans(*telnet->m_pCurrentLine);changed();}disconnect();return;}}
+    void receive(){unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){if(world){world->m_iNoteStyle=NORMAL;telnet->m_bDisableCompression=world->m_bDisableCompression;}telnet->Receive(data,count);if(epoch!=generation)return;got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=spans(*telnet->m_pCurrentLine);changed();}disconnect();return;}}
         if(got){pending=spans(*telnet->m_pCurrentLine);changed();}}
     void sendInput(){string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
         try{auto &d=document();d.m_bNoEcho=telnet->m_bNoEcho;d.commandView.SendCommand(command.c_str(),FALSE,TRUE);}

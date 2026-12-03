@@ -13,10 +13,13 @@ void CMUSHclientDoc::SendPacket(const char *data, int size) {
     reply.append(data, size);
 }
 
+#include <stdexcept>
+#include "mccp.h"
 int main() {
 #if defined(__sun)
     sst_sol7_run_init_array();
 #endif
+    try{testMccp();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD
