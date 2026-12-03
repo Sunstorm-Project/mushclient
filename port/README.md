@@ -29,6 +29,12 @@ Telnet, trigger, alias, or script engines.
 * `port/core/stage-regexp.py`: original regexp/wildcard code, excluding its
   Windows error dialog. `port/core/build-pcre.sh` builds the exact bundled PCRE
   sources. No substitute pattern engine is used.
+* `port/lua/`: builds the official Lua 5.1.4 VM matching the original public
+  headers, using MUSHclient's original `luaconf.h` settings. The Solaris branch
+  changes only the Windows 64-bit integer formatting spelling to `long long`
+  and `%ll`; the SPARC target remains ILP32. `stage.py` imports the original
+  protected-call/traceback helpers. World bindings and script lifecycle are
+  still pending; this runtime test does not imply that world scripts run.
 * `port/xml/world.h`: native document and notification boundary. The general
   world loader still performs the original validation, defaults handling,
   password encoding, comments and duplicate-world-ID handling. Original colour
@@ -60,7 +66,7 @@ sysroot, native Solaris Motif/X11 headers and staged C++/iconv/zlib dependencies
 
 The source mount must identify this focused checkout and should be read-only.
 Use an isolated `/opt/output`. The outputs are `mushclient` and
-`test-binaries/{telnet,xml,world,regexp,send,command,trigger,time,timer}-test`. Cross-compilation does not execute
+`test-binaries/{telnet,xml,world,regexp,send,command,trigger,time,timer,lua}-test`. Cross-compilation does not execute
 those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 
 ```
@@ -73,6 +79,7 @@ those binaries. Run them in an isolated Solaris 7 SPARC QEMU guest:
 ./test-binaries/trigger-test /tmp/mush-trigger-test.mcl
 ./test-binaries/time-test
 ./test-binaries/timer-test /tmp/mush-timer-test.mcl
+./test-binaries/lua-test
 ```
 
 The XML, world, command, trigger and timer `.mcl` arguments are disposable scratch filenames, not existing worlds.
@@ -83,6 +90,7 @@ Host checks:
 ```
 port/tests/run-telnet.sh
 port/tests/run-time.sh
+port/tests/run-lua.sh
 port/tests/run-xml.sh
 port/tests/run-regexp.sh
 bash -n port/motif/build-shell.sh
@@ -91,6 +99,13 @@ bash -n port/motif/build-shell.sh
 World option storage has the original Solaris/Win32 ILP32 contract and is tested
 on the SPARC target. The native boundary deliberately rejects building that
 storage with an LP64 host ABI rather than silently misreading four-byte fields.
+
+The Lua builder verifies the official archive against SHA-256
+`b038e225eaf2a5b57c9bcc35cd13aa8c6c8288ef493d52970c9545074098af3a`
+from <https://www.lua.org/ftp/>. Set `LUA_SOURCE_ARCHIVE` to an existing verified
+archive for offline builds; otherwise it downloads the release over HTTPS.
+The Lua regression covers original compatibility settings, integer formatting,
+varargs, binary strings, modules, runtime tracebacks and altered debug tables.
 
 ## Local PennMUSH integration backend
 

@@ -743,8 +743,13 @@ union luai_Cast { double l_d; long l_l; };
 //#define LUA_INTFRMLEN		"ll"
 //#define LUA_INTFRM_T		long long
 
+#if defined(SPARC_SOLARIS7_PORT)
+#define LUA_INTFRMLEN "ll"
+#define LUA_INTFRM_T long long
+#else
 #define LUA_INTFRMLEN		"I64"     // njg
 #define LUA_INTFRM_T		__int64     // njg
+#endif
 
 #else
 
