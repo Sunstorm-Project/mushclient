@@ -10,12 +10,23 @@
 #include <deque>
 #include <list>
 #include <set>
+#include "../../sqlite3/sqlite3.h"
 #include "../core/regexp_port.h"
 CString GetUniqueID();
 CString Replace(CString,CString,CString,bool bAll=true);
 namespace mushworld {
 #include "world_constants.h"
 #include "array_types.h"
+#include "database_types.h"
+struct NativeDatabaseMap : tDatabaseMap {
+    NativeDatabaseMap()=default;
+    NativeDatabaseMap(const NativeDatabaseMap &)=delete;
+    NativeDatabaseMap &operator=(const NativeDatabaseMap &)=delete;
+    ~NativeDatabaseMap(){for(auto &entry:*this){auto *db=entry.second;
+        if(db->pStmt)sqlite3_finalize(db->pStmt);
+        if(db->db)sqlite3_close(db->db);
+        delete db;}}
+};
 // Keep arrays alive through script finalizers, then release the remaining
 // original raw map values. ArrayDelete still owns explicit per-array deletion.
 struct NativeArrayMap : tStringMapOfMaps {
@@ -297,6 +308,8 @@ public:
     NativeArrayMap m_Arrays;
     tStringMapOfMaps &GetArrayMap(){return m_CurrentPlugin?m_CurrentPlugin->m_Arrays:m_Arrays;}
     #include "array_methods.h"
+    NativeDatabaseMap m_Databases;
+    #include "database_methods.h"
     void SetUpVariantString(NativeStringVariant &value,const CString &text){
         VariantClear(&value);value.vt=VT_BSTR;value.bstrVal=text;
     }

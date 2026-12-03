@@ -198,6 +198,20 @@ for name in array_names:
 chunks += [between('stdafx.h','#define SPACES ','// string find-and-replace'),
            between('Utilities.cpp','string GetWord (','// Takes a vector of strings'),
            '#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+array_methods+'\n#undef COleVariant\n#undef COleSafeArray\n']
+database_types=between('doc.h','// for SQLite databases','// case-independent (ci) string less_than')
+(out/'database_types.h').write_text('// Original database storage types.\n'+database_types)
+database_methods=read('scripting/methods/methods_database.cpp')
+database_methods=database_methods[database_methods.index('#define DATABASE_ERROR_ID_NOT_FOUND'):]
+database_names=re.findall(r'(?:long|BSTR|VARIANT) CMUSHclientDoc::(\w+)\(',database_methods)
+database_declarations=[]
+for name in database_names:
+    declaration=re.findall(r'afx_msg ((?:long|BSTR|VARIANT) '+name+r'\([^;]*\);)',read('doc.h'))
+    assert len(declaration)==1,name
+    database_declarations.append(declaration[0].replace('VARIANT','NativeStringVariant').replace('BSTR','CString'))
+(out/'database_methods.h').write_text('// Original doc.h declarations.\n'+'\n'.join(database_declarations)+'\n')
+database_methods=database_methods.replace('strResult.AllocSysString()','strResult').replace('"%I64d"','"%lld"').replace('strResult = p;', 'strResult = reinterpret_cast<const char *>(p);')
+database_methods=database_methods.replace('v = strResult;', 'SetUpVariantString(v,strResult);').replace('v.ChangeType (VT_NULL);','VariantClear(&v);v.vt=VT_NULL;').replace('v = iResult;', 'SetUpVariantLong(v,iResult);').replace('v = fResult;', 'SetUpVariantDouble(v,fResult);')
+chunks += ['#define BSTR CString\n#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+database_methods+'\n#undef COleVariant\n#undef COleSafeArray\n#undef BSTR\n']
 constructor='''
 WorldOptions::WorldOptions() {
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);

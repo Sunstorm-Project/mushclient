@@ -235,6 +235,18 @@ keys, numeric ordering, escaped delimiter/backslash roundtrips, table imports,
 cleanup, plugin isolation and both world/plugin finalizer access. Shared
 GetWord/StringToVector helpers remain the original implementations and now live
 in the document unit so array import and Lua function lookup use the same code.
+All 21 original document database APIs and Lua wrappers are connected to the
+bundled SQLite 3.50.1 engine. Canonical test/app recipes compile the original
+sqlite3_wrapper.c options (soundex, FTS3/parentheses, R-tree and URI support).
+Database IDs remain shared by a world and its plugins, as in the original.
+Native ownership retains handles through script/plugin finalization and closes
+outstanding statements/databases when the world is destroyed. Tests cover SQL
+row types, prepared/reset/finalize state, error codes, transactions, 64-bit row
+ID strings, disk reopen, plugin sharing, URI databases and bundled extensions.
+A focused host check reproduced an upstream failed-open handle leak (4,464 bytes
+after three attempts); closing that SQLite handle in the original error path
+returns usage to baseline. The same cleanup assertion passes on Solaris SPARC.
+A pending read cursor at world close also releases its lock for a new writer.
 Bundled-module checks exercise PCRE captures and failed matches, LPeg captures
 and complete-input grammar rejection, bit operations above bit 31, signed
 shifts, radix roundtrips, validation errors and `require` table identity.

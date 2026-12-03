@@ -76,7 +76,13 @@ names = ['Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'ArrayClear', 'ArrayCount', 'ArrayCreate', 'ArrayDelete', 'ArrayDeleteKey',
          'ArrayExists', 'ArrayExport', 'ArrayExportKeys', 'ArrayGet', 'ArrayGetFirstKey',
          'ArrayGetLastKey', 'ArrayImport', 'ArrayKeyExists', 'ArrayListAll',
-         'ArrayListKeys', 'ArrayListValues', 'ArrayList', 'ArraySet', 'ArraySize']
+         'ArrayListKeys', 'ArrayListValues', 'ArrayList', 'ArraySet', 'ArraySize',
+         'DatabaseOpen', 'DatabaseClose', 'DatabasePrepare', 'DatabaseFinalize',
+         'DatabaseColumns', 'DatabaseStep', 'DatabaseError', 'DatabaseColumnName',
+         'DatabaseColumnText', 'DatabaseColumnValue', 'DatabaseColumnType',
+         'DatabaseTotalChanges', 'DatabaseChanges', 'DatabaseLastInsertRowid',
+         'DatabaseList', 'DatabaseInfo', 'DatabaseExec', 'DatabaseColumnNames',
+         'DatabaseColumnValues', 'DatabaseGetField', 'DatabaseReset']
 wrappers = []
 entries = []
 for name in names:
@@ -109,6 +115,7 @@ bindings = [
     span('scripting/lua_methods.cpp', 'static int our_exit_function (', 'int DisableDLLs ('),
     'static int our_lua_debug_function(lua_State *L) { return luaL_error(L,"The native Lua debugger dialog is not available yet"); }',
     span('scripting/lua_methods.cpp', 'int DisableDLLs (', '  } // end of DisableDLLs') + '  } // end of DisableDLLs',
+    span('scripting/lua_methods.cpp', 'static void GetDatabaseColumnValue (', '  }  // end of GetDatabaseColumnValue')+'  }  // end of GetDatabaseColumnValue',
     *wrappers,
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
     'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{NULL,NULL}};',
