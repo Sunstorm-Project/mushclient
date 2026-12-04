@@ -676,6 +676,7 @@ public:
     #include "world-settings.inc"
     #include "input-settings.inc"
     #include "macro-settings.inc"
+    #include "list-filter.inc"
     #include "alias-settings.inc"
     #include "variable-settings.inc"
     #include "save-world.inc"

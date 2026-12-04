@@ -211,6 +211,48 @@ void aliasFile(Widget owner,bool save){
     catch(const std::exception &e){message(owner,e.what());}
 }
 
+static void aliasFilterInfo(lua_State *L,mushworld::CAlias *alias){
+    using namespace mushworld;
+    auto flag=[&](const char *name,bool value){lua_pushboolean(L,value);lua_setfield(L,-2,name);};
+    auto number=[&](const char *name,double value){lua_pushnumber(L,value);lua_setfield(L,-2,name);};
+    auto text=[&](const char *name,const string &value){lua_pushlstring(L,value.data(),value.size());lua_setfield(L,-2,name);};
+    flag("echo_alias",alias->bEchoAlias);
+    flag("enabled",alias->bEnabled);
+    flag("expand_variables",alias->bExpandVariables);
+    text("group",alias->strGroup.str());
+    flag("ignore_case",alias->bIgnoreCase);
+    flag("keep_evaluating",alias->bKeepEvaluating);
+    text("match",alias->name.str());
+    flag("menu",alias->bMenu);
+    text("name",alias->strLabel.str());
+    flag("omit_from_command_history",alias->bOmitFromCommandHistory);
+    flag("omit_from_log",alias->bOmitFromLog);
+    flag("omit_from_output",alias->bOmitFromOutput);
+    flag("one_shot",alias->bOneShot);
+    flag("regexp",alias->bRegexp);
+    text("script",alias->strProcedure.str());
+    text("send",alias->contents.str());
+    number("send_to",alias->iSendTo);
+    number("sequence",alias->iSequence);
+    number("user",alias->iUserOption);
+    text("variable",alias->strVariable.str());
+    number("invocation_count",alias->nInvocationCount);
+    number("times_matched",alias->nMatched);
+    flag("temporary",alias->bTemporary);
+    flag("included",alias->bIncluded);
+    if(time_t matched=alias->tWhenMatched.GetTime()){
+        char stamp[128];struct tm tm;
+        if(localtime_r(&matched,&tm)&&strftime(stamp,sizeof stamp,"%x %X",&tm))text("when_matched",stamp);
+    }
+    flag("script_valid",alias->dispid!=DISPID_UNKNOWN);
+    if(auto *rx=alias->regexp){
+        number("match_count",rx->m_iCount);text("last_match",rx->m_sTarget);
+        if(!rx->m_program)number("execution_error",rx->m_iExecutionError);
+        if(App.m_iCounterFrequency)number("execution_time",double(rx->iTimeTaken)/App.m_iCounterFrequency);
+        number("match_attempts",rx->m_iMatchAttempts);
+    }
+}
+
 void aliasSettings(){
     using namespace mushworld;
     if(!world)return;
@@ -223,19 +265,28 @@ void aliasSettings(){
     XtSetSensitive(defaults,!defaultAliasesFile.empty());
     Widget list=XmCreateScrolledList(box,const_cast<char*>("aliasList"),nullptr,0);
     XtVaSetValues(list,XmNvisibleItemCount,10,XmNwidth,500,XmNselectionPolicy,XmEXTENDED_SELECT,NULL);XtManageChild(list);
+    Widget filterRow=XtVaCreateManagedWidget("filterControls",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+    Widget filter=mapToggle(filterRow,"filter","Filter",false);
+    Widget summary=XtVaCreateManagedWidget("summary",xmLabelWidgetClass,filterRow,NULL);
     std::vector<string> keys;
     std::function<void()> sensitivity;
     auto refresh=[&](const string &selection){
         XmListDeleteAllItems(list);keys.clear();
+        std::vector<string> visible;
+        size_t hidden=filterList(visible,world->m_AliasMap,filter,world->m_strAliasesFilter,"Alias filter",aliasFilterInfo);
+        std::set<string> included(visible.begin(),visible.end());
         for(unsigned i=0;i<world->m_AliasArray.GetSize();++i){
             CAlias *item=world->m_AliasArray[i];
             auto found=world->m_AliasRevMap.find(item);if(found==world->m_AliasRevMap.end())continue;
+            if(!included.count(found->second))continue;
             keys.push_back(found->second);
             string row=std::to_string(item->iSequence)+"    "+item->name.str()+"    "+item->strLabel.str()+"    "+item->strGroup.str();
             XmString str=label(encoding(row,"UTF-8",nl_langinfo(CODESET)));XmListAddItemUnselected(list,str,0);XmStringFree(str);
             if(keys.back()==selection)XmListSelectPos(list,keys.size(),False);
         }
-        if(sensitivity)sensitivity();
+        string count=std::to_string(keys.size())+(keys.size()==1?" item.":" items.");
+        if(hidden)count+=" ("+std::to_string(hidden)+(hidden==1?" item":" items")+" hidden by filter)";
+        setLabel(summary,count);if(sensitivity)sensitivity();
     };
     auto selected=[&](){
         int *positions=nullptr,count=0;std::vector<string> selection;
@@ -284,11 +335,51 @@ void aliasSettings(){
     Widget loadButton=mapButton(row,"load","Load...",[&]{aliasFile(dialog,false);refresh("");});
     Widget saveButton=mapButton(row,"save","Save...",[&]{aliasFile(dialog,true);});
     auto invoke=[](Widget,XtPointer data,XtPointer){(*static_cast<std::function<void()>*>(data))();};
+    std::function<void()> reload=[&]{refresh("");};
+    XtAddCallback(filter,XmNvalueChangedCallback,invoke,&reload);
+    mapButton(filterRow,"editFilter","Edit filter...",[&]{
+        if(editListFilter(dialog,"aliasFilter","Edit alias filter",world->m_strAliasesFilter))refresh("");
+    });
+    Widget query=mapField(box,"findText","Find in aliases","");
+    mapButton(box,"findNext","Find Next",[&]{
+        CString needle=mapValue(query);needle.MakeLower();if(needle.IsEmpty())return;
+        auto items=selected();auto last=items.empty()?keys.end():std::find(keys.begin(),keys.end(),items.back());
+        size_t start=last==keys.end()?0:size_t(last-keys.begin()+1);
+        for(size_t n=0;n<keys.size();++n){
+            size_t index=(start+n)%keys.size();CAlias *item=nullptr;
+            if(!world->m_AliasMap.Lookup(keys[index].c_str(),item))continue;
+            CString text=item->name+"\t"+item->contents+"\t"+item->strLabel+"\t"+item->strGroup+"\t"+item->strProcedure;
+            text.MakeLower();
+            if(text.Find(needle)>=0){
+                XmListDeselectAllItems(list);XmListSelectPos(list,index+1,False);XmListSetPos(list,index+1);sensitivity();return;
+            }
+        }
+        message(dialog,"No matching alias.");
+    });
+    auto move=[&](int direction){
+        auto selection=selected();CAlias *item=nullptr;
+        if(selection.size()!=1||usesDefaultAliases()||!world->m_AliasMap.Lookup(selection.front().c_str(),item))return;
+        int sequence=item->iSequence,nearest=-1;bool same=false;
+        for(unsigned i=0;i<world->m_AliasArray.GetSize();++i){
+            auto *peer=world->m_AliasArray[i];if(peer==item)continue;
+            int n=peer->iSequence;
+            if(n==sequence)same=true;
+            else if(direction<0&&n<sequence)nearest=n;
+            else if(direction>0&&n>sequence&&nearest<0)nearest=n;
+        }
+        if(same)nearest=sequence+direction;
+        if(nearest<0||nearest>10000){message(dialog,direction<0?"Cannot move this alias up.":"Cannot move this alias down.");return;}
+        item->iSequence=nearest;item->nUpdateNumber=App.GetUniqueNumber();
+        world->SortAliases();world->SetModifiedFlag();refresh(selection.front());
+    };
+    Widget up=mapButton(filterRow,"up","Move Up",[&]{move(-1);});
+    Widget down=mapButton(filterRow,"down","Move Down",[&]{move(1);});
     std::function<void()> enabled=[&]{world->m_enable_aliases=XmToggleButtonGetState(enable);world->SetModifiedFlag();};
     sensitivity=[&]{
         bool local=!usesDefaultAliases();size_t count=selected().size();
         XtSetSensitive(addButton,local);XtSetSensitive(loadButton,local);
         XtSetSensitive(changeButton,local&&count==1);XtSetSensitive(remove,local&&count>0);
+        XtSetSensitive(up,local&&count==1);XtSetSensitive(down,local&&count==1);
         XtSetSensitive(copyButton,local&&count>0);XtSetSensitive(saveButton,!keys.empty());
     };
     XtAddCallback(list,XmNextendedSelectionCallback,invoke,&sensitivity);
