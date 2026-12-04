@@ -198,6 +198,9 @@ public:
     std::unique_ptr<CXMLparser> tree;
     std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
     CLineList completionLines;
+    string outputFindText;
+    long outputFindLine=0;
+    size_t outputFindOffset=0;
     int selectedOutputLine=-1;
     bool highlightOutputLine=false;
     int outputDispatchDepth=0;
@@ -326,7 +329,14 @@ public:
             XtAddEventHandler(pane,KeyPressMask,False,[](Widget,XtPointer data,XEvent *event,Boolean *dispatch){
                 auto *client=static_cast<Client*>(data);
                 const unsigned modifiers=event->xkey.state&(ControlMask|ShiftMask|Mod1Mask);
-                if(!client->world || XLookupKeysym(&event->xkey,0)!=XK_b)return;
+                if(!client->world)return;
+                const KeySym key=XLookupKeysym(&event->xkey,0);
+                if(key==XK_f && (modifiers==ControlMask || modifiers==(ControlMask|ShiftMask))){
+                    client->command(modifiers==ControlMask?mushmenu::ID_DISPLAY_FIND:mushmenu::ID_DISPLAY_FINDAGAIN);
+                    *dispatch=False;
+                    return;
+                }
+                if(key!=XK_b)return;
                 if(modifiers==ControlMask)client->command(mushmenu::ID_DISPLAY_GOTOBOOKMARK);
                 else if(modifiers==(ControlMask|ShiftMask))client->command(mushmenu::ID_DISPLAY_BOOKMARKSELECTION);
                 else return;
@@ -368,6 +378,7 @@ public:
     void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
     void clearOutputBuffer(){
+        outputFindLine=0;
         selectedOutputLine=-1;highlightOutputLine=false;
         lines.clear();telnet->ClearOutput();world->discardedOutputLines=0;
         pending.clear();top=previousCount=0;changed();
@@ -663,6 +674,7 @@ public:
         d.onConfirmScriptReload=[this](const CString &text){return confirmQuestion(text);};
         d.onScriptError=[this](const CString &text){if(world)world->ColourNote("white","red",text);};
         selectedOutputLine=-1;highlightOutputLine=false;
+        outputFindText.clear();outputFindLine=0;
         d.onBookmark=[this](long index,bool set){selectedOutputLine=index;highlightOutputLine=set;redraw();};
         d.outputLineAt=[this](long number){
             return size_t(number)<=lines.size()?lines[number-1].get():telnet->m_pCurrentLine;
@@ -841,7 +853,7 @@ public:
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
             case ID_REPEAT_LAST_COMMAND:case ID_DISPLAY_CLEAR_COMMAND_HISTORY:case ID_KEYS_NEXTCOMMAND:case ID_KEYS_PREVCOMMAND:enabled=world&&!world->commandView.m_msgList.IsEmpty();break;
             case ID_GAME_RESETALLTIMERS:enabled=world&&!world->m_TimerMap.IsEmpty();break;
-            case ID_INPUT_DISCARDQUEUEDCOMMANDS:enabled=world&&!world->m_QueuedCommandsList.IsEmpty();break;case ID_DISPLAY_BOOKMARKSELECTION:case ID_DISPLAY_GOTOBOOKMARK:enabled=world && world->GetLinesInBufferCount()>0;break;case ID_DISPLAY_CLEAR_OUTPUT:enabled=!lines.empty();break;}
+            case ID_INPUT_DISCARDQUEUEDCOMMANDS:enabled=world&&!world->m_QueuedCommandsList.IsEmpty();break;case ID_DISPLAY_FIND:enabled=bool(world);break;case ID_DISPLAY_FINDAGAIN:enabled=world&&!outputFindText.empty();break;case ID_DISPLAY_BOOKMARKSELECTION:case ID_DISPLAY_GOTOBOOKMARK:enabled=world && world->GetLinesInBufferCount()>0;break;case ID_DISPLAY_CLEAR_OUTPUT:enabled=!lines.empty();break;}
             for(Widget item:pair.second){XtSetSensitive(item,enabled);if(id==ID_CONNECTION_AUTOCONNECT)XmToggleButtonSetState(item,autoConnect,False);
                 if(id==ID_CONNECTION_RECONNECTONDISCONNECT)XmToggleButtonSetState(item,App.m_bReconnectOnLinkFailure,False);
                 if(id==ID_GAME_WRAPLINES)XmToggleButtonSetState(item,world&&world->m_wrap,False);
@@ -879,6 +891,53 @@ public:
             redraw();break;
         }
     }
+    void findOutputAgain(){
+        if(!world || outputFindText.empty())return;
+        const long count=world->GetLinesInBufferCount();
+        const long discarded=world->discardedOutputLines;
+        long index=std::max(1L,outputFindLine-discarded);
+        while(index<=count){
+            const long first=index;
+            string paragraph;
+            do {
+                CLine *line=world->GetOutputLine(index++);
+                paragraph.append(line->text,line->len);
+                if(line->hard_return)break;
+            }while(index<=count);
+            const size_t start=first+discarded==outputFindLine?outputFindOffset:0;
+            const size_t match=paragraph.find(outputFindText,start);
+            if(match==string::npos)continue;
+            outputFindLine=first+discarded;
+            outputFindOffset=match+outputFindText.size();
+            size_t column=match;
+            long row=first;
+            while(row+1<index && column>=world->GetOutputLine(row)->len){
+                column-=world->GetOutputLine(row)->len;
+                ++row;
+            }
+            selectedOutputLine=row-1;
+            highlightOutputLine=true;
+            if(selectedOutputLine<top || selectedOutputLine>=top+visibleRows){
+                top=std::max(0,selectedOutputLine-visibleRows/2);
+                outputPaused=true;
+                updateScroll();
+            }
+            redraw();
+            return;
+        }
+        outputFindLine=0;
+        message(shell,"Text not found in the output buffer.");
+    }
+    void findOutput(){
+        if(!world)return;
+        string initial=encoding(outputFindText,"UTF-8",nl_langinfo(CODESET));
+        prompt(shell,"Find in output",initial,[this](const string &query){
+            if(query.empty())return;
+            outputFindText=encoding(query,nl_langinfo(CODESET),"UTF-8");
+            outputFindLine=0;
+            findOutputAgain();refreshMenus();
+        });
+    }
     void scrollBy(int delta){top+=delta;updateScroll();redraw();}
     void showStatus(){if(XtIsManaged(status)){XtUnmanageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_FORM,NULL);}else{XtManageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,NULL);}}
     void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
@@ -914,6 +973,7 @@ public:
         case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:XmTextCopy(input,time);break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
+        case ID_DISPLAY_FIND:findOutput();break;case ID_DISPLAY_FINDAGAIN:findOutputAgain();break;
         case ID_DISPLAY_BOOKMARKSELECTION:toggleBookmark();break;case ID_DISPLAY_GOTOBOOKMARK:gotoBookmark();break;
         case ID_TEST_START:scrollBy(-1000000);break;case ID_TEST_END:scrollBy(1000000);break;case ID_TEST_PAGEUP:scrollBy(-visibleRows);break;case ID_TEST_PAGEDOWN:scrollBy(visibleRows);break;case ID_TEST_LINEUP:scrollBy(-1);break;case ID_TEST_LINEDOWN:scrollBy(1);break;
         case ID_DISPLAY_CLEAR_OUTPUT:question(shell,"Clear the output buffer?",[this]{clearOutputBuffer();});break;case ID_DISPLAY_NOCOMMANDECHO:document().m_display_my_input=!document().m_display_my_input;document().SetModifiedFlag();break;}
