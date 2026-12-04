@@ -211,6 +211,9 @@ public:
     struct OutputPosition {int row;size_t column;};
     std::optional<std::pair<OutputPosition,OutputPosition>> outputSelection;
     std::optional<OutputPosition> outputDragAnchor;
+    struct OutputLink {unsigned action;string command,hint;};
+    std::optional<OutputLink> pressedLink;
+    int linkPressX=0,linkPressY=0;
     XtIntervalId outputDragTimer=0;
     int outputDragX=0,outputDragY=0;
     int outputDispatchDepth=0;
@@ -340,7 +343,16 @@ public:
                     const bool released=event->type==ButtonRelease;
                     client->updateOutputDrag(released?event->xbutton.x:event->xmotion.x,
                                                   released?event->xbutton.y:event->xmotion.y);
-                    if(released)client->stopOutputDrag();
+                    if(released){
+                        auto pressed=client->pressedLink;
+                        auto link=client->outputLinkAt(event->xbutton.x,event->xbutton.y);
+                        client->stopOutputDrag();
+                        if(pressed && link && pressed->action==link->action && pressed->command==link->command &&
+                           std::abs(event->xbutton.x-client->linkPressX)<=3 &&
+                           std::abs(event->xbutton.y-client->linkPressY)<=3)
+                            client->activateOutputLink(*link);
+                    }else if(std::abs(event->xmotion.x-client->linkPressX)>3 ||
+                             std::abs(event->xmotion.y-client->linkPressY)>3)client->pressedLink.reset();
                     *dispatch=False;
                     return;
                 }
@@ -350,6 +362,8 @@ public:
                     *dispatch=False;
                 } else if(event->type==ButtonPress && event->xbutton.button==Button1 && client->world){
                     XmProcessTraversal(client->draw,XmTRAVERSE_CURRENT);
+                    client->pressedLink=client->outputLinkAt(event->xbutton.x,event->xbutton.y);
+                    client->linkPressX=event->xbutton.x;client->linkPressY=event->xbutton.y;
                     client->outputDragAnchor=client->outputPosition(event->xbutton.x,event->xbutton.y);
                     client->extendOutputSelection(event->xbutton.x,event->xbutton.y);
                     *dispatch=False;
@@ -1306,7 +1320,7 @@ public:
         }
         return strong?bold:normal;
     }
-    OutputPosition outputPosition(int x,int y){
+    OutputPosition outputPosition(int x,int y,bool glyph=false){
         const int count=total();
         if(!count)return {-1,0};
         const int row=std::clamp(top+y/lineHeight,0,count-1);
@@ -1323,7 +1337,7 @@ public:
                 while(end<run.text.size() && (run.text[end]&0xc0)==0x80)++end;
                 const string prefix=encoding(run.text.substr(0,end),"UTF-8",nl_langinfo(CODESET));
                 const int width=XmbTextEscapement(font,prefix.data(),prefix.size());
-                if(x<left+(previousWidth+width)/2)return {row,column+offset};
+                if(x<left+(glyph?width:(previousWidth+width)/2))return {row,column+offset};
                 previousWidth=width;
                 offset=end;
             }
@@ -1332,8 +1346,43 @@ public:
         }
         return {row,column};
     }
+    std::optional<OutputLink> outputLinkAt(int x,int y){
+        if(!world || x<2 || y<0 || y>=visibleRows*lineHeight)return {};
+        const auto point=outputPosition(x,y,true);
+        if(point.row<0 || point.row!=top+y/lineHeight)return {};
+        const CLine *line=world->GetOutputLine(point.row+1);
+        if(!line || point.column>=line->len)return {};
+        size_t offset=0;
+        for(POSITION pos=line->styleList.GetHeadPosition();pos;){
+            const CStyle *style=line->styleList.GetNext(pos);
+            offset+=style->iLength;
+            if(point.column>=offset)continue;
+            const unsigned action=style->iFlags&ACTIONTYPE;
+            if((action!=ACTION_SEND && action!=ACTION_PROMPT) || !style->pAction)return {};
+            const string command=style->pAction->m_strAction.str();
+            if(command.empty() || command.find("&text;")!=string::npos)return {};
+            return OutputLink{action,command,style->pAction->m_strHint.str()};
+        }
+        return {};
+    }
+    void activateOutputLink(const OutputLink &link){
+        if(!world || fd<0 || connecting)return;
+        const CString command(link.command.substr(0,link.command.find('|')).c_str());
+        if(command.IsEmpty())return;
+        const auto epoch=generation;
+        if(link.action==ACTION_PROMPT){
+            if(world->commandView.CheckTyping(world.get(),command) || epoch!=generation || !world)return;
+            world->commandView.SetCommand(command);
+        }else{
+            if(world->m_bHyperlinkAddsToCommandHistory)world->commandView.AddToCommandHistory(command);
+            world->SendMsg(command,world->m_bEchoHyperlinkInOutputWindow,false,world->LoggingInput());
+        }
+        if(epoch!=generation || !world)return;
+        if(world->m_bUnpauseOnSend && outputPaused)world->commandView.onUnpause();
+        XmProcessTraversal(input,XmTRAVERSE_CURRENT);
+    }
     void stopOutputDrag(){
-        outputDragAnchor.reset();
+        outputDragAnchor.reset();pressedLink.reset();
         if(outputDragTimer){XtRemoveTimeOut(outputDragTimer);outputDragTimer=0;}
     }
     void updateOutputDrag(int x,int y){
