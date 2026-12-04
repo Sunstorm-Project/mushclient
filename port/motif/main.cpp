@@ -200,6 +200,7 @@ public:
     std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
     CLineList completionLines;
     string outputFindText;
+    bool outputFindBackwards=false,outputFindCase=true,outputFindRegexp=false;
     long outputFindLine=0;
     size_t outputFindOffset=0;
     int selectedOutputLine=-1;
@@ -931,20 +932,49 @@ public:
         if(!world || outputFindText.empty())return;
         const long count=world->GetLinesInBufferCount();
         const long discarded=world->discardedOutputLines;
-        long index=std::max(1L,outputFindLine-discarded);
-        while(index<=count){
-            const long first=index;
+        CString pattern=outputFindText.c_str();
+        if(!outputFindRegexp){
+            std::string literal;
+            for(char c:outputFindText){
+                if(strchr(R"(\.^$|()[]{}*+?)",c))literal+='\\';
+                literal+=c;
+            }
+            pattern=literal.c_str();
+        }
+        std::unique_ptr<mushregexp::t_regexp> regex;
+        try {regex.reset(mushregexp::regcomp(pattern,(outputFindCase?0:PCRE_CASELESS)|(world->m_bUTF_8?PCRE_UTF8:0)));}
+        catch(CException *error){message(shell,error->what());error->Delete();return;}
+        const long previous=outputFindLine-discarded;
+        long cursor=previous>0 && previous<=count?previous:(outputFindBackwards?count:1);
+        while(cursor>=1 && cursor<=count){
+            long first=cursor;
+            while(first>1 && !world->GetOutputLine(first-1)->hard_return)--first;
+            long index=first;
             string paragraph;
             do {
                 CLine *line=world->GetOutputLine(index++);
                 paragraph.append(line->text,line->len);
                 if(line->hard_return)break;
             }while(index<=count);
-            const size_t start=first+discarded==outputFindLine?outputFindOffset:0;
-            const size_t match=paragraph.find(outputFindText,start);
+            cursor=outputFindBackwards?first-1:index;
+            size_t offset=!outputFindBackwards && first==previous?outputFindOffset:0;
+            size_t match=string::npos,end=0;
+            while(offset<=paragraph.size() && mushregexp::regexec(regex.get(),paragraph.c_str(),offset)){
+                const size_t begin=regex->m_vOffsets[0],finish=regex->m_vOffsets[1];
+                if(outputFindBackwards && first==previous && begin>=outputFindOffset)break;
+                match=begin;
+                end=finish;
+                if(!outputFindBackwards)break;
+                offset=begin+1;
+                while(world->m_bUTF_8 && offset<paragraph.size() && (paragraph[offset]&0xc0)==0x80)++offset;
+            }
             if(match==string::npos)continue;
             outputFindLine=first+discarded;
-            outputFindOffset=match+outputFindText.size();
+            outputFindOffset=outputFindBackwards?match:end;
+            if(!outputFindBackwards && end==match){
+                ++outputFindOffset;
+                while(world->m_bUTF_8 && outputFindOffset<paragraph.size() && (paragraph[outputFindOffset]&0xc0)==0x80)++outputFindOffset;
+            }
             auto position=[&](size_t column){
                 long row=first;
                 while(row+1<index && column>=world->GetOutputLine(row)->len){
@@ -953,7 +983,7 @@ public:
                 }
                 return OutputPosition{int(row)-1,column};
             };
-            outputMatch=std::make_pair(position(match),position(outputFindOffset));
+            outputMatch=std::make_pair(position(match),position(end));
             selectedOutputLine=outputMatch->first.row;
             highlightOutputLine=false;
             if(selectedOutputLine<top || selectedOutputLine>=top+visibleRows){
@@ -969,13 +999,42 @@ public:
     }
     void findOutput(){
         if(!world)return;
-        string initial=encoding(outputFindText,"UTF-8",nl_langinfo(CODESET));
-        prompt(shell,"Find in output",initial,[this](const string &query){
-            if(query.empty())return;
-            outputFindText=encoding(query,nl_langinfo(CODESET),"UTF-8");
-            outputFindLine=0;
-            findOutputAgain();refreshMenus();
-        });
+        Widget dialog=XmCreatePromptDialog(shell,const_cast<char*>("prompt"),NULL,0);
+        XmString caption=label("Find in output");
+        XtVaSetValues(dialog,XmNselectionLabelString,caption,NULL);
+        XmStringFree(caption);
+        Widget text=XmSelectionBoxGetChild(dialog,XmDIALOG_TEXT);
+        setText(text,encoding(outputFindText,"UTF-8",nl_langinfo(CODESET)));
+        inheritFont(text,true);
+        Widget options=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,dialog,NULL);
+        auto toggle=[&](const char *name,const char *title,bool checked){
+            XmString caption=label(title);
+            Widget item=XtVaCreateManagedWidget(name,xmToggleButtonWidgetClass,options,
+                XmNlabelString,caption,XmNset,checked,NULL);
+            XmStringFree(caption);
+            inheritFont(item);
+        };
+        toggle("matchCase","Match case",outputFindCase);
+        toggle("regexp","Regular expression",outputFindRegexp);
+        toggle("backwards","Search backwards",outputFindBackwards);
+        XtUnmanageChild(XmSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+        XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer data,XtPointer){
+            auto *client=static_cast<Client*>(data);
+            string query=getText(XmSelectionBoxGetChild(w,XmDIALOG_TEXT));
+            if(!query.empty()){
+                auto checked=[&](const char *name){return XmToggleButtonGetState(XtNameToWidget(w,name));};
+                client->outputFindCase=checked("*matchCase");
+                client->outputFindRegexp=checked("*regexp");
+                client->outputFindBackwards=checked("*backwards");
+                client->outputFindText=encoding(query,nl_langinfo(CODESET),"UTF-8");
+                client->outputFindLine=0;
+            }
+            XtDestroyWidget(w);
+            if(!query.empty()){client->findOutputAgain();client->refreshMenus();}
+        },this);
+        XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},nullptr);
+        styleDialog(dialog,"Find in output");
+        XtManageChild(dialog);
     }
     void scrollBy(int delta){top+=delta;updateScroll();redraw();}
     void showStatus(){if(XtIsManaged(status)){XtUnmanageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_FORM,NULL);}else{XtManageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,NULL);}}
