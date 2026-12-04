@@ -63,11 +63,22 @@ void startupListDialog(){
     };
     mapButton(row,"up","Move Up",[&]{move(-1);});
     mapButton(row,"down","Move Down",[&]{move(1);});
+    Widget macros=mapField(box,"defaultMacrosFile","Default macros file",defaultMacrosFile);
+    mapButton(box,"chooseMacros","Choose macro set...",[&]{
+        Widget picker=XmCreateFileSelectionDialog(dialog,const_cast<char*>("chooseMacrosFile"),nullptr,0);
+        XmString pattern=label("*.mcm");XtVaSetValues(picker,XmNpattern,pattern,NULL);XmStringFree(pattern);
+        XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
+        styleDialog(picker,"Default Macros File");
+        if(dialogAccepted(picker))setText(macros,getText(XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT)));
+        XtDestroyWidget(picker);
+    });
     styleDialog(dialog,"Global Preferences");
     while(dialogAccepted(dialog)){
         string value;
         for(const string &path:paths){if(!value.empty())value+='*';value+=path;}
-        if(!savePreference("WorldList",value))continue;
+        string macroPath=mapValue(macros).str();
+        if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath}}))continue;
+        defaultMacrosFile=macroPath;
         startupWorlds=value;
         if(windows)for(auto &client:windows->clients)client->startupWorlds=value;
         break;

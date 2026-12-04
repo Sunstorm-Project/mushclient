@@ -1,3 +1,22 @@
+bool loadMacroSet(Widget owner,const string &path){
+    using namespace mushworld;
+    try{
+        CFile file(path.c_str(),CFile::modeRead);
+        CArchive in(&file,CArchive::load);
+        if(!IsArchiveXML(in)){message(owner,"File does not have a valid MUSHclient XML signature.");return false;}
+        CString before[MACRO_COUNT];unsigned short types[MACRO_COUNT];
+        std::copy_n(world->m_macros,MACRO_COUNT,before);std::copy_n(world->m_macro_type,MACRO_COUNT,types);
+        try{world->Load_World_XML(in,XML_MACROS|XML_NO_PLUGINS|XML_IMPORT_MAIN_FILE_ONLY);}
+        catch(...){
+            std::copy_n(before,MACRO_COUNT,world->m_macros);std::copy_n(types,MACRO_COUNT,world->m_macro_type);throw;
+        }
+        return true;
+    }catch(CException *e){message(owner,e->what());e->Delete();}
+    catch(const std::exception &e){message(owner,e.what());}
+    return false;
+}
+
+bool usesDefaultMacros() const{return world && world->m_bUseDefaultMacros && !defaultMacrosFile.empty();}
 bool macroFile(Widget owner,bool save){
     using namespace mushworld;
     Widget picker=XmCreateFileSelectionDialog(owner,const_cast<char*>("macroFile"),nullptr,0);
@@ -22,15 +41,7 @@ bool macroFile(Widget owner,bool save){
             CArchive out;world->Save_World_XML(out,XML_MACROS);
             writeArchive(target,out.str(),exists,previous);
         }else{
-            CFile file(path.c_str(),CFile::modeRead);
-            CArchive in(&file,CArchive::load);
-            if(!IsArchiveXML(in)){message(owner,"File does not have a valid MUSHclient XML signature.");return false;}
-            CString before[MACRO_COUNT];unsigned short types[MACRO_COUNT];
-            std::copy_n(world->m_macros,MACRO_COUNT,before);std::copy_n(world->m_macro_type,MACRO_COUNT,types);
-            try{world->Load_World_XML(in,XML_MACROS|XML_NO_PLUGINS|XML_IMPORT_MAIN_FILE_ONLY);}
-            catch(...){
-                std::copy_n(before,MACRO_COUNT,world->m_macros);std::copy_n(types,MACRO_COUNT,world->m_macro_type);throw;
-            }
+            if(!loadMacroSet(owner,path))return false;
             world->SetModifiedFlag();
         }
         return true;
@@ -93,15 +104,29 @@ void macroSettings(){
     };
     XtAddCallback(list,XmNbrowseSelectionCallback,change,&select);
     Widget files=XtVaCreateManagedWidget("files",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
-    mapButton(files,"load","Load...",[&]{if(macroFile(dialog,false))reload();});
+    Widget load=mapButton(files,"load","Load...",[&]{if(macroFile(dialog,false))reload();});
     mapButton(files,"save","Save...",[&]{macroFile(dialog,true);});
+    Widget defaults=mapToggle(box,"useDefaultMacros","Override with default macros",world->m_bUseDefaultMacros);
+    XtSetSensitive(defaults,!defaultMacrosFile.empty());
+    std::function<void()> sensitivity=[&]{
+        bool editable=defaultMacrosFile.empty()||!XmToggleButtonGetState(defaults);
+        XtSetSensitive(text,editable);XtSetSensitive(radio,editable);XtSetSensitive(load,editable);
+    };
+    auto toggle=[](Widget,XtPointer data,XtPointer){(*static_cast<std::function<void()>*>(data))();};
+    XtAddCallback(defaults,XmNvalueChangedCallback,toggle,&sensitivity);sensitivity();
     styleDialog(dialog,"Macros");
-    if(dialogAccepted(dialog)){
+    while(dialogAccepted(dialog)){
+        bool use=XmToggleButtonGetState(defaults);
+        if(use && !world->m_bUseDefaultMacros &&
+           !confirmQuestion("Override this world's macros with the default set next time you open it?",true))continue;
+        if(use!=world->m_bUseDefaultMacros){world->m_bUseDefaultMacros=use;world->SetModifiedFlag();}
         remember();
         if(!std::equal(values,values+MACRO_COUNT,world->m_macros)||!std::equal(types,types+MACRO_COUNT,world->m_macro_type)){
             std::copy_n(values,MACRO_COUNT,world->m_macros);std::copy_n(types,MACRO_COUNT,world->m_macro_type);
             world->SetModifiedFlag();
         }
+        break;
     }
+    XtRemoveCallback(defaults,XmNvalueChangedCallback,toggle,&sensitivity);
     XtRemoveCallback(list,XmNbrowseSelectionCallback,change,&select);XtDestroyWidget(dialog);
 }
