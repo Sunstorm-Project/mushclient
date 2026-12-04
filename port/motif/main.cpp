@@ -201,6 +201,7 @@ public:
     std::unique_ptr<OutputColours> outputColours;
     bool autoConnect=true;
     bool outputPaused=false;
+    bool shellFocused=false;
     int top=0,previousCount=0,visibleRows=1,lineHeight=16,ascent=12;
     int fd=-1;bool connecting=false,running=true,closePending=false,fullscreen=false,inputWrite=false;unsigned long generation=0;
     XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0,timerWatch=0;int queueRate=0;
@@ -228,6 +229,11 @@ public:
             XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,360,NULL);
         initializeShell();
     }
+    void syncActiveView(Widget pane){
+        if(!world)return;
+        world->m_pActiveOutputView=shellFocused && pane==draw ? draw : nullptr;
+        world->m_pActiveCommandView=shellFocused && pane!=draw ? input : nullptr;
+    }
     void initializeShell(){
         display=XtDisplay(shell);
         form=XtVaCreateManagedWidget("main",xmFormWidgetClass,shell,NULL);
@@ -237,9 +243,18 @@ public:
         miniDrawing=std::make_unique<XMiniDrawing>(display,XtWindow(draw));
         outputColours.reset(new OutputColours(display,outputAttributes));
         XtAddEventHandler(shell,FocusChangeMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
-            if(event->xfocus.detail!=NotifyInferior && event->xfocus.mode==NotifyNormal)
-                static_cast<Client*>(data)->frameSound.setFocused(event->type==FocusIn);
+            if(event->xfocus.detail==NotifyInferior || event->xfocus.mode!=NotifyNormal)return;
+            auto *client=static_cast<Client*>(data);
+            client->shellFocused=event->type==FocusIn;
+            client->syncActiveView(XmGetFocusWidget(client->shell));
+            client->frameSound.setFocused(client->shellFocused);
         },this);
+        for(Widget pane : {draw,input}){
+            XtAddEventHandler(pane,FocusChangeMask,False,[](Widget w,XtPointer data,XEvent *event,Boolean*){
+                if(event->type==FocusIn && event->xfocus.mode==NotifyNormal)
+                    static_cast<Client*>(data)->syncActiveView(w);
+            },this);
+        }
         Atom close=XmInternAtom(display,const_cast<char*>("WM_DELETE_WINDOW"),False);
         XmAddWMProtocolCallback(shell,close,[](Widget,XtPointer p,XtPointer){auto *app=static_cast<Client*>(p);app->requestWorldClose([app]{app->running=false;});},this);
         XtVaSetValues(shell,XmNdeleteResponse,XmDO_NOTHING,NULL);
@@ -571,6 +586,7 @@ public:
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
     }
     void bind(){outputPaused=false;auto &d=*world; bindGraphics(d);
+        syncActiveView(shell ? XmGetFocusWidget(shell) : nullptr);
         miniPointer=MiniPointer{};updateHotspotFeedback();
         d.onHotspotAdded=[this](mushworld::CMiniWindow &mw,const char *id){miniPointer.added(*world,mw,id);};
         bindSound(d);bindProtocol();
