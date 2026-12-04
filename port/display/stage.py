@@ -92,7 +92,7 @@ mxp_modes=between('mxp/mxpMode.cpp','  // close open tags','  } // end of CMUSHc
 # their saved style independently of the lifetime of a delivered line.
 types=between('OtherTypes.h','class CArgument :','/////////////////////////////////////////////////////////////////////////////')
 types+=between('OtherTypes.h','class CActiveTag :','// for storing map directions')
-types=types.replace('  bool    bSecure;', '  unsigned short flags; COLORREF fore,back; long firstLine; CAction *marker=nullptr;\n  ~CActiveTag(){if(marker)marker->Release();}\n  bool    bSecure;')
+types=types.replace('  bool    bSecure;', '  unsigned short flags; COLORREF fore,back; long firstLine; CAction *marker=nullptr,*priorAction=nullptr,*link=nullptr;\n  ~CActiveTag(){if(marker)marker->Release();if(priorAction)priorAction->Release();if(link)link->Release();}\n  bool    bSecure;')
 (out/'mxp_types.inc').write_text(types)
 tags=between('mxp/mxp.h','// MXP actions','// structure for loading colours')
 tags+=between('mxp/mxpinit.cpp','tMXP_element MXP_elements []','  };')+'  };\n'
@@ -118,6 +118,7 @@ paragraph_layout=paragraph_layout.replace('last_space != (m_pCurrentLine->len - 
 paragraph_layout=paragraph_layout.replace('last_space == (m_pCurrentLine->len - 1)','trailingSpace')
 (out/'mxp_paragraph.inc').write_text(paragraph_layout)
 effects=between('mxp/mxpOpenAtomic.cpp','    // temporarily make headlines','    case MXP_ACTION_SEND:')
+effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_SEND:', '    case MXP_ACTION_FONT:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_FONT:', '    case MXP_ACTION_VERSION:')
 effects+=between('mxp/mxpOpenAtomic.cpp','     case MXP_ACTION_UL:', '    // pueblo tags')
 (out/'mxp_layout_close.inc').write_text(between('mxp/mxpCloseAtomic.cpp','    case MXP_ACTION_P:', '    case MXP_ACTION_PRE:') +

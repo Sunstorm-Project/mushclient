@@ -323,6 +323,8 @@ public:
     void MXP_CloseAllTags();
     std::function<void(long,CLineList &)> retainedMxpLines;
     std::function<void(const CString &,const CString &)> onMxpCloseTag,onMxpVariable;
+    bool m_bUnderlineHyperlinks=true,m_bUseCustomLinkColour=true;
+    COLORREF m_iHyperlinkColour=RGB(0,128,255);
     void RestoreMxpStyle(const CActiveTag &);
     bool BuildArgumentList(CArgumentList &,CString);
     void OpenMxpFormat(CString,bool);

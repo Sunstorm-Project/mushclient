@@ -96,11 +96,39 @@ static void testTerminalControls(){
             throw std::runtime_error("Received tab, bell, CR overwrite or CRLF at split "+std::to_string(split));
     }
 }
+static void testMxpLinks(){
+    CMUSHclientDoc doc;doc.EnableDisplay();doc.MXP_On();
+    std::vector<std::unique_ptr<CLine>> lines;
+    doc.onDisplayLine=[&](std::unique_ptr<CLine> line){lines.push_back(std::move(line));};
+    doc.retainedMxpLines=[&](long first,CLineList &buffer){
+        for(auto &line:lines)if(line->m_nLineNumber>=first)buffer.AddTail(line.get());
+    };
+    const std::string wire="\x1b[6z<send href='look &text;' hint='See &text;'><b>gate</b></send>."
+        "<send prompt>say </send><a href='https://example.invalid/'>help</a>\r\n";
+    for(char byte:wire)doc.Receive(&byte,1);
+    if(lines.size()!=1)throw std::runtime_error("MXP links: missing display line");
+    const auto &line=*lines[0];
+    std::vector<unsigned> actions;
+    for(POSITION pos=line.styleList.GetHeadPosition();pos;){
+        const CStyle *style=line.styleList.GetNext(pos);
+        if(!style->iLength)continue;
+        actions.push_back(style->iFlags&ACTIONTYPE);
+        if(actions.back()==ACTION_SEND &&
+           (!style->pAction || style->pAction->m_strAction!="look gate" || style->pAction->m_strHint!="See gate" || !(style->iFlags&HILITE)))
+            throw std::runtime_error("MXP SEND action, hint, or nested bold");
+        if(actions.back()==ACTION_PROMPT && (!style->pAction || style->pAction->m_strAction!="say "))
+            throw std::runtime_error("MXP PROMPT uses visible text");
+        if(actions.back()==ACTION_HYPERLINK && (!style->pAction || style->pAction->m_strAction!="https://example.invalid/"))
+            throw std::runtime_error("MXP A action");
+    }
+    if(actions!=std::vector<unsigned>{ACTION_SEND,ACTION_NONE,ACTION_PROMPT,ACTION_HYPERLINK})
+        throw std::runtime_error("MXP action boundaries");
+}
 int main() {
 #if defined(__sun)
     sst_sol7_run_init_array();
 #endif
-    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();testTerminalControls();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
+    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();testMxpLinks();testTerminalControls();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD

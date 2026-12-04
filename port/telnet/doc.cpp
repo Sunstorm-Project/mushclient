@@ -243,6 +243,11 @@ void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
     if(opening){
         CLineList &m_LineList=buffer;
 #include "mxp_capture.inc"
+        if(saved.link){
+            if(saved.link->m_strAction.IsEmpty())saved.link->m_strAction=strText;
+            else saved.link->m_strAction.Replace("&text;",strText);
+            saved.link->m_strHint.Replace("&text;",strText);
+        }
         opening->styleList.RemoveAt(markerPos);
         delete pStyle;
         if(onMxpCloseTag)onMxpCloseTag(saved.strName,strText);
@@ -262,7 +267,7 @@ void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
 #include "mxp_layout_close.inc"
         }
     }
-    RememberStyle(AddStyle(saved.flags,saved.fore,saved.back,0,nullptr));
+    RememberStyle(AddStyle(saved.flags,saved.fore,saved.back,0,saved.priorAction));
 }
 
 static bool handlesMxpAction(int action){
@@ -272,6 +277,7 @@ static bool handlesMxpAction(int action){
     case MXP_ACTION_H1:case MXP_ACTION_H2:case MXP_ACTION_H3:case MXP_ACTION_H4:
     case MXP_ACTION_H5:case MXP_ACTION_H6:case MXP_ACTION_BR:case MXP_ACTION_RESET:
     case MXP_ACTION_P:case MXP_ACTION_OL:case MXP_ACTION_UL:case MXP_ACTION_LI:
+    case MXP_ACTION_SEND:case MXP_ACTION_HYPERLINK:
     case MXP_ACTION_HR:case MXP_ACTION_VAR:case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
     default:return false;
     }
@@ -288,6 +294,11 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
     CStyle *prior=m_pCurrentLine->styleList.GetTail();
     const auto flags=prior->iFlags&STYLE_BITS;
     const COLORREF fore=prior->iForeColour,back=prior->iBackColour;
+    CAction *priorAction=prior->pAction;
+    if(priorAction)priorAction->AddRef();
+    auto releaseAction=[](CAction *action){action->Release();};
+    std::unique_ptr<CAction,decltype(releaseAction)> keepPrior(priorAction,releaseAction);
+    CActiveTag *active=nullptr;
     if(!(tag->iFlags&TAG_COMMAND)){
         auto saved=std::make_unique<CActiveTag>();
         saved->strName=name;saved->bSecure=secure;saved->bNoReset=(tag->iFlags&TAG_NO_RESET)!=0;
@@ -295,9 +306,12 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
         saved->firstLine=m_pCurrentLine->m_nLineNumber;
         saved->marker=new CAction(name);saved->marker->AddRef();
         AddStyle(flags|START_TAG,fore,back,0,saved->marker);
+        saved->priorAction=priorAction;
+        if(priorAction)priorAction->AddRef();
+        active=saved.get();
         m_ActiveTagList.AddTail(saved.get());saved.release();
     }
-    CStyle *pStyle=AddStyle(flags,fore,back,0,nullptr);
+    CStyle *pStyle=AddStyle(flags,fore,back,0,priorAction);
     if(onMxpOpenTag && name!="afk"){
         CString strArgument;
 #include "mxp_callback_arguments.inc"
@@ -308,12 +322,19 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
     }
     if(!handlesMxpAction(tag->iAction)){MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,name);return;}
     COLORREF colour1,colour2;GetStyleRGB(pStyle,colour1,colour2);
-    CString strArgument,strVariable;
+    CString strArgument,strVariable,strAction,strHint;
     auto SetColour=[this](const CString &colour,COLORREF &value){
         return resolveMxpColour?resolveMxpColour(colour,value):!colour.IsEmpty();
     };
     switch(tag->iAction){
 #include "mxp_format_effects.inc"
+    }
+    if(active && (tag->iAction==MXP_ACTION_SEND || tag->iAction==MXP_ACTION_HYPERLINK)){
+        auto *action=new CAction(strAction);
+        action->m_strHint=strHint;
+        action->AddRef();active->link=action;
+        if(pStyle->pAction)pStyle->pAction->Release();
+        action->AddRef();pStyle->pAction=action;
     }
     if(!strVariable.IsEmpty())m_ActiveTagList.GetTail()->marker->m_strVariable=strVariable;
     RememberStyle(m_pCurrentLine->styleList.GetTail());
@@ -366,6 +387,12 @@ void CMUSHclientDoc::StartNewLine(bool hardReturn,int flags) {
     ++m_total_lines;
     currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
     m_pCurrentLine=currentLine.get();m_pCurrentLine->flags=flags;
+    CStyle *prior=readyLines.back()->styleList.GetTail();
+    if(hardReturn && !(flags&NOTE_OR_COMMAND) && (m_iFlags&ACTIONTYPE) && prior && prior->pAction){
+        auto *style=m_pCurrentLine->styleList.GetTail();
+        style->pAction=prior->pAction;
+        style->pAction->AddRef();
+    }
 }
 void CMUSHclientDoc::DispatchDisplayLines(){
     // The original AddToLine has finished moving styles before this notification.
