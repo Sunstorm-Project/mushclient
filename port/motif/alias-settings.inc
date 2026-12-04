@@ -1,3 +1,19 @@
+Widget sendDestination(Widget options,unsigned initial,std::vector<Widget> &choices){
+    using namespace mushworld;
+    Widget pane=XmCreatePulldownMenu(options,const_cast<char*>("destinations"),nullptr,0);
+    Widget dest=XmCreateOptionMenu(options,const_cast<char*>("sendTo"),nullptr,0);
+    const char *destinations[]={"World","Command","Output","Status","Notepad (new)","Notepad (append)","Log file","Notepad (replace)","Command queue","Variable","Execute","Speedwalk","Script","Immediate","Script (after omit)"};
+    static_assert(sizeof(destinations)/sizeof(*destinations)==eSendToLast,"send destinations");
+
+    for(const char *caption:destinations){
+        Widget choice=XtVaCreateManagedWidget("destination",xmPushButtonWidgetClass,pane,NULL);
+        setLabel(choice,caption);choices.push_back(choice);
+    }
+    XtVaSetValues(dest,XmNsubMenuId,pane,XmNmenuHistory,choices.at(initial<choices.size()?initial:0),NULL);
+    setLabel(XmOptionLabelGadget(dest),"Send to");XtManageChild(dest);
+    return dest;
+}
+
 // Edit a world alias in place so its match history and plugin-wizard selection survive.
 string editAlias(Widget owner,const string &key){
     using namespace mushworld;
@@ -26,17 +42,8 @@ string editAlias(Widget owner,const string &key){
     Widget variable=mapField(fields,"variable","Variable",item->strVariable.str());
     Widget sequence=mapField(options,"sequence","Sequence",std::to_string(item->iSequence));
     XtVaSetValues(sequence,XmNcolumns,8,NULL);
-    Widget pane=XmCreatePulldownMenu(options,const_cast<char*>("destinations"),nullptr,0);
-    Widget dest=XmCreateOptionMenu(options,const_cast<char*>("sendTo"),nullptr,0);
-    const char *destinations[]={"World","Command","Output","Status","Notepad (new)","Notepad (append)","Log file","Notepad (replace)","Command queue","Variable","Execute","Speedwalk","Script","Immediate","Script (after omit)"};
-    static_assert(sizeof(destinations)/sizeof(*destinations)==eSendToLast,"alias destinations");
     std::vector<Widget> choices;
-    for(const char *caption:destinations){
-        Widget choice=XtVaCreateManagedWidget("destination",xmPushButtonWidgetClass,pane,NULL);
-        setLabel(choice,caption);choices.push_back(choice);
-    }
-    XtVaSetValues(dest,XmNsubMenuId,pane,XmNmenuHistory,choices.at(item->iSendTo<choices.size()?item->iSendTo:0),NULL);
-    setLabel(XmOptionLabelGadget(dest),"Send to");XtManageChild(dest);
+    Widget dest=sendDestination(options,item->iSendTo,choices);
     std::vector<std::function<bool(CAlias &,bool)>> flags;
     auto toggle=[&](const char *id,const char *caption,auto member){
         Widget w=mapToggle(options,id,caption,item->*member);
