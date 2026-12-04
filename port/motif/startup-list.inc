@@ -63,22 +63,27 @@ void startupListDialog(){
     };
     mapButton(row,"up","Move Up",[&]{move(-1);});
     mapButton(row,"down","Move Down",[&]{move(1);});
+    auto defaultFile=[&](Widget field,const char *button,const char *caption,const char *pickerName,const char *glob,const char *title){
+        mapButton(box,button,caption,[&,field,pickerName,glob,title]{
+            Widget picker=XmCreateFileSelectionDialog(dialog,const_cast<char*>(pickerName),nullptr,0);
+            XmString pattern=label(glob);XtVaSetValues(picker,XmNpattern,pattern,NULL);XmStringFree(pattern);
+            XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
+            styleDialog(picker,title);
+            if(dialogAccepted(picker))setText(field,getText(XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT)));
+            XtDestroyWidget(picker);
+        });
+    };
     Widget macros=mapField(box,"defaultMacrosFile","Default macros file",defaultMacrosFile);
-    mapButton(box,"chooseMacros","Choose macro set...",[&]{
-        Widget picker=XmCreateFileSelectionDialog(dialog,const_cast<char*>("chooseMacrosFile"),nullptr,0);
-        XmString pattern=label("*.mcm");XtVaSetValues(picker,XmNpattern,pattern,NULL);XmStringFree(pattern);
-        XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
-        styleDialog(picker,"Default Macros File");
-        if(dialogAccepted(picker))setText(macros,getText(XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT)));
-        XtDestroyWidget(picker);
-    });
+    defaultFile(macros,"chooseMacros","Choose macro set...","chooseMacrosFile","*.mcm","Default Macros File");
+    Widget aliases=mapField(box,"defaultAliasesFile","Default aliases file",defaultAliasesFile);
+    defaultFile(aliases,"chooseAliases","Choose alias set...","chooseAliasesFile","*.mca","Default Aliases File");
     styleDialog(dialog,"Global Preferences");
     while(dialogAccepted(dialog)){
         string value;
         for(const string &path:paths){if(!value.empty())value+='*';value+=path;}
-        string macroPath=mapValue(macros).str();
-        if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath}}))continue;
-        defaultMacrosFile=macroPath;
+        string macroPath=mapValue(macros).str(),aliasPath=mapValue(aliases).str();
+        if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath}}))continue;
+        defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;
         startupWorlds=value;
         if(windows)for(auto &client:windows->clients)client->startupWorlds=value;
         break;

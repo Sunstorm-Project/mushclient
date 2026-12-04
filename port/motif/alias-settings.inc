@@ -136,6 +136,81 @@ string editAlias(Widget owner,const string &key){
     XtDestroyWidget(dialog);return result;
 }
 
+bool importAliasSet(mushworld::CArchive &in,bool replace,bool paste,bool markModified=true){
+    using namespace mushworld;
+    CAliasMap previous;
+    if(replace){
+        for(unsigned i=0;i<world->m_AliasArray.GetSize();++i){
+            if(world->m_AliasArray[i]->bExecutingScript)ThrowErrorException("An alias is executing and cannot be replaced.");
+        }
+        std::swap(previous,world->m_AliasMap);
+        world->SortAliases();
+    }else previous=world->m_AliasMap;
+    unsigned count=0;
+    try{
+        count=world->Load_World_XML(in,XML_ALIASES|XML_NO_PLUGINS|XML_IMPORT_MAIN_FILE_ONLY|(paste?XML_PASTE_DUPLICATE:0));
+    }catch(...){
+        // Merge keeps existing objects. Release only newly imported aliases on rollback.
+        CString key;CAlias *item=nullptr,*old=nullptr;
+        for(POSITION pos=world->m_AliasMap.GetStartPosition();pos;){
+            world->m_AliasMap.GetNextAssoc(pos,key,item);
+            if(replace||!previous.Lookup(key,old))delete item;
+        }
+        std::swap(previous,world->m_AliasMap);world->SortAliases();throw;
+    }
+    bool changed=count||(replace&&!previous.IsEmpty());
+    if(replace){DELETE_MAP(previous,CAlias);}
+    if(changed){
+        world->SortAliases();if(markModified)world->SetModifiedFlag();
+        if(world->m_ScriptEngine)world->FindAllEntryPoints();
+    }
+    return changed;
+}
+
+bool usesDefaultAliases() const{return world&&world->m_bUseDefaultAliases&&!defaultAliasesFile.empty();}
+
+void loadAliasSet(Widget owner,const string &path,bool replace,bool markModified){
+    using namespace mushworld;
+    try{
+        CFile file(path.c_str(),CFile::modeRead);CArchive in(&file,CArchive::load);
+        if(!IsArchiveXML(in)){message(owner,"File does not have a valid MUSHclient XML signature.");return;}
+        importAliasSet(in,replace,false,markModified);
+    }catch(CException *e){message(owner,e->what());e->Delete();}
+    catch(const std::exception &e){message(owner,e.what());}
+}
+
+void aliasFile(Widget owner,bool save){
+    using namespace mushworld;
+    const char *title=save?"Save Aliases":"Load Aliases";
+    Widget picker=XmCreateFileSelectionDialog(owner,const_cast<char*>("aliasFile"),nullptr,0);
+    XmString pattern=label("*.mca");XtVaSetValues(picker,XmNpattern,pattern,NULL);XmStringFree(pattern);
+    XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
+    Widget replace=nullptr;
+    if(save){
+        string name=world->m_mush_name.str();
+        name.erase(std::remove_if(name.begin(),name.end(),[](char c){return strchr("<>\"|?:#%;/\\",c)!=nullptr;}),name.end());
+        setText(XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT),name+" aliases.mca");
+    }else if(!world->m_AliasMap.IsEmpty()){
+        Widget mode=XmCreateRadioBox(picker,const_cast<char*>("loadMode"),nullptr,0);
+        replace=mapToggle(mode,"replace","Replace existing aliases",true);
+        mapToggle(mode,"merge","Add to existing aliases",false);XtManageChild(mode);
+    }
+    styleDialog(picker,title);bool accepted=dialogAccepted(picker);
+    string path=getText(XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT));
+    bool replaceExisting=replace&&XmToggleButtonGetState(replace);
+    XtDestroyWidget(picker);
+    if(!accepted||path.empty())return;
+    try{
+        if(save){
+            string target=Make_Absolute_Path(path.c_str()).str();
+            struct stat previous{};bool exists=false;resolveSaveTarget(target,exists,previous);
+            if(exists&&!confirmQuestion(("Replace "+target+"?").c_str(),true))return;
+            CArchive out;world->Save_World_XML(out,XML_ALIASES);writeArchive(target,out.str(),exists,previous);
+        }else loadAliasSet(owner,path,replaceExisting,true);
+    }catch(CException *e){message(owner,e->what());e->Delete();}
+    catch(const std::exception &e){message(owner,e.what());}
+}
+
 void aliasSettings(){
     using namespace mushworld;
     if(!world)return;
@@ -144,9 +219,12 @@ void aliasSettings(){
     setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Close");
     Widget box=XtVaCreateManagedWidget("contents",xmRowColumnWidgetClass,dialog,NULL);
     Widget enable=mapToggle(box,"enableAliases","Enable aliases",world->m_enable_aliases);
+    Widget defaults=mapToggle(box,"useDefaultAliases","Override with default aliases",world->m_bUseDefaultAliases);
+    XtSetSensitive(defaults,!defaultAliasesFile.empty());
     Widget list=XmCreateScrolledList(box,const_cast<char*>("aliasList"),nullptr,0);
-    XtVaSetValues(list,XmNvisibleItemCount,10,XmNwidth,500,XmNselectionPolicy,XmBROWSE_SELECT,NULL);XtManageChild(list);
+    XtVaSetValues(list,XmNvisibleItemCount,10,XmNwidth,500,XmNselectionPolicy,XmEXTENDED_SELECT,NULL);XtManageChild(list);
     std::vector<string> keys;
+    std::function<void()> sensitivity;
     auto refresh=[&](const string &selection){
         XmListDeleteAllItems(list);keys.clear();
         for(unsigned i=0;i<world->m_AliasArray.GetSize();++i){
@@ -157,30 +235,71 @@ void aliasSettings(){
             XmString str=label(encoding(row,"UTF-8",nl_langinfo(CODESET)));XmListAddItemUnselected(list,str,0);XmStringFree(str);
             if(keys.back()==selection)XmListSelectPos(list,keys.size(),False);
         }
+        if(sensitivity)sensitivity();
     };
     auto selected=[&](){
-        int *positions=nullptr,count=0;string key;
+        int *positions=nullptr,count=0;std::vector<string> selection;
         if(XmListGetSelectedPos(list,&positions,&count)){
-            if(count&&positions[0]>0&&size_t(positions[0])<=keys.size())key=keys[positions[0]-1];
+            for(int i=0;i<count;++i)if(positions[i]>0&&size_t(positions[i])<=keys.size())selection.push_back(keys[positions[i]-1]);
             XtFree(reinterpret_cast<char*>(positions));
         }
-        return key;
+        return selection;
     };
     Widget row=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
-    mapButton(row,"add","Add...",[&]{refresh(editAlias(dialog,""));});
-    std::function<void()> change=[&]{string key=selected();if(!key.empty())refresh(editAlias(dialog,key));};
-    mapButton(row,"change","Change...",change);
-    mapButton(row,"delete","Delete",[&]{
-        string key=selected();CAlias *item=nullptr;
-        if(key.empty()||!world->m_AliasMap.Lookup(key.c_str(),item))return;
-        if(item->bIncluded||item->bExecutingScript){message(dialog,"This alias is included or executing and cannot be deleted.");return;}
-        auto version=item->nUpdateNumber;
-        if(confirmItemRemoval&&!confirmQuestion(("Delete alias "+item->name.str()+"?").c_str(),true))return;
-        if(world->m_AliasMap.Lookup(key.c_str(),item)&&item->nUpdateNumber==version&&!item->bIncluded)world->DeleteAlias(key.c_str());
+    Widget addButton=mapButton(row,"add","Add...",[&]{refresh(editAlias(dialog,""));});
+    std::function<void()> change=[&]{auto items=selected();if(!usesDefaultAliases()&&items.size()==1)refresh(editAlias(dialog,items.front()));};
+    Widget changeButton=mapButton(row,"change","Change...",change);
+    Widget remove=mapButton(row,"delete","Delete",[&]{
+        auto selection=selected();if(selection.empty())return;
+        std::map<string,long long> versions;CAlias *item=nullptr;
+        for(const auto &key:selection){
+            if(!world->m_AliasMap.Lookup(key.c_str(),item))continue;
+            if(item->bIncluded||item->bExecutingScript){message(dialog,"An included or executing alias cannot be deleted.");return;}
+            versions[key]=item->nUpdateNumber;
+        }
+        if(versions.empty())return;
+        string prompt=versions.size()==1?"Delete alias "+versions.begin()->first+"?":"Delete "+std::to_string(versions.size())+" selected aliases?";
+        if(confirmItemRemoval&&!confirmQuestion(prompt.c_str(),true))return;
+        for(const auto &entry:versions)
+            if(world->m_AliasMap.Lookup(entry.first.c_str(),item)&&item->nUpdateNumber==entry.second&&!item->bIncluded)
+                world->DeleteAlias(entry.first.c_str());
         refresh("");
     });
+    Widget copyButton=mapButton(row,"copy","Copy",[&]{
+        auto selection=selected();if(selection.empty())return;
+        CArchive out;world->Save_Header_XML(out,"aliases",false);
+        for(const auto &key:selection){
+            CAlias *item=nullptr;
+            if(world->m_AliasMap.Lookup(key.c_str(),item))world->Save_One_Alias_XML(out,item);
+        }
+        world->Save_Footer_XML(out,"aliases");
+        if(!writeClipboard(out.str().c_str(),world->m_bUTF_8))message(dialog,"Cannot copy aliases to the clipboard.");
+    });
+    mapButton(row,"paste","Paste",[&]{
+        CString xml;if(!clipboard(xml,world->m_bUTF_8))return;
+        CMemFile bytes(xml,xml.GetLength());CArchive in(&bytes,CArchive::load);
+        try{if(importAliasSet(in,false,true))refresh("");}
+        catch(CException *e){message(dialog,e->what());e->Delete();}
+    });
+    Widget loadButton=mapButton(row,"load","Load...",[&]{aliasFile(dialog,false);refresh("");});
+    Widget saveButton=mapButton(row,"save","Save...",[&]{aliasFile(dialog,true);});
     auto invoke=[](Widget,XtPointer data,XtPointer){(*static_cast<std::function<void()>*>(data))();};
     std::function<void()> enabled=[&]{world->m_enable_aliases=XmToggleButtonGetState(enable);world->SetModifiedFlag();};
+    sensitivity=[&]{
+        bool local=!usesDefaultAliases();size_t count=selected().size();
+        XtSetSensitive(addButton,local);XtSetSensitive(loadButton,local);
+        XtSetSensitive(changeButton,local&&count==1);XtSetSensitive(remove,local&&count>0);
+        XtSetSensitive(copyButton,local&&count>0);XtSetSensitive(saveButton,!keys.empty());
+    };
+    XtAddCallback(list,XmNextendedSelectionCallback,invoke,&sensitivity);
+    std::function<void()> selectDefaults=[&]{
+        bool use=XmToggleButtonGetState(defaults);
+        if(use&&!world->m_AliasMap.IsEmpty()&&!confirmQuestion("Replace this world's aliases with the default set next time you open it?",true)){
+            XmToggleButtonSetState(defaults,False,False);return;
+        }
+        world->m_bUseDefaultAliases=use;world->SetModifiedFlag();sensitivity();
+    };
+    XtAddCallback(defaults,XmNvalueChangedCallback,invoke,&selectDefaults);sensitivity();
     XtAddCallback(enable,XmNvalueChangedCallback,invoke,&enabled);
     XtAddCallback(list,XmNdefaultActionCallback,invoke,&change);
     refresh("");styleDialog(dialog,"Aliases");dialogAccepted(dialog);XtDestroyWidget(dialog);
