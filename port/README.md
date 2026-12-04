@@ -397,7 +397,10 @@ The native client can open `.mcl` worlds through File/Open or a positional world
 filename, import original world settings plus alias/trigger definitions, and
 connect through the native POSIX socket transport. Loaded NAWS/window-width settings
 feed the original Telnet handler. Canceling the connection dialog cancels the
-action. Unavailable TLS/proxy transports are rejected explicitly.
+action. The native transport supports SOCKS 4, SOCKS 5 and TLS. TLS uses
+the Sunstorm OpenSSL package and verifies the certificate chain and destination
+name or IP address. OpenSSL uses its default trust paths and also loads
+`/opt/sst/etc/ssl/certs/ca-bundle.crt` when present.
 
 Typed commands now enter the original `Execute`, `EvaluateCommand` and
 `ProcessOneAliasSequence` routines. The original `SendTo` dispatcher routes

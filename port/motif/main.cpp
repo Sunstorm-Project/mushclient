@@ -56,6 +56,8 @@
 namespace mapperFlags {
 #include "../../flags.h"
 }
+#include <openssl/ssl.h>
+#include <openssl/err.h>
 #include <deque>
 #include <sstream>
 #include <optional>
@@ -227,6 +229,13 @@ public:
     ProxyStage proxyStage=ProxyStage::none;
     string proxyConnectRequest,proxyResponse,proxyAuth;
     size_t proxyExpected=0;
+    std::unique_ptr<SSL_CTX,decltype(&SSL_CTX_free)> tlsContext{nullptr,SSL_CTX_free};
+    std::unique_ptr<SSL,decltype(&SSL_free)> tls{nullptr,SSL_free};
+    enum class TlsRetry {none, readOnWrite, writeOnRead};
+    TlsRetry tlsRetry=TlsRetry::none;
+    size_t tlsWriteLength=0;
+    string tlsHost;
+    char tlsReadBuffer[4096];
     int fd=-1;bool connecting=false,running=true,closePending=false,fullscreen=false,inputWrite=false;unsigned long generation=0;
     XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0,timerWatch=0;int queueRate=0;
     XtIntervalId scriptWatch=0;bool watchingScript=false;CTime lastScriptNotice;
@@ -1005,9 +1014,10 @@ public:
         sendPasteBatch();
     }
     void disconnect(bool manual=false){cancelPaste();proxyStage=ProxyStage::none;
-        proxyConnectRequest.clear();proxyResponse.clear();proxyAuth.clear();bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
+        proxyConnectRequest.clear();proxyResponse.clear();proxyAuth.clear();
+        tls.reset();tlsContext.reset();tlsHost.clear();tlsRetry=TlsRetry::none;tlsWriteLength=0;bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
         if(status){setLabel(fields[0],"Ready");if(had)append("--- disconnected ---");refreshMenus();}if(wasConnected){if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
-    void connectTo(const string &endpoint){auto &d=document();if(d.m_bUseSSL){message(shell,"TLS connections are not available in this build.");return;}
+    void connectTo(const string &endpoint){auto &d=document();
         d.m_bDisconnectOK=true; // An unsuccessful connection attempt ends the retry.
         size_t colon=endpoint.rfind(':');string host=endpoint.substr(0,colon),port=colon==string::npos?"23":endpoint.substr(colon+1);char *end=nullptr;long number=strtol(port.c_str(),&end,10);
         if(host.empty()||!end||*end||number<=0||number>65535){message(shell,"Bad host or port number.");return;}
@@ -1037,6 +1047,7 @@ public:
         sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(peerPort);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
         disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;
         d.m_iConnectPhase=useProxy?mushworld::eConnectConnectingToProxy:mushworld::eConnectConnectingToMud;
+        if(d.m_bUseSSL)tlsHost=host;
         proxyStage=useProxy?ProxyStage::tcp:ProxyStage::none;
         proxyConnectRequest=std::move(request);proxyAuth=std::move(auth);
         pending.clear();redraw();
@@ -1070,7 +1081,7 @@ public:
         flush();
     }
     void transportReady(){
-        if(proxyStage==ProxyStage::none){connected();return;}
+        if(proxyStage==ProxyStage::none){startWorldTransport();return;}
         readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);
         if(proxyConnectRequest[0]==4)proxyRequest(ProxyStage::reply4,proxyConnectRequest,8);
         else proxyRequest(ProxyStage::method,proxyAuth.empty()?string{5,1,0}:string{5,2,0,2},2);
@@ -1125,17 +1136,138 @@ public:
         proxyStage=ProxyStage::none;
         proxyAuth.clear();proxyResponse.clear();proxyConnectRequest.clear();
         XtRemoveInput(readWatch);readWatch=0;
-        connected();
+        startWorldTransport();
     }
-    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();append("--- connected ---");readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);refreshMenus();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");world->SendToAllPluginCallbacks("OnPluginConnect");}
+    void tlsFailure(){
+        string reason="TLS connection failed.";
+        const unsigned long code=ERR_peek_last_error();
+        if(code){char description[256];ERR_error_string_n(code,description,sizeof description);reason+=" "+string(description);}
+        disconnect(true);message(shell,reason);
+    }
+    void watchRead(){
+        if(!readWatch)readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);
+    }
+    void stopWrite(){
+        if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}
+    }
+    void startWorldTransport(){
+        if(tlsHost.empty()){connected();return;}
+        ERR_clear_error();
+        tlsContext.reset(SSL_CTX_new(TLS_client_method()));
+        if(!tlsContext || !SSL_CTX_set_min_proto_version(tlsContext.get(),TLS1_2_VERSION) ||
+           !SSL_CTX_set_default_verify_paths(tlsContext.get())){tlsFailure();return;}
+        SSL_CTX_set_verify(tlsContext.get(),SSL_VERIFY_PEER,nullptr);
+        const char *ca="/opt/sst/etc/ssl/certs/ca-bundle.crt";
+        if(access(ca,R_OK)==0 && !SSL_CTX_load_verify_locations(tlsContext.get(),ca,nullptr)){tlsFailure();return;}
+        tls.reset(SSL_new(tlsContext.get()));
+        if(!tls || !SSL_set_fd(tls.get(),fd)){tlsFailure();return;}
+        in_addr ip{};
+        const bool numeric=inet_pton(AF_INET,tlsHost.c_str(),&ip)==1;
+        if(numeric){
+            if(!X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(tls.get()),tlsHost.c_str())){tlsFailure();return;}
+        }else if(!SSL_set1_host(tls.get(),tlsHost.c_str()) ||
+                 !SSL_set_tlsext_host_name(tls.get(),tlsHost.c_str())){tlsFailure();return;}
+        SSL_set_mode(tls.get(),SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
+        world->m_iConnectPhase=mushworld::eConnectAwaitingSSLHandshake;
+        advanceTls();
+    }
+    void advanceTls(){
+        ERR_clear_error();
+        const int result=SSL_connect(tls.get());
+        if(result==1){
+            stopWrite();
+            const auto epoch=generation;
+            connected();
+            if(epoch==generation && tls && SSL_pending(tls.get()))receive();
+            return;
+        }
+        switch(SSL_get_error(tls.get(),result)){
+        case SSL_ERROR_WANT_READ:stopWrite();watchRead();break;
+        case SSL_ERROR_WANT_WRITE:
+            if(readWatch){XtRemoveInput(readWatch);readWatch=0;}
+            watchWrite();break;
+        default:tlsFailure();break;
+        }
+    }
+    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();append("--- connected ---");watchRead();refreshMenus();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");world->SendToAllPluginCallbacks("OnPluginConnect");}
     void watchWrite(){if(!writeWatch&&fd>=0)writeWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputWriteMask),writeReady,this);}
-    static void writeReady(XtPointer p,int*,XtInputId*){auto *a=static_cast<Client*>(p);if(a->connecting && (a->proxyStage==ProxyStage::none || a->proxyStage==ProxyStage::tcp)){int error=0;socklen_t length=sizeof error;if(getsockopt(a->fd,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&length)<0)error=errno;if(error){a->disconnect(true);message(a->shell,strerror(error));return;}a->transportReady();}else a->flush();}
+    static void writeReady(XtPointer p,int*,XtInputId*){auto *a=static_cast<Client*>(p);
+        if(a->tls && a->connecting){a->advanceTls();return;}
+        if(a->tlsRetry==TlsRetry::readOnWrite){a->receive();return;}
+        if(a->connecting && (a->proxyStage==ProxyStage::none || a->proxyStage==ProxyStage::tcp)){int error=0;socklen_t length=sizeof error;if(getsockopt(a->fd,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&length)<0)error=errno;if(error){a->disconnect(true);message(a->shell,strerror(error));return;}a->transportReady();}else a->flush();}
     void wire(const char *data,size_t size){if(fd<0||connecting)return;output.append(data,size);flush();}
-    void flush(){if(fd<0||(connecting&&(proxyStage==ProxyStage::none||proxyStage==ProxyStage::tcp)))return;while(outputOffset<output.size()){ssize_t n=::send(fd,output.data()+outputOffset,output.size()-outputOffset,0);if(n>0)outputOffset+=n;else if(n<0&&errno==EINTR)continue;else if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)){watchWrite();return;}else{append("--- socket write failed ---");disconnect();return;}}
-        output.clear();outputOffset=0;if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}}
-    static void readReady(XtPointer p,int*,XtInputId*){static_cast<Client*>(p)->receive();}
-    void receive(){if(proxyStage!=ProxyStage::none){receiveProxy();return;}unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){if(world){world->m_iNoteStyle=NORMAL;telnet->m_bDisableCompression=world->m_bDisableCompression;}telnet->Receive(data,count);if(epoch!=generation)return;got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=spans(*telnet->m_pCurrentLine);changed();}disconnect();return;}}
-        if(got){pending=spans(*telnet->m_pCurrentLine);changed();}}
+    void flush(){
+        if(fd<0 || (connecting&&(proxyStage==ProxyStage::none||proxyStage==ProxyStage::tcp)) ||
+           tlsRetry==TlsRetry::readOnWrite)return;
+        while(outputOffset<output.size()){
+            const char *data=output.data()+outputOffset;
+            const size_t length=output.size()-outputOffset;
+            ssize_t n;
+            if(tls){
+                if(!tlsWriteLength)tlsWriteLength=std::min<size_t>(length,16384);
+                ERR_clear_error();
+                n=SSL_write(tls.get(),data,tlsWriteLength);
+                if(n<=0){
+                    const int error=SSL_get_error(tls.get(),n);
+                    if(error==SSL_ERROR_WANT_READ){tlsRetry=TlsRetry::writeOnRead;stopWrite();return;}
+                    if(error==SSL_ERROR_WANT_WRITE){tlsRetry=TlsRetry::none;watchWrite();return;}
+                    tlsFailure();return;
+                }
+                tlsRetry=TlsRetry::none;tlsWriteLength=0;
+            }else{
+                n=::send(fd,data,length,0);
+                if(n<0 && errno==EINTR)continue;
+                if(n<0 && (errno==EAGAIN||errno==EWOULDBLOCK)){watchWrite();return;}
+                if(n<=0){append("--- socket write failed ---");disconnect();return;}
+            }
+            outputOffset+=n;
+        }
+        output.clear();outputOffset=0;stopWrite();
+    }
+    static void readReady(XtPointer p,int*,XtInputId*){
+        auto *a=static_cast<Client*>(p);
+        if(a->tls && a->connecting){a->advanceTls();return;}
+        if(a->tlsRetry==TlsRetry::writeOnRead){
+            const auto epoch=a->generation;a->flush();
+            if(epoch!=a->generation || a->tlsWriteLength)return;
+        }
+        if(a->tlsRetry!=TlsRetry::readOnWrite)a->receive();
+    }
+    void receive(){
+        if(proxyStage!=ProxyStage::none){receiveProxy();return;}
+        unsigned long epoch=generation;
+        bool got=false;
+        for(;;){
+            auto &data=tlsReadBuffer;
+            if(tls)ERR_clear_error();
+            const ssize_t count=tls?SSL_read(tls.get(),data,sizeof data):recv(fd,data,sizeof data,0);
+            if(count>0){
+                if(tlsRetry==TlsRetry::readOnWrite){tlsRetry=TlsRetry::none;stopWrite();}
+                if(world){world->m_iNoteStyle=NORMAL;telnet->m_bDisableCompression=world->m_bDisableCompression;}
+                telnet->Receive(data,count);
+                if(epoch!=generation)return;
+                got=true;
+            }else if(tls){
+                const int error=SSL_get_error(tls.get(),count);
+                if(error==SSL_ERROR_WANT_READ){
+                    if(tlsRetry==TlsRetry::readOnWrite){tlsRetry=TlsRetry::none;stopWrite();}
+                    break;
+                }
+                if(error==SSL_ERROR_WANT_WRITE){tlsRetry=TlsRetry::readOnWrite;watchWrite();break;}
+                if(got){pending=spans(*telnet->m_pCurrentLine);changed();}
+                if(error==SSL_ERROR_ZERO_RETURN)disconnect();
+                else tlsFailure();
+                return;
+            }else if(count<0 && errno==EINTR)continue;
+            else if(count<0 && (errno==EAGAIN||errno==EWOULDBLOCK))break;
+            else{
+                if(got){pending=spans(*telnet->m_pCurrentLine);changed();}
+                disconnect();return;
+            }
+        }
+        if(got){pending=spans(*telnet->m_pCurrentLine);changed();}
+        if(tls && tlsRetry==TlsRetry::none && !output.empty())flush();
+    }
     void sendInput(){string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
         try{auto &d=document();d.m_bNoEcho=telnet->m_bNoEcho;d.commandView.SendCommand(command.c_str(),FALSE,TRUE);}
         catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}

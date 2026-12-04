@@ -3,7 +3,7 @@
 set -euo pipefail
 source /opt/cross-build-userland/common.sh
 prepare_sysroot
-ensure_staged libpng libsolcompat libgcc libstdcxx zlib libiconv sdl2 sdl2-mixer
+ensure_staged openssl libpng libsolcompat libgcc libstdcxx zlib libiconv sdl2 sdl2-mixer
 root=$(cd "$(dirname "$0")/../.." && pwd)
 stage=/opt/output/build-staged
 core="$stage/xml"
@@ -39,7 +39,7 @@ for unit in "$core/timer_datetime.cpp" "$core/output_model.cpp" "$core/output_pa
 done
 "$CXX" --sysroot="$SYSROOT" "${objects[@]}" /opt/output/lua/libmush-lua.a /opt/output/pcre/libmush-pcre.a /opt/output/sqlite/libmush-sqlite.a \
  -L"$SYSROOT/opt/sst/lib" -L"$SYSROOT/usr/dt/lib" -L"$SYSROOT/usr/openwin/lib" \
- -lpng16 -lSDL2_mixer -lSDL2 -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
+ -lssl -lcrypto -lpng16 -lSDL2_mixer -lSDL2 -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
  -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/dt/lib:/usr/openwin/lib,-init,sst_sol7_run_init_array \
  -o /opt/output/mushclient
 file /opt/output/mushclient
