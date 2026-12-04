@@ -2,6 +2,7 @@
 // the original prefs table and option names.
 string preferencesPath,startupWorlds;
 inline static string defaultMacrosFile;
+bool confirmItemRemoval=true;
 void loadConnectionPreferences() {
     if(preferencesPath.empty()){
         const char *name="mushclient_prefs.sqlite";
@@ -16,7 +17,7 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','TriggerRemoveCheck')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
                 if(key=="DefaultMacrosFile"){
@@ -29,6 +30,7 @@ void loadConnectionPreferences() {
                 }
                 bool value=sqlite3_column_int(stmt,1)!=0;
                 if(key=="AutoConnectWorlds")autoConnect=value;
+                else if(key=="TriggerRemoveCheck")confirmItemRemoval=value;
                 else App.m_bReconnectOnLinkFailure=value;
             }
         }
