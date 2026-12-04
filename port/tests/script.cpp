@@ -515,6 +515,30 @@ int main(){
         require(!engine.Parse("assert(plugin_marker==nil and inline_marker==42)","World isolation"),"independent Lua states");
     }
     BindLuaCallbacks(world);
+    {
+        PluginImportContext context;
+        CScriptEngine pluginEngine(world);
+        require(!pluginEngine.CreateScriptEngine(),"deferred plugin Lua engine");
+        context.m_ScriptEngine=&pluginEngine;
+        ParagraphTriggers deferred;
+        deferred.styled.AddStyle(CPaneStyle("north ",255,0,1));
+        deferred.styled.AddStyle(CPaneStyle("gate",0,16777215,2));
+        const char *inspect=R"lua(
+            local runs=TriggerStyleRuns
+            assert(#runs==2 and runs[1].text=='north ' and runs[1].length==6)
+            assert(runs[1].textcolour==255 and runs[1].backcolour==0 and runs[1].style==1)
+            assert(runs[2].text=='gate' and runs[2].length==4)
+            assert(runs[2].textcolour==0 and runs[2].backcolour==16777215 and runs[2].style==2)
+            observed=runs
+        )lua";
+        deferred.deferred.push_back(ScriptItem(nullptr,inspect,"World trigger"));
+        deferred.deferred.push_back(ScriptItem(&context,inspect,"Plugin trigger"));
+        world.FinishParagraph(deferred);
+        require(!engine.Parse("assert(observed==TriggerStyleRuns); observed[1].text='world'","World styles"),
+                "deferred world trigger receives original style runs");
+        require(!pluginEngine.Parse("assert(observed==TriggerStyleRuns and observed[1].text=='north ')","Plugin styles"),
+                "deferred plugin trigger receives independent style runs");
+    }
     require(!engine.Parse(
         "function native_alias(name,line,w) assert(name=='alias_cb' and line=='cast torch' and w[1]=='torch'); SetVariable('alias_result',w[1]) end; "
         "function native_trigger(name,line,w,styles) assert(name=='trigger_cb' and line=='hit goblin' and w[1]=='goblin'); "
@@ -522,7 +546,8 @@ int main(){
         "function native_timer(name) assert(name=='timer_cb'); SetVariable('timer_result',name) end; "
         "function native_open() SetVariable('open_result','yes') end", "Native callback definitions"),"native callback source");
     loadCallbacks(world,"<muclient><aliases><alias name='alias_cb' enabled='y' match='cast *' script='native_alias' send_to='2'><send>ALIAS_ACTION</send></alias></aliases>"
-        "<triggers><trigger name='trigger_cb' enabled='y' match='hit *' script='native_trigger' send_to='2'><send>TRIGGER_ACTION</send></trigger></triggers>"
+        "<triggers><trigger name='deferred_cb' enabled='y' match='hit *' sequence='1' keep_evaluating='y' send_to='14' omit_from_output='y'>"
+        "<send>SetVariable('deferred_text', TriggerStyleRuns[1].text)</send></trigger><trigger name='trigger_cb' enabled='y' match='hit *' sequence='20' script='native_trigger' send_to='2'><send>TRIGGER_ACTION</send></trigger></triggers>"
         "<timers><timer name='timer_cb' enabled='y' second='1' one_shot='y' script='native_timer' send_to='2'><send>TIMER_ACTION</send></timer></timers></muclient>");
     world.m_strWorldOpen="native_open";
     require(!world.FindAllEntryPoints()&&world.m_dispidWorldOpen==1,"original global/item entry lookup");
@@ -531,6 +556,9 @@ int main(){
     auto callbackLine=std::make_unique<CLine>(0,32,0,WHITE,BLACK,false);const char text[]="hit goblin";
     std::memcpy(callbackLine->text,text,sizeof(text)-1);callbackLine->len=sizeof(text)-1;callbackLine->styleList.GetTail()->iLength=callbackLine->len;callbackLine->hard_return=true;
     CLineList paragraph;paragraph.AddTail(callbackLine.get());auto processed=world.BeginParagraph(paragraph);world.FinishParagraph(*processed);
+    require(processed->omit,"incoming trigger marks the line for omission");
+    require(world.GetVariable("deferred_text").bstrVal=="hit goblin",
+            "received line exposes fresh styles to the script after omission");
     CTrigger *trigger=nullptr;require(world.GetTriggerMap().Lookup("trigger_cb",trigger)&&trigger->nInvocationCount==1&&!trigger->bExecutingScript,"original trigger callback lifecycle");
     CTimer *timer=nullptr;require(world.GetTimerMap().Lookup("timer_cb",timer),"named timer loaded");
     timer->tFireTime=CmcDateTime::GetTimeNow()-CmcDateTimeSpan(0,0,0,2);world.CheckTimers();

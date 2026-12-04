@@ -28,6 +28,7 @@ public:
     bool IsLua() override {return L!=nullptr;}
     bool CreateScriptEngine() override;
     void CloseLua();
+    void SetTriggerStyleRuns(CPaneLine &) override;
     bool ExecuteLua(DISPID &,LPCTSTR,unsigned short,LPCTSTR,LPCTSTR,
                     list<double> &,list<string> &,long &,const t_regexp *,
                     map<string,string> *,CPaneLine *,bool *);

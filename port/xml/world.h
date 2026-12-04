@@ -89,6 +89,7 @@ public:
         map<string,string> * = nullptr,CPaneLine * = nullptr,bool * = nullptr)=0;
     virtual bool ExecuteLua(DISPID &,LPCTSTR,unsigned short,LPCTSTR,LPCTSTR,
         CString,long &,CString &)=0;
+    virtual void SetTriggerStyleRuns(CPaneLine &)=0;
 };
 #include "plugin_dispatch.h"
 class WorldOptions;

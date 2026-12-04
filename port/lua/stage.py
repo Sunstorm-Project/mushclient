@@ -41,6 +41,12 @@ pieces = [
     span('scripting/lua_scripting.cpp', 'DISPID CScriptEngine::GetLuaDispid (', 'void LuaError ('),
     span('scripting/lua_scripting.cpp', 'bool CScriptEngine::ExecuteLua (DISPID & dispid,  //', '// bugfix thanks to Twisol'),
 ]
+# Use the original deferred-trigger global in the selected world's or plugin's Lua state.
+style_runs = span('ProcessPreviousLine.cpp', '// if Lua, add style info to script space',
+                  '      lua_setglobal (L, "TriggerStyleRuns");')
+pieces.append('void CScriptEngine::SetTriggerStyleRuns(CPaneLine &StyledLine) {\n'
+              '    if(!L)return;\n' + style_runs[style_runs.index('      lua_newtable(L);'):] +
+              '      lua_setglobal (L, "TriggerStyleRuns");\n}')
 constants = [] # Shared original plugin names live together in the core unit.
 (out / 'lua_engine_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n'

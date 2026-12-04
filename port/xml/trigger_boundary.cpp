@@ -65,6 +65,7 @@ void WorldOptions::FinishParagraph(ParagraphTriggers &result) {
     for(const auto &deferred:result.deferred){
         int depth=m_iExecutionDepth;m_iExecutionDepth=0;
         m_iCurrentActionSource=eTriggerFired;m_CurrentPlugin=deferred.pWhichPlugin;
+        if(auto *engine=GetScriptEngine())engine->SetTriggerStyleRuns(StyledLine);
         SendTo(eSendToScriptAfterOmit,deferred.sScriptText.c_str(),false,false,deferred.sScriptSource.c_str(),"",strExtraOutput);
         m_iCurrentActionSource=eUnknownActionSource;m_iExecutionDepth=depth;
     }
