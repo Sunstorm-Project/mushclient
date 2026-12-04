@@ -57,6 +57,7 @@ namespace mapperFlags {
 #include "../../flags.h"
 }
 #include <deque>
+#include <sstream>
 #include <optional>
 #include "output_colours.h"
 #include "world_menu.h"
@@ -218,6 +219,10 @@ public:
     bool outputPaused=false;
     bool shellFocused=false;
     int top=0,previousCount=0,visibleRows=1,lineHeight=16,ascent=12;
+    XtIntervalId pasteWatch=0;
+    std::deque<std::pair<CString,bool>> pasteLines;
+    long pasteDelay=0,pasteBatch=1,pasteRemaining=0;
+    bool pasteEcho=false;
     int fd=-1;bool connecting=false,running=true,closePending=false,fullscreen=false,inputWrite=false;unsigned long generation=0;
     XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0,timerWatch=0;int queueRate=0;
     XtIntervalId scriptWatch=0;bool watchingScript=false;CTime lastScriptNotice;
@@ -351,6 +356,11 @@ public:
                 const KeySym key=XLookupKeysym(&event->xkey,0);
                 if(key==XK_c && modifiers==ControlMask && client->canCopyOutput()){
                     client->command(mushmenu::ID_EDIT_COPY);
+                    *dispatch=False;
+                    return;
+                }
+                if(key==XK_v && modifiers==(ControlMask|ShiftMask)){
+                    client->command(mushmenu::ID_EDIT_PASTETOMUSH);
                     *dispatch=False;
                     return;
                 }
@@ -853,7 +863,67 @@ public:
         XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);styleDialog(dialog,"Open World");XtManageChild(dialog);
     }
     #include "connection-prefs.inc"
-    void disconnect(bool manual=false){bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
+    void cancelPaste(){
+        if(pasteWatch){XtRemoveTimeOut(pasteWatch);pasteWatch=0;}
+        pasteLines.clear();
+    }
+    void sendPasteBatch(){
+        if(pasteLines.empty() || !world || fd<0 || connecting)return;
+        const auto epoch=generation;
+        while(!pasteLines.empty()){
+            auto entry=pasteLines.front();
+            pasteLines.pop_front();
+            const bool pause=pasteDelay>0 && entry.second && --pasteRemaining==0;
+            world->SendMsg(entry.first,pasteEcho,false,world->LoggingInput());
+            if(epoch!=generation || !world)return;
+            if(pause && !pasteLines.empty()){
+                pasteRemaining=pasteBatch;
+                pasteWatch=XtAppAddTimeOut(context,pasteDelay,[](XtPointer data,XtIntervalId *){
+                    auto *client=static_cast<Client*>(data);
+                    client->pasteWatch=0;
+                    client->sendPasteBatch();
+                },this);
+                return;
+            }
+        }
+    }
+    void pasteToWorld(){
+        if(!world || fd<0 || connecting || !pasteLines.empty())return;
+        CString text;
+        if(!clipboard(text,world->m_bUTF_8) || text.IsEmpty())return;
+        const auto epoch=generation;
+        if(world->m_bConfirmOnPaste && !confirmQuestion(("Send clipboard text to "+world->m_mush_name.str()+"?").c_str(),true))return;
+        if(epoch!=generation || !world)return;
+        auto &d=*world;
+        pasteEcho=d.m_bPasteEcho;
+        pasteDelay=d.m_nPasteDelay;
+        pasteBatch=pasteRemaining=std::max(1L,long(d.m_nPasteDelayPerLines));
+        auto add=[&](const CString &line){pasteLines.emplace_back(d.m_pasteline_preamble+line+d.m_pasteline_postamble,true);};
+        if(!d.m_paste_preamble.IsEmpty())pasteLines.emplace_back(d.m_paste_preamble,false);
+        std::istringstream inputText(text.str());
+        string raw;
+        CString softcode;
+        bool first=true,hash=false;
+        while(std::getline(inputText,raw)){
+            if(!raw.empty() && raw.back()=='\r')raw.pop_back();
+            CString line=raw.c_str();
+            if(!d.m_bPasteCommentedSoftcode){add(line);continue;}
+            line.TrimLeft();
+            if(line.IsEmpty())continue;
+            if(first){hash=line[0]=='#';first=false;}
+            if(line=="-"){add(softcode);softcode.Empty();continue;}
+            if(hash && line[0]=='#')continue;
+            if(!hash){
+                int comment=line.Find("@@");
+                if(comment!=-1)line=line.Left(comment);
+            }
+            softcode+=line;
+        }
+        if(d.m_bPasteCommentedSoftcode)add(softcode);
+        if(!d.m_paste_postamble.IsEmpty())pasteLines.emplace_back(d.m_paste_postamble,false);
+        sendPasteBatch();
+    }
+    void disconnect(bool manual=false){cancelPaste();bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
         if(status){setLabel(fields[0],"Ready");if(had)append("--- disconnected ---");refreshMenus();}if(wasConnected){if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
     void connectTo(const string &endpoint){auto &d=document();if(d.m_bUseSSL||d.m_iSocksProcessing!=mushworld::eProxyServerNone){message(shell,"TLS and proxy connections are not available in this development build.");return;}
         d.m_bDisconnectOK=true; // An unsuccessful connection attempt ends the retry.
@@ -900,7 +970,7 @@ public:
             case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
             case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
-            case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
             case ID_REPEAT_LAST_COMMAND:case ID_DISPLAY_CLEAR_COMMAND_HISTORY:case ID_KEYS_NEXTCOMMAND:case ID_KEYS_PREVCOMMAND:enabled=world&&!world->commandView.m_msgList.IsEmpty();break;
@@ -1196,7 +1266,7 @@ public:
             if(canCopyOutput()){
                 if(!writeClipboard(selectedOutputText().c_str(),true))message(shell,"The clipboard is busy.");
             }else XmTextCopy(input,time);
-            break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
+            break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
         case ID_DISPLAY_FIND:findOutput();break;case ID_DISPLAY_FINDAGAIN:findOutputAgain();break;
