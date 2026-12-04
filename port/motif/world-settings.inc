@@ -9,6 +9,8 @@ void worldSettings(bool creating,bool quick){
     Widget site=mapField(box,"server","TCP/IP address",existing?existing->m_server.str():"");
     Widget port=mapField(box,"port","Port number",std::to_string(existing?existing->m_port:4000));
     Widget automatic=nullptr,tls=nullptr,proxyType=nullptr,proxySite=nullptr,proxyPort=nullptr;
+    Widget proxyUser=nullptr;
+    string proxySecret=existing?encoding(existing->m_strProxyPassword.str(),"UTF-8",nl_langinfo(CODESET)):"";
     if(quick){
         XtVaSetValues(name,XmNmaxLength,255,NULL);
         XtVaSetValues(site,XmNmaxLength,255,NULL);
@@ -24,6 +26,27 @@ void worldSettings(bool creating,bool quick){
         XtManageChild(proxyType);
         proxySite=mapField(box,"proxyServer","Proxy server",existing?existing->m_strProxyServerName.str():"");
         proxyPort=mapField(box,"proxyPort","Proxy port",std::to_string(existing?existing->m_iProxyServerPort:1080));
+        proxyUser=mapField(box,"proxyUser","Proxy user name",existing?existing->m_strProxyUserName.str():"");
+        Widget password=mapField(box,"proxyPassword","Proxy password",string(localCharacterCount(proxySecret),'*'));
+        // Keep only mask characters in XmText, including when copying its selection.
+        XtAddCallback(password,XmNmodifyVerifyCallback,[](Widget,XtPointer data,XtPointer call){
+            auto &secret=*static_cast<string*>(data);
+            auto *edit=static_cast<XmTextVerifyCallbackStruct*>(call);
+            if(!edit->doit)return;
+            const auto first=localBytePosition(secret,edit->startPos);
+            const auto last=localBytePosition(secret,edit->endPos);
+            const string inserted=edit->text && edit->text->length?
+                string(edit->text->ptr,edit->text->length):string();
+            if(inserted.find_first_of("\r\n")!=string::npos || inserted.find('\0')!=string::npos){
+                edit->doit=False;
+                return;
+            }
+            secret.replace(first,last-first,inserted);
+            if(edit->text && edit->text->length){
+                std::fill_n(edit->text->ptr,edit->text->length,'*');
+                edit->text->length=localCharacterCount(inserted);
+            }
+        },&proxySecret);
     }
     styleDialog(dialog,title);
     auto number=[](Widget field,int minimum,long &value){
@@ -33,7 +56,7 @@ void worldSettings(bool creating,bool quick){
         return end!=start && !*end && value>=minimum && value<=65535;
     };
     while(dialogAccepted(dialog)){
-        CString worldName=mapValue(name),server=mapValue(site),proxyServer;
+        CString worldName=mapValue(name),server=mapValue(site),proxyServer,proxyUserName,proxyPassword;
         worldName.TrimLeft();worldName.TrimRight();server.TrimLeft();server.TrimRight();
         long serverPort=0,proxyNumber=0;int proxy=0;
         if(worldName.IsEmpty()){message(dialog,"Your world name cannot be blank.");continue;}
@@ -46,6 +69,14 @@ void worldSettings(bool creating,bool quick){
             proxyServer=mapValue(proxySite);proxyServer.TrimLeft();proxyServer.TrimRight();
             if(proxy && proxyServer.IsEmpty()){message(dialog,"The proxy server address cannot be blank.");continue;}
             if(!number(proxyPort,proxy?1:0,proxyNumber)){message(dialog,"Enter a valid proxy port.");continue;}
+            proxyUserName=mapValue(proxyUser);
+            proxyPassword=encoding(proxySecret,nl_langinfo(CODESET),"UTF-8").c_str();
+            if(proxy==mushworld::eProxyServerSocks5 &&
+                (proxyUserName.GetLength()>255 || proxyPassword.GetLength()>255 ||
+                 (proxyUserName.IsEmpty() && !proxyPassword.IsEmpty()))){
+                message(dialog,"SOCKS 5 credentials need a user name and can contain at most 255 bytes each.");
+                continue;
+            }
         }
         Client *target=this;
         std::unique_ptr<mushworld::WorldOptions> fresh;
@@ -60,9 +91,11 @@ void worldSettings(bool creating,bool quick){
         if(!quick){
             bool save=XmToggleButtonGetState(automatic),ssl=XmToggleButtonGetState(tls);
             changed=changed || doc.m_bSaveWorldAutomatically!=save || doc.m_bUseSSL!=ssl ||
-                doc.m_iSocksProcessing!=proxy || doc.m_strProxyServerName!=proxyServer || doc.m_iProxyServerPort!=proxyNumber;
+                doc.m_iSocksProcessing!=proxy || doc.m_strProxyServerName!=proxyServer || doc.m_iProxyServerPort!=proxyNumber ||
+                doc.m_strProxyUserName!=proxyUserName || doc.m_strProxyPassword!=proxyPassword;
             doc.m_bSaveWorldAutomatically=save;doc.m_bUseSSL=ssl;
             doc.m_iSocksProcessing=proxy;doc.m_strProxyServerName=proxyServer;doc.m_iProxyServerPort=proxyNumber;
+            doc.m_strProxyUserName=proxyUserName;doc.m_strProxyPassword=proxyPassword;
         }
         if(creating || changed)doc.SetModifiedFlag();
         if(creating)target->startWorld(std::move(fresh),"",quick);
