@@ -143,120 +143,45 @@ string editAlias(Widget owner,const string &key){
     XtDestroyWidget(dialog);return result;
 }
 
-bool importAliasSet(mushworld::CArchive &in,bool replace,bool paste,bool markModified=true){
-    using namespace mushworld;
-    CAliasMap previous;
-    if(replace){
-        for(unsigned i=0;i<world->m_AliasArray.GetSize();++i){
-            if(world->m_AliasArray[i]->bExecutingScript)ThrowErrorException("An alias is executing and cannot be replaced.");
-        }
-        std::swap(previous,world->m_AliasMap);
-        world->SortAliases();
-    }else previous=world->m_AliasMap;
-    unsigned count=0;
-    try{
-        count=world->Load_World_XML(in,XML_ALIASES|XML_NO_PLUGINS|XML_IMPORT_MAIN_FILE_ONLY|(paste?XML_PASTE_DUPLICATE:0));
-    }catch(...){
-        // Merge keeps existing objects. Release only newly imported aliases on rollback.
-        CString key;CAlias *item=nullptr,*old=nullptr;
-        for(POSITION pos=world->m_AliasMap.GetStartPosition();pos;){
-            world->m_AliasMap.GetNextAssoc(pos,key,item);
-            if(replace||!previous.Lookup(key,old))delete item;
-        }
-        std::swap(previous,world->m_AliasMap);world->SortAliases();throw;
-    }
-    bool changed=count||(replace&&!previous.IsEmpty());
-    if(replace){DELETE_MAP(previous,CAlias);}
-    if(changed){
-        world->SortAliases();if(markModified)world->SetModifiedFlag();
-        if(world->m_ScriptEngine)world->FindAllEntryPoints();
-    }
-    return changed;
-}
-
 bool usesDefaultAliases() const{return world&&world->m_bUseDefaultAliases&&!defaultAliasesFile.empty();}
-
-void loadAliasSet(Widget owner,const string &path,bool replace,bool markModified){
-    using namespace mushworld;
-    try{
-        CFile file(path.c_str(),CFile::modeRead);CArchive in(&file,CArchive::load);
-        if(!IsArchiveXML(in)){message(owner,"File does not have a valid MUSHclient XML signature.");return;}
-        importAliasSet(in,replace,false,markModified);
-    }catch(CException *e){message(owner,e->what());e->Delete();}
-    catch(const std::exception &e){message(owner,e.what());}
-}
-
-void aliasFile(Widget owner,bool save){
-    using namespace mushworld;
-    const char *title=save?"Save Aliases":"Load Aliases";
-    Widget picker=XmCreateFileSelectionDialog(owner,const_cast<char*>("aliasFile"),nullptr,0);
-    XmString pattern=label("*.mca");XtVaSetValues(picker,XmNpattern,pattern,NULL);XmStringFree(pattern);
-    XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
-    Widget replace=nullptr;
-    if(save){
-        string name=world->m_mush_name.str();
-        name.erase(std::remove_if(name.begin(),name.end(),[](char c){return strchr("<>\"|?:#%;/\\",c)!=nullptr;}),name.end());
-        setText(XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT),name+" aliases.mca");
-    }else if(!world->m_AliasMap.IsEmpty()){
-        Widget mode=XmCreateRadioBox(picker,const_cast<char*>("loadMode"),nullptr,0);
-        replace=mapToggle(mode,"replace","Replace existing aliases",true);
-        mapToggle(mode,"merge","Add to existing aliases",false);XtManageChild(mode);
-    }
-    styleDialog(picker,title);bool accepted=dialogAccepted(picker);
-    string path=getText(XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT));
-    bool replaceExisting=replace&&XmToggleButtonGetState(replace);
-    XtDestroyWidget(picker);
-    if(!accepted||path.empty())return;
-    try{
-        if(save){
-            string target=Make_Absolute_Path(path.c_str()).str();
-            struct stat previous{};bool exists=false;resolveSaveTarget(target,exists,previous);
-            if(exists&&!confirmQuestion(("Replace "+target+"?").c_str(),true))return;
-            CArchive out;world->Save_World_XML(out,XML_ALIASES);writeArchive(target,out.str(),exists,previous);
-        }else loadAliasSet(owner,path,replaceExisting,true);
-    }catch(CException *e){message(owner,e->what());e->Delete();}
-    catch(const std::exception &e){message(owner,e.what());}
-}
 
 static void aliasFilterInfo(lua_State *L,mushworld::CAlias *alias){
     using namespace mushworld;
-    auto flag=[&](const char *name,bool value){lua_pushboolean(L,value);lua_setfield(L,-2,name);};
-    auto number=[&](const char *name,double value){lua_pushnumber(L,value);lua_setfield(L,-2,name);};
-    auto text=[&](const char *name,const string &value){lua_pushlstring(L,value.data(),value.size());lua_setfield(L,-2,name);};
-    flag("echo_alias",alias->bEchoAlias);
-    flag("enabled",alias->bEnabled);
-    flag("expand_variables",alias->bExpandVariables);
-    text("group",alias->strGroup.str());
-    flag("ignore_case",alias->bIgnoreCase);
-    flag("keep_evaluating",alias->bKeepEvaluating);
-    text("match",alias->name.str());
-    flag("menu",alias->bMenu);
-    text("name",alias->strLabel.str());
-    flag("omit_from_command_history",alias->bOmitFromCommandHistory);
-    flag("omit_from_log",alias->bOmitFromLog);
-    flag("omit_from_output",alias->bOmitFromOutput);
-    flag("one_shot",alias->bOneShot);
-    flag("regexp",alias->bRegexp);
-    text("script",alias->strProcedure.str());
-    text("send",alias->contents.str());
-    number("send_to",alias->iSendTo);
-    number("sequence",alias->iSequence);
-    number("user",alias->iUserOption);
-    text("variable",alias->strVariable.str());
-    number("invocation_count",alias->nInvocationCount);
-    number("times_matched",alias->nMatched);
-    flag("temporary",alias->bTemporary);
-    flag("included",alias->bIncluded);
+    FilterInfo info{L};
+    info.flag("echo_alias",alias->bEchoAlias);
+    info.flag("enabled",alias->bEnabled);
+    info.flag("expand_variables",alias->bExpandVariables);
+    info.text("group",alias->strGroup.str());
+    info.flag("ignore_case",alias->bIgnoreCase);
+    info.flag("keep_evaluating",alias->bKeepEvaluating);
+    info.text("match",alias->name.str());
+    info.flag("menu",alias->bMenu);
+    info.text("name",alias->strLabel.str());
+    info.flag("omit_from_command_history",alias->bOmitFromCommandHistory);
+    info.flag("omit_from_log",alias->bOmitFromLog);
+    info.flag("omit_from_output",alias->bOmitFromOutput);
+    info.flag("one_shot",alias->bOneShot);
+    info.flag("regexp",alias->bRegexp);
+    info.text("script",alias->strProcedure.str());
+    info.text("send",alias->contents.str());
+    info.number("send_to",alias->iSendTo);
+    info.number("sequence",alias->iSequence);
+    info.number("user",alias->iUserOption);
+    info.text("variable",alias->strVariable.str());
+    info.number("invocation_count",alias->nInvocationCount);
+    info.number("times_matched",alias->nMatched);
+    info.flag("temporary",alias->bTemporary);
+    info.flag("included",alias->bIncluded);
     if(time_t matched=alias->tWhenMatched.GetTime()){
         char stamp[128];struct tm tm;
-        if(localtime_r(&matched,&tm)&&strftime(stamp,sizeof stamp,"%x %X",&tm))text("when_matched",stamp);
+        if(localtime_r(&matched,&tm)&&strftime(stamp,sizeof stamp,"%x %X",&tm))info.text("when_matched",stamp);
     }
-    flag("script_valid",alias->dispid!=DISPID_UNKNOWN);
+    info.flag("script_valid",alias->dispid!=DISPID_UNKNOWN);
     if(auto *rx=alias->regexp){
-        number("match_count",rx->m_iCount);text("last_match",rx->m_sTarget);
-        if(!rx->m_program)number("execution_error",rx->m_iExecutionError);
-        if(App.m_iCounterFrequency)number("execution_time",double(rx->iTimeTaken)/App.m_iCounterFrequency);
-        number("match_attempts",rx->m_iMatchAttempts);
+        info.number("match_count",rx->m_iCount);info.text("last_match",rx->m_sTarget);
+        if(!rx->m_program)info.number("execution_error",rx->m_iExecutionError);
+        if(App.m_iCounterFrequency)info.number("execution_time",double(rx->iTimeTaken)/App.m_iCounterFrequency);
+        info.number("match_attempts",rx->m_iMatchAttempts);
     }
 }
 
@@ -291,9 +216,7 @@ void aliasSettings(){
             XmString str=label(encoding(row,"UTF-8",nl_langinfo(CODESET)));XmListAddItemUnselected(list,str,0);XmStringFree(str);
             if(keys.back()==selection)XmListSelectPos(list,keys.size(),False);
         }
-        string count=std::to_string(keys.size())+(keys.size()==1?" item.":" items.");
-        if(hidden)count+=" ("+std::to_string(hidden)+(hidden==1?" item":" items")+" hidden by filter)";
-        setLabel(summary,count);if(sensitivity)sensitivity();
+        listFilterSummary(summary,keys.size(),hidden);if(sensitivity)sensitivity();
     };
     auto selected=[&](){
         int *positions=nullptr,count=0;std::vector<string> selection;
@@ -336,11 +259,11 @@ void aliasSettings(){
     mapButton(row,"paste","Paste",[&]{
         CString xml;if(!clipboard(xml,world->m_bUTF_8))return;
         CMemFile bytes(xml,xml.GetLength());CArchive in(&bytes,CArchive::load);
-        try{if(importAliasSet(in,false,true))refresh("");}
+        try{if(importWorldSet(XML_ALIASES,in,false,true))refresh("");}
         catch(CException *e){message(dialog,e->what());e->Delete();}
     });
-    Widget loadButton=mapButton(row,"load","Load...",[&]{aliasFile(dialog,false);refresh("");});
-    Widget saveButton=mapButton(row,"save","Save...",[&]{aliasFile(dialog,true);});
+    Widget loadButton=mapButton(row,"load","Load...",[&]{itemSetFile(dialog,XML_ALIASES,false);refresh("");});
+    Widget saveButton=mapButton(row,"save","Save...",[&]{itemSetFile(dialog,XML_ALIASES,true);});
     auto invoke=[](Widget,XtPointer data,XtPointer){(*static_cast<std::function<void()>*>(data))();};
     std::function<void()> reload=[&]{refresh("");};
     XtAddCallback(filter,XmNvalueChangedCallback,invoke,&reload);

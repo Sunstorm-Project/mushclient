@@ -1,3 +1,16 @@
+struct FilterInfo {
+    lua_State *L;
+    void flag(const char *name,bool value){lua_pushboolean(L,value);lua_setfield(L,-2,name);}
+    void number(const char *name,double value){lua_pushnumber(L,value);lua_setfield(L,-2,name);}
+    void text(const char *name,const string &value){lua_pushlstring(L,value.data(),value.size());lua_setfield(L,-2,name);}
+};
+
+void listFilterSummary(Widget summary,size_t visible,size_t hidden){
+    string count=std::to_string(visible)+(visible==1?" item.":" items.");
+    if(hidden)count+=" ("+std::to_string(hidden)+(hidden==1?" item":" items")+" hidden by filter)";
+    setLabel(summary,count);
+}
+
 // Evaluate the original filter(key, info) contract in a fresh, world-bound interpreter.
 template<typename Item,typename Info>
 size_t filterList(std::vector<string> &keys,const CTypedPtrMap<CMapStringToPtr,CString,Item*> &items,

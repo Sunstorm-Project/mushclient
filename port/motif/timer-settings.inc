@@ -126,6 +126,31 @@ string editTimer(Widget owner,const string &key){
     XtDestroyWidget(d);return result;
 }
 
+static void timerFilterInfo(lua_State *L,mushworld::CTimer *t){
+    using namespace mushworld;
+    FilterInfo info{L};bool at=t->iType==CTimer::eAtTime;
+    info.flag("active_closed",t->bActiveWhenClosed);info.flag("at_time",at);info.flag("enabled",t->bEnabled);
+    info.text("group",t->strGroup.str());info.text("name",t->strLabel.str());
+    info.number("hour",at?t->iAtHour:t->iEveryHour);info.number("minute",at?t->iAtMinute:t->iEveryMinute);
+    info.number("second",at?t->fAtSecond:t->fEverySecond);
+    info.number("offset_hour",t->iOffsetHour);info.number("offset_minute",t->iOffsetMinute);info.number("offset_second",t->fOffsetSecond);
+    info.flag("omit_from_log",t->bOmitFromLog);info.flag("omit_from_output",t->bOmitFromOutput);info.flag("one_shot",t->bOneShot);
+    info.text("script",t->strProcedure.str());info.text("send",t->strContents.str());info.number("send_to",t->iSendTo);
+    info.flag("temporary",t->bTemporary);info.number("user",t->iUserOption);info.text("variable",t->strVariable.str());
+    info.number("invocation_count",t->nInvocationCount);info.number("times_fired",t->nMatched);
+    info.flag("included",t->bIncluded);info.flag("script_valid",t->dispid!=DISPID_UNKNOWN);
+    auto date=[&](const char *field,const CmcDateTime &value){
+        if(!value.GetTime()||value.GetStatus()!=CmcDateTime::valid)return;
+        struct tm tm{};tm.tm_year=value.GetYear()-1900;tm.tm_mon=value.GetMonth()-1;tm.tm_mday=value.GetDay();
+        tm.tm_hour=value.GetHour();tm.tm_min=value.GetMinute();tm.tm_sec=value.GetSecond();
+        tm.tm_yday=value.GetDayOfYear()-1;tm.tm_wday=value.GetDayOfWeek()-1;tm.tm_isdst=-1;
+        char stamp[128];if(strftime(stamp,sizeof stamp,"%x %X",&tm))info.text(field,stamp);
+    };
+    date("when_fired",t->tWhenFired);date("fire_time",t->tFireTime);
+}
+
+bool usesDefaultTimers() const{return world&&world->m_bUseDefaultTimers&&!defaultTimersFile.empty();}
+
 void timerSettings(){
     using namespace mushworld;
     if(!world)return;
@@ -134,45 +159,122 @@ void timerSettings(){
     setLabel(XmSelectionBoxGetChild(d,XmDIALOG_OK_BUTTON),"Close");
     Widget box=XtVaCreateManagedWidget("controls",xmRowColumnWidgetClass,d,NULL);
     Widget enable=mapToggle(box,"enableTimers","Enable timers",world->m_bEnableTimers);
+    Widget defaults=mapToggle(box,"useDefaultTimers","Override with default timers",world->m_bUseDefaultTimers);
+    XtSetSensitive(defaults,!defaultTimersFile.empty());
     Widget list=XmCreateScrolledList(box,const_cast<char*>("timerList"),nullptr,0);
-    XtVaSetValues(list,XmNvisibleItemCount,10,XmNwidth,500,XmNselectionPolicy,XmBROWSE_SELECT,NULL);XtManageChild(list);
+    XtVaSetValues(list,XmNvisibleItemCount,10,XmNwidth,500,XmNselectionPolicy,XmEXTENDED_SELECT,NULL);XtManageChild(list);
+    Widget filterRow=XtVaCreateManagedWidget("filterControls",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+    Widget filter=mapToggle(filterRow,"filter","Filter",false);
+    Widget summary=XtVaCreateManagedWidget("summary",xmLabelWidgetClass,filterRow,NULL);
     std::vector<string> keys;std::function<void()> sensitivity;
     auto refresh=[&](const string &select){
-        keys.clear();XmListDeleteAllItems(list);CTimer *item=nullptr;CString key;
-        for(POSITION pos=world->m_TimerMap.GetStartPosition();pos;){
-            world->m_TimerMap.GetNextAssoc(pos,key,item);keys.push_back(key.str());
+        XmListDeleteAllItems(list);
+        size_t hidden=filterList(keys,world->m_TimerMap,filter,world->m_strTimersFilter,"Timer filter",timerFilterInfo);
+        auto now=CmcDateTime::GetTimeNow();
+        for(size_t i=0;i<keys.size();++i){
+            CTimer *item=nullptr;world->m_TimerMap.Lookup(keys[i].c_str(),item);
             bool at=item->iType==CTimer::eAtTime;
-            char when[64];snprintf(when,sizeof when,"%s %02d:%02d:%09.6f",at?"At":"Every",at?item->iAtHour:item->iEveryHour,
+            char when[64];snprintf(when,sizeof when,"%s %02d:%02d:%05.2f",at?"At":"Every",at?item->iAtHour:item->iEveryHour,
                 at?item->iAtMinute:item->iEveryMinute,at?item->fAtSecond:item->fEverySecond);
-            XmString str=label(encoding(string(when)+"    "+item->strLabel.str()+"    "+item->strGroup.str(),"UTF-8",nl_langinfo(CODESET)));
+            string schedule=when;
+            if(!at&&(item->iOffsetHour||item->iOffsetMinute||item->fOffsetSecond)){
+                snprintf(when,sizeof when," offset %02d:%02d:%05.2f",item->iOffsetHour,item->iOffsetMinute,item->fOffsetSecond);
+                schedule+=when;
+            }
+            double remaining=(item->tFireTime-now).GetTotalSeconds();
+            string next="-";
+            if(remaining>=0){
+                double unit=remaining>=86400?86400:remaining>=3600?3600:remaining>=60?60:1;
+                next=std::to_string(long(remaining/unit))+(unit==86400?" d":unit==3600?" h":unit==60?" m":" s");
+            }
+            CString contents=item->strContents;contents.Replace("\r\n","\n");contents.Replace("\n","\\n");
+            string row=schedule+"    "+contents.str()+"    "+item->strLabel.str()+"    "+item->strGroup.str()+"    "+next;
+            XmString str=label(encoding(row,"UTF-8",nl_langinfo(CODESET)));
             XmListAddItemUnselected(list,str,0);XmStringFree(str);
-            if(key.str()==select)XmListSelectPos(list,keys.size(),False);
+            if(keys[i]==select)XmListSelectPos(list,i+1,False);
         }
+        listFilterSummary(summary,keys.size(),hidden);
         if(sensitivity)sensitivity();
     };
-    auto selected=[&](){
-        int *pos=nullptr,n=0;string key;
-        if(XmListGetSelectedPos(list,&pos,&n)){if(n&&*pos>0&&size_t(*pos)<=keys.size())key=keys[*pos-1];XtFree(reinterpret_cast<char*>(pos));}
-        return key;
+    auto selection=[&](){
+        int *positions=nullptr,count=0;std::vector<string> result;
+        if(XmListGetSelectedPos(list,&positions,&count)){
+            for(int i=0;i<count;++i)if(positions[i]>0&&size_t(positions[i])<=keys.size())result.push_back(keys[positions[i]-1]);
+            XtFree(reinterpret_cast<char*>(positions));
+        }
+        return result;
     };
+    auto selected=[&](){auto items=selection();return items.size()==1?items.front():string();};
     auto invoke=[](Widget,XtPointer p,XtPointer){(*static_cast<std::function<void()>*>(p))();};
-    std::function<void()> change=[&]{string key=selected();if(!key.empty())refresh(editTimer(d,key));};
+    std::function<void()> reload=[&]{refresh(selected());};
+    XtAddCallback(filter,XmNvalueChangedCallback,invoke,&reload);
+    mapButton(filterRow,"editFilter","Edit filter...",[&]{
+        if(editListFilter(d,"timerFilter","Edit timer filter",world->m_strTimersFilter))reload();
+    });
+    Widget query=mapField(box,"findText","Find in timers","");
+    mapButton(box,"findNext","Find Next",[&]{
+        CString needle=mapValue(query);needle.MakeLower();if(needle.IsEmpty())return;
+        auto last=std::find(keys.begin(),keys.end(),selected());
+        size_t start=last==keys.end()?0:size_t(last-keys.begin()+1);
+        for(size_t n=0;n<keys.size();++n){
+            size_t i=(start+n)%keys.size();CTimer *item=nullptr;
+            if(!world->m_TimerMap.Lookup(keys[i].c_str(),item))continue;
+            CString text=item->strContents+"\t"+item->strLabel+"\t"+item->strGroup+"\t"+item->strProcedure;text.MakeLower();
+            if(text.Find(needle)>=0){XmListSelectPos(list,i+1,True);XmListSetPos(list,i+1);return;}
+        }
+        message(d,"No matching timer.");
+    });
+    std::function<void()> change=[&]{string key=selected();if(!usesDefaultTimers()&&!key.empty())refresh(editTimer(d,key));};
     std::function<void()> toggle=[&]{world->m_bEnableTimers=XmToggleButtonGetState(enable);world->SetModifiedFlag();};
     XtAddCallback(enable,XmNvalueChangedCallback,invoke,&toggle);XtAddCallback(list,XmNdefaultActionCallback,invoke,&change);
     Widget row=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
-    mapButton(row,"add","Add...",[&]{refresh(editTimer(d,""));});
+    Widget add=mapButton(row,"add","Add...",[&]{refresh(editTimer(d,""));});
     Widget edit=mapButton(row,"change","Change...",change);
     Widget remove=mapButton(row,"delete","Delete",[&]{
-        string key=selected();CTimer *item=nullptr;
-        if(!world->m_TimerMap.Lookup(key.c_str(),item))return;
-        if(item->bExecutingScript||item->bIncluded){message(d,"This timer is included or executing and cannot be deleted.");return;}
-        auto version=item->nUpdateNumber;
-        if(confirmItemRemoval&&!confirmQuestion(("Delete timer "+key+"?").c_str(),true))return;
-        if(world->m_TimerMap.Lookup(key.c_str(),item)&&item->nUpdateNumber==version&&!item->bIncluded)world->DeleteTimer(key.c_str());
+        std::map<string,long long> versions;CTimer *item=nullptr;
+        for(const auto &key:selection()){
+            if(!world->m_TimerMap.Lookup(key.c_str(),item))continue;
+            if(item->bExecutingScript||item->bIncluded){message(d,"An included or executing timer cannot be deleted.");return;}
+            versions[key]=item->nUpdateNumber;
+        }
+        if(versions.empty())return;
+        string prompt=versions.size()==1?"Delete timer "+versions.begin()->first+"?":"Delete "+std::to_string(versions.size())+" selected timers?";
+        if(confirmItemRemoval&&!confirmQuestion(prompt.c_str(),true))return;
+        for(const auto &entry:versions)
+            if(world->m_TimerMap.Lookup(entry.first.c_str(),item)&&item->nUpdateNumber==entry.second&&!item->bIncluded)world->DeleteTimer(entry.first.c_str());
         refresh("");
     });
+    Widget copy=mapButton(row,"copy","Copy",[&]{
+        auto items=selection();if(items.empty())return;
+        CArchive out;world->Save_Header_XML(out,"timers",false);
+        for(const auto &key:items){
+            CTimer *item=nullptr;if(world->m_TimerMap.Lookup(key.c_str(),item))world->Save_One_Timer_XML(out,item);
+        }
+        world->Save_Footer_XML(out,"timers");
+        if(!writeClipboard(out.str().c_str(),world->m_bUTF_8))message(d,"Cannot copy timers to the clipboard.");
+    });
+    mapButton(row,"paste","Paste",[&]{
+        CString xml;if(!clipboard(xml,world->m_bUTF_8))return;
+        CMemFile bytes(xml,xml.GetLength());CArchive in(&bytes,CArchive::load);
+        try{if(importWorldSet(XML_TIMERS,in,false,true))refresh("");}
+        catch(CException *e){message(d,e->what());e->Delete();}
+    });
+    Widget load=mapButton(row,"load","Load...",[&]{itemSetFile(d,XML_TIMERS,false);refresh("");});
+    Widget save=mapButton(row,"save","Save...",[&]{itemSetFile(d,XML_TIMERS,true);});
     mapButton(row,"reset","Reset timers",[&]{world->ResetAllTimers(world->m_TimerMap);refresh(selected());});
-    sensitivity=[&]{bool has=!selected().empty();XtSetSensitive(edit,has);XtSetSensitive(remove,has);};
-    XtAddCallback(list,XmNbrowseSelectionCallback,invoke,&sensitivity);
+    sensitivity=[&]{
+        bool local=!usesDefaultTimers();size_t count=selection().size();
+        XtSetSensitive(add,local);XtSetSensitive(load,local);XtSetSensitive(edit,local&&count==1);
+        XtSetSensitive(remove,local&&count>0);XtSetSensitive(copy,local&&count>0);XtSetSensitive(save,!world->m_TimerMap.IsEmpty());
+    };
+    std::function<void()> selectDefaults=[&]{
+        bool use=XmToggleButtonGetState(defaults);
+        if(use&&!world->m_TimerMap.IsEmpty()&&!confirmQuestion("Replace this world's timers with the default set next time you open it?",true)){
+            XmToggleButtonSetState(defaults,False,False);return;
+        }
+        world->m_bUseDefaultTimers=use;world->SetModifiedFlag();sensitivity();
+    };
+    XtAddCallback(defaults,XmNvalueChangedCallback,invoke,&selectDefaults);
+    XtAddCallback(list,XmNextendedSelectionCallback,invoke,&sensitivity);
     refresh("");styleDialog(d,"Timers");dialogAccepted(d);XtDestroyWidget(d);
 }

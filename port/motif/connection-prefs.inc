@@ -1,7 +1,7 @@
 // Store application preferences outside individual world XML files, using
 // the original prefs table and option names.
 string preferencesPath,startupWorlds;
-inline static string defaultMacrosFile,defaultAliasesFile;
+inline static string defaultMacrosFile,defaultAliasesFile,defaultTimersFile;
 bool confirmItemRemoval=true;
 void loadConnectionPreferences() {
     if(preferencesPath.empty()){
@@ -17,7 +17,7 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','TriggerRemoveCheck')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','TriggerRemoveCheck')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
                 if(key=="DefaultMacrosFile"){
@@ -26,6 +26,10 @@ void loadConnectionPreferences() {
                 }
                 if(key=="DefaultAliasesFile"){
                     defaultAliasesFile=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
+                    continue;
+                }
+                if(key=="DefaultTimersFile"){
+                    defaultTimersFile=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
                     continue;
                 }
                 if(key=="WorldList"){

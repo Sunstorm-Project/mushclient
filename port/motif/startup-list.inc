@@ -77,13 +77,15 @@ void startupListDialog(){
     defaultFile(macros,"chooseMacros","Choose macro set...","chooseMacrosFile","*.mcm","Default Macros File");
     Widget aliases=mapField(box,"defaultAliasesFile","Default aliases file",defaultAliasesFile);
     defaultFile(aliases,"chooseAliases","Choose alias set...","chooseAliasesFile","*.mca","Default Aliases File");
+    Widget timers=mapField(box,"defaultTimersFile","Default timers file",defaultTimersFile);
+    defaultFile(timers,"chooseTimers","Choose timer set...","chooseTimersFile","*.mci","Default Timers File");
     styleDialog(dialog,"Global Preferences");
     while(dialogAccepted(dialog)){
         string value;
         for(const string &path:paths){if(!value.empty())value+='*';value+=path;}
-        string macroPath=mapValue(macros).str(),aliasPath=mapValue(aliases).str();
-        if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath}}))continue;
-        defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;
+        string macroPath=mapValue(macros).str(),aliasPath=mapValue(aliases).str(),timerPath=mapValue(timers).str();
+        if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath},{"DefaultTimersFile",timerPath}}))continue;
+        defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;defaultTimersFile=timerPath;
         startupWorlds=value;
         if(windows)for(auto &client:windows->clients)client->startupWorlds=value;
         break;

@@ -115,9 +115,7 @@ void variableSettings(){
                 lua_pushlstring(L,item->strContents,item->strContents.GetLength());lua_setfield(L,-2,"contents");
             });
         std::sort(keys.begin(),keys.end());
-        string count=std::to_string(keys.size())+(keys.size()==1?" item.":" items.");
-        if(hidden)count+=" ("+std::to_string(hidden)+(hidden==1?" item":" items")+" hidden by filter)";
-        setLabel(summary,count.c_str());
+        listFilterSummary(summary,keys.size(),hidden);
         for(size_t i=0;i<keys.size();++i){
             world->m_VariableMap.Lookup(keys[i].c_str(),v);CString text=v->strContents;
             text.Replace("\r","");text.Replace("\n","\\n");
