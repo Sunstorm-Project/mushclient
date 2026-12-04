@@ -214,6 +214,9 @@ public:
     struct OutputLink {unsigned action;string command,hint;};
     std::optional<OutputLink> pressedLink;
     int linkPressX=0,linkPressY=0;
+    Widget outputLinkMenu=nullptr;
+    bool linkPointerInside=false;
+    int linkPointerX=0,linkPointerY=0;
     XtIntervalId outputDragTimer=0;
     int outputDragX=0,outputDragY=0;
     int outputDispatchDepth=0;
@@ -357,8 +360,16 @@ public:
                     return;
                 }
                 bool handled=client->world && client->miniPointer.event(*client->world,*event,XtGetMultiClickTime(client->display));
+                if(event->type==MotionNotify){
+                    client->linkPointerInside=true;
+                    client->linkPointerX=event->xmotion.x;client->linkPointerY=event->xmotion.y;
+                }else if(event->type==LeaveNotify || event->type==ButtonPress)
+                    client->linkPointerInside=false;
                 client->updateHotspotFeedback();
                 if(handled) {
+                    *dispatch=False;
+                } else if(event->type==ButtonPress && event->xbutton.button==Button3 &&
+                          client->showOutputLinkMenu(event->xbutton)){
                     *dispatch=False;
                 } else if(event->type==ButtonPress && event->xbutton.button==Button1 && client->world){
                     XmProcessTraversal(client->draw,XmTRAVERSE_CURRENT);
@@ -712,7 +723,8 @@ public:
         static const unsigned shapes[]={XC_left_ptr,XC_hand2,XC_xterm,XC_crosshair,XC_watch,XC_center_ptr,
             XC_bottom_right_corner,XC_bottom_left_corner,XC_sb_h_double_arrow,XC_sb_v_double_arrow,
             XC_fleur,XC_pirate,XC_question_arrow};
-        int cursor=spot && spot->m_Cursor>=0 && spot->m_Cursor<13?int(spot->m_Cursor):-1;
+        auto link=!spot && linkPointerInside?outputLinkAt(linkPointerX,linkPointerY):std::optional<OutputLink>{};
+        int cursor=spot && spot->m_Cursor>=0 && spot->m_Cursor<13?int(spot->m_Cursor):link?1:-1;
         if(cursor!=hotspotCursor && XtIsRealized(draw)){
             if(cursor<0) XUndefineCursor(display,XtWindow(draw));
             else {
@@ -722,7 +734,7 @@ public:
             }
             hotspotCursor=cursor;
         }
-        string text=spot?spot->m_sTooltipText:"";
+        string text=spot?spot->m_sTooltipText:link?outputLinkHint(*link):"";
         if(text==tipText)return;
         hideHotspotTip();
         if(text.empty())return;
@@ -730,9 +742,11 @@ public:
         tipWatch=XtAppAddTimeOut(context,650,[](XtPointer p,XtIntervalId*){
             auto *client=static_cast<Client*>(p);client->tipWatch=0;
             auto *spot=client->world?client->miniPointer.hover(*client->world):nullptr;
-            if(!spot || spot->m_sTooltipText!=client->tipText){client->updateHotspotFeedback();return;}
             Window root,child;int rx,ry,x,y;unsigned state;
             if(!XQueryPointer(client->display,XtWindow(client->draw),&root,&child,&rx,&ry,&x,&y,&state))return;
+            auto link=!spot?client->outputLinkAt(x,y):std::optional<OutputLink>{};
+            const string current=spot?spot->m_sTooltipText:link?outputLinkHint(*link):"";
+            if(current!=client->tipText){client->hideHotspotTip();return;}
             string text=client->tipText;
             auto tab=text.find('\t');if(tab!=string::npos)text[tab]='\n';
             client->hotspotTip=XtVaCreatePopupShell("hotspotTip",overrideShellWidgetClass,client->shell,
@@ -752,7 +766,7 @@ public:
     }
     void bind(){outputPaused=false;auto &d=*world; bindGraphics(d);
         syncActiveView(shell ? XmGetFocusWidget(shell) : nullptr);
-        miniPointer=MiniPointer{};updateHotspotFeedback();
+        miniPointer=MiniPointer{};linkPointerInside=false;updateHotspotFeedback();
         d.onHotspotAdded=[this](mushworld::CMiniWindow &mw,const char *id){miniPointer.added(*world,mw,id);};
         bindSound(d);bindProtocol();
         mushworld::BindLuaCallbacks(d);
@@ -1364,6 +1378,43 @@ public:
             return OutputLink{action,command,style->pAction->m_strHint.str()};
         }
         return {};
+    }
+    static std::vector<string> splitOutputLink(const string &text){
+        std::vector<string> entries;
+        if(text.empty())return entries;
+        size_t start=0;
+        for(;;){
+            const size_t end=text.find('|',start);
+            entries.push_back(text.substr(start,end==string::npos?end:end-start));
+            if(end==string::npos)break;
+            start=end+1;
+        }
+        return entries;
+    }
+    static string outputLinkHint(const OutputLink &link){
+        const string &text=link.hint.empty()?link.command:link.hint;
+        return text.substr(0,text.find('|'));
+    }
+    bool showOutputLinkMenu(XButtonPressedEvent event){
+        auto link=outputLinkAt(event.x,event.y);
+        if(!link)return false;
+        if(outputLinkMenu)XtDestroyWidget(outputLinkMenu);
+        outputLinkMenu=XmCreatePopupMenu(draw,const_cast<char*>("mxpLinkMenu"),nullptr,0);
+        const auto commands=splitOutputLink(link->command);
+        const auto hints=splitOutputLink(link->hint);
+        const size_t hintStart=hints.size()>commands.size()?1:0;
+        const auto epoch=generation;
+        for(size_t index=0;index<commands.size();++index){
+            if(commands[index].empty())continue;
+            const size_t hint=hintStart+index;
+            const string caption=hint<hints.size()&&!hints[hint].empty()?hints[hint]:commands[index];
+            mapButton(outputLinkMenu,"mxpAction",caption.c_str(),[this,epoch,action=link->action,text=commands[index]]{
+                if(epoch==generation)activateOutputLink(OutputLink{action,text,{}});
+            });
+        }
+        XmMenuPosition(outputLinkMenu,&event);
+        XtManageChild(outputLinkMenu);
+        return true;
     }
     void activateOutputLink(const OutputLink &link){
         if(!world || fd<0 || connecting)return;
