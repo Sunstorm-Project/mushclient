@@ -226,6 +226,14 @@ public:
     long AddToMapper(LPCTSTR,LPCTSTR);
     long AddMapperComment(LPCTSTR);
     CString GetRecentLines(long count);
+    std::function<void(long,bool)> onBookmark;
+    void Bookmark(long number,BOOL set){
+        CLine *line=GetOutputLine(number);
+        if(!line)return;
+        if(set)line->flags|=BOOKMARK;
+        else line->flags&=~BOOKMARK;
+        if(onBookmark)onBookmark(number-1,set);
+    }
     long discardedOutputLines=0;
     long OutputLineNumber(long index,const CLine &line) const {
         return outputLineAt?discardedOutputLines+index:line.m_nLineNumber;

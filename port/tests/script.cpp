@@ -559,6 +559,8 @@ int main(){
     require(processed->omit,"incoming trigger marks the line for omission");
     world.m_LineList.AddTail(callbackLine.get());
     require(!engine.Parse(
+        "Bookmark(1,true); assert(GetLineInfo(1).bookmark); Bookmark(2,true); "
+        "Bookmark(1,false); assert(not GetLineInfo(1,7)); "
         "local l=GetLineInfo(1); local s=GetStyleInfo(1,1); "
         "assert(l.text=='hit goblin' and l.newline and GetLineInfo(1,2)==#l.text); "
         "assert(s.text==l.text and s.column==1 and GetStyleInfo(1,0,2)[1]==#l.text); "
