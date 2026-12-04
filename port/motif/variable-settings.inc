@@ -94,6 +94,9 @@ void variableSettings(){
     Widget list=XmCreateScrolledList(box,const_cast<char*>("variableList"),&sizing,1);
     XtVaSetValues(list,XmNvisibleItemCount,10,XmNwidth,500,XmNselectionPolicy,XmEXTENDED_SELECT,NULL);XtManageChild(list);
     Widget row=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+    Widget filterRow=XtVaCreateManagedWidget("filterControls",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+    Widget filter=mapToggle(filterRow,"filter","Filter",false);
+    Widget summary=XtVaCreateManagedWidget("summary",xmLabelWidgetClass,box,XmNalignment,XmALIGNMENT_BEGINNING,NULL);
     std::vector<string> keys;
     auto selected=[&](){
         std::vector<string> result;
@@ -110,7 +113,45 @@ void variableSettings(){
         for(POSITION p=world->m_VariableMap.GetStartPosition();p;){
             world->m_VariableMap.GetNextAssoc(p,name,v);keys.push_back(name.str());
         }
+        std::unique_ptr<CScriptEngine> engine;
+        lua_State *state=nullptr;
+        size_t hidden=0;
+        if(XmToggleButtonGetState(filter)){
+            engine.reset(new CScriptEngine(*world));
+            CString source=world->m_strVariablesFilter;
+            if(!engine->CreateScriptEngine()&&!engine->Parse(source,"Script file")){
+                lua_settop(engine->L,0);
+                if(GetNestedFunction(engine->L,"filter",true))state=engine->L;
+            }
+        }
+        // A filter can change world variables. Never retain a map iterator across a Lua call.
+        if(state){
+            auto end=std::remove_if(keys.begin(),keys.end(),[&](const string &key){
+                if(!state||!world->m_VariableMap.Lookup(key.c_str(),v))return false;
+                lua_pushvalue(state,1);
+                lua_pushstring(state,key.c_str());
+                lua_newtable(state);
+                lua_pushlstring(state,v->strContents,v->strContents.GetLength());
+                lua_setfield(state,-2,"contents");
+                if(lua_pcall(state,2,1,0)){
+                    LuaError(state,"Variable filter","filter","Lua","",world.get());
+                    state=nullptr;
+                    return false;
+                }
+                bool exclude=lua_isboolean(state,-1)&&!lua_toboolean(state,-1);
+                lua_pop(state,1);
+                if(exclude)++hidden;
+                return exclude;
+            });
+            keys.erase(end,keys.end());
+        }
+        keys.erase(std::remove_if(keys.begin(),keys.end(),[&](const string &key){
+            return !world->m_VariableMap.Lookup(key.c_str(),v);
+        }),keys.end());
         std::sort(keys.begin(),keys.end());
+        string count=std::to_string(keys.size())+(keys.size()==1?" item.":" items.");
+        if(hidden)count+=" ("+std::to_string(hidden)+(hidden==1?" item":" items")+" hidden by filter)";
+        setLabel(summary,count.c_str());
         for(size_t i=0;i<keys.size();++i){
             world->m_VariableMap.Lookup(keys[i].c_str(),v);CString text=v->strContents;
             text.Replace("\r","");text.Replace("\n","\\n");
@@ -125,6 +166,25 @@ void variableSettings(){
     std::function<void()> edit=change;
     auto activate=[](Widget,XtPointer data,XtPointer){(*static_cast<std::function<void()>*>(data))();};
     XtAddCallback(list,XmNdefaultActionCallback,activate,&edit);
+    std::function<void()> reload=[&]{refresh("");};
+    XtAddCallback(filter,XmNvalueChangedCallback,activate,&reload);
+    mapButton(filterRow,"editFilter","Edit filter...",[&]{
+        Widget editor=mapDialog(dialog,"variableFilter","Edit variable filter");
+        Widget fields=XtVaCreateManagedWidget("fields",xmRowColumnWidgetClass,editor,NULL);
+        CString original=world->m_strVariablesFilter;
+        CString shown=original;shown.Replace("\r\n","\n");
+        Widget source=mapField(fields,"source","Lua script",shown.str(),10);
+        styleDialog(editor,"Edit variable filter");
+        bool accepted=dialogAccepted(editor);
+        CString script=mapValue(source);
+        XtDestroyWidget(editor);
+        if(!accepted)return;
+        if(script!=shown){
+            script.Replace("\r\n","\n");script.Replace("\n","\r\n");
+            world->m_strVariablesFilter=script;world->SetModifiedFlag();
+        }
+        refresh("");
+    });
     mapButton(row,"remove","Delete",[&]{
         std::map<string,long long> versions;
         CVariable *v=nullptr;
