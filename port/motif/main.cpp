@@ -385,7 +385,20 @@ public:
     }
     void paint(){if(!gc||!normal||!XtIsRealized(draw))return;Window window=XtWindow(draw);XClearWindow(display,window);
         paintMiniwindows(world.get(),draw,form,gc,*outputColours,true);
+        Dimension outputWidth;
+        XtVaGetValues(draw,XmNwidth,&outputWidth,NULL);
         for(int row=0;row<visibleRows;++row){int index=top+row;std::vector<DisplaySpan> rendered;if(index<int(lines.size()))rendered=spans(*lines[index]);const std::vector<DisplaySpan> *runs=index<int(lines.size())?&rendered:(index==int(lines.size())?&pending:nullptr);if(!runs)break;int x=2,y=row*lineHeight+ascent;
+            if(index<int(lines.size()) && (lines[index]->flags&HORIZ_RULE)){
+                const int inset=x+10;
+                const int width=int(outputWidth)-2*inset;
+                if(width>0){
+                    const int middle=row*lineHeight+std::max(1,lineHeight/2);
+                    XSetForeground(display,gc,outputColours->pixel(RGB(132,132,132)));
+                    XFillRectangle(display,window,gc,inset,middle,width,1);
+                    XSetForeground(display,gc,outputColours->pixel(RGB(198,198,198)));
+                    XFillRectangle(display,window,gc,inset,middle+1,width,1);
+                }
+            }
             for(const auto &span:*runs){string text=encoding(span.text,"UTF-8",nl_langinfo(CODESET));XSetForeground(display,gc,outputColours->pixel(span.fg));XSetBackground(display,gc,outputColours->pixel(span.bg));XFontSet font=(span.flags&HILITE)?bold:normal;if(span.flags&BLINK){XFontSet slanted=(span.flags&HILITE)?boldItalic:italic;if(slanted)font=slanted;}
                 XmbDrawImageString(display,window,font,gc,x,y,text.data(),text.size());int width=XmbTextEscapement(font,text.data(),text.size());
                 if(span.flags&UNDERLINE)XDrawLine(display,window,gc,x,y+1,x+width,y+1);

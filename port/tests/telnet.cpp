@@ -40,11 +40,12 @@ static void testMxpEntities(){
     }
 }
 static void testMxpFormatting(){
-    const std::string input="<b>A<i>B</b>C\x1b[1z<u>D\n</u>E\x1b[1z</u>F<br>G\x1b[1z<br>H";
+    const std::string input="<b>A<i>B</b>C\x1b[1z<u>D\n</u>E\x1b[1z</u>F<br>G\x1b[1z<br>H\x1b[1z<hr>\x1b[1z<hr>I";
     for(size_t split=0;split<=input.size();++split){
         CMUSHclientDoc doc;doc.EnableDisplay();doc.MXP_On();
-        std::string visible;std::vector<unsigned> flags;
+        std::string visible;std::vector<unsigned> flags;std::vector<size_t> rules;
         auto record=[&](CLine &line){
+            if(line.flags&HORIZ_RULE)rules.push_back(visible.size());
             visible.append(line.text,line.len);
             for(POSITION pos=line.styleList.GetHeadPosition();pos;){
                 auto *style=line.styleList.GetNext(pos);
@@ -54,8 +55,8 @@ static void testMxpFormatting(){
         doc.onDisplayLine=[&](std::unique_ptr<CLine> line){record(*line);visible+='\n';};
         doc.Receive(input.data(),split);doc.Receive(input.data()+split,input.size()-split);
         record(*doc.m_pCurrentLine);
-        const std::vector<unsigned> expected={HILITE,HILITE|BLINK,0,UNDERLINE,UNDERLINE,0,0,0};
-        if(visible!="ABCD\nEF\nG\nH"||flags!=expected)
+        const std::vector<unsigned> expected={HILITE,HILITE|BLINK,0,UNDERLINE,UNDERLINE,0,0,0,0};
+        if(visible!="ABCD\nEF\nG\nH\n\n\nI"||flags!=expected||rules!=std::vector<size_t>{12,13})
             throw std::runtime_error("MXP formatting and secure tag lifetime: "+visible);
     }
 }

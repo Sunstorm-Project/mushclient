@@ -104,6 +104,7 @@ expand=expand[expand.index('    CArgument * pArgument;'):]
 expand=expand.replace('for (atompos =','for (POSITION atompos =')
 effects=between('mxp/mxpOpenAtomic.cpp','    // temporarily make headlines','    case MXP_ACTION_SEND:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_FONT:', '    case MXP_ACTION_VERSION:')
+effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_HR:', '    case MXP_ACTION_PRE:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_BR:', '    case MXP_ACTION_MXP:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_VERSION:', '    case MXP_ACTION_AFK:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_MXP:', '          break;  // end of MXP_ACTION_MXP')+'          break;\n'

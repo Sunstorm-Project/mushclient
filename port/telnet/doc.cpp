@@ -259,7 +259,7 @@ static bool handlesMxpAction(int action){
     case MXP_ACTION_COLOR:case MXP_ACTION_HIGH:case MXP_ACTION_FONT:
     case MXP_ACTION_H1:case MXP_ACTION_H2:case MXP_ACTION_H3:case MXP_ACTION_H4:
     case MXP_ACTION_H5:case MXP_ACTION_H6:case MXP_ACTION_BR:case MXP_ACTION_RESET:
-    case MXP_ACTION_VAR:case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
+    case MXP_ACTION_HR:case MXP_ACTION_VAR:case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
     default:return false;
     }
 }
