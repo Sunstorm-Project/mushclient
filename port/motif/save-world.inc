@@ -57,6 +57,44 @@ bool saveWorld(const string &path){
     catch(const std::exception &e){message(shell,e.what());}
     return false;
 }
+void saveSelectionDialog(){
+    if(!selectedOutputRange())return;
+    Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("saveSelection"),NULL,0);
+    struct Request {Client *client;string text;};
+    auto *request=new Request{this,selectedOutputText()};
+    XmString pattern=label("*.txt");
+    XmString initial=label(Make_Absolute_Path("selection.txt").str());
+    XtVaSetValues(dialog,XmNpattern,pattern,XmNdirSpec,initial,
+        XmNautoUnmanage,False,XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,NULL);
+    XmStringFree(pattern);
+    XmStringFree(initial);
+    XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+    XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer data,XtPointer call){
+        auto *request=static_cast<Request*>(data);
+        auto *selection=static_cast<XmFileSelectionBoxCallbackStruct*>(call);
+        char *path=nullptr;
+        if(!XmStringGetLtoR(selection->value,XmFONTLIST_DEFAULT_TAG,&path))return;
+        string name=path;
+        XtFree(path);
+        if(name.empty() || name.back()=='/')return;
+        const auto slash=name.rfind('/');
+        if(name.find('.',slash==string::npos?0:slash+1)==string::npos)name+=".txt";
+        try{
+            name=Make_Absolute_Path(name.c_str()).str();
+            struct stat previous{};
+            bool exists=false;
+            request->client->resolveSaveTarget(name,exists,previous);
+            if(exists && !request->client->confirmQuestion(("Replace "+name+"?").c_str(),true))return;
+            request->client->writeArchive(name,request->text,exists,previous);
+            XtDestroyWidget(w);
+        }catch(CException *error){message(w,error->what());error->Delete();}
+        catch(const std::exception &error){message(w,error.what());}
+    },request);
+    XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},nullptr);
+    XtAddCallback(dialog,XmNdestroyCallback,[](Widget,XtPointer data,XtPointer){delete static_cast<Request*>(data);},request);
+    styleDialog(dialog,"Save Selection");
+    XtManageChild(dialog);
+}
 void saveWorldDialog(std::function<void(bool)> completion={}){
     if(!world)return;
     Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("saveWorldAs"),NULL,0);
