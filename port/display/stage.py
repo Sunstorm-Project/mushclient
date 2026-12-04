@@ -102,10 +102,26 @@ keyword=keyword.replace('CArgumentList &','CMUSHclientDoc::CArgumentList &').rep
 expand=between('mxp/mxpStart.cpp','// atomic element?  (looked-up earlier)','    MXP_OpenAtomicTag (strName,')
 expand=expand[expand.index('    CArgument * pArgument;'):]
 expand=expand.replace('for (atompos =','for (POSITION atompos =')
+# DisplayByte is called for decoded MUD text. Keep upstream paragraph spacing
+# and line breaks, using the bounded CLine length for its trailing-space test.
+paragraph_newline=between('doc.cpp','              if (m_cLastChar == c)\n', '              }  // end of <p> mode')
+paragraph_space=between('doc.cpp',"      case ' ':     // space", '      case '+r"'\t':  i =")
+paragraph_layout=r"case '\n':" + '\n' + paragraph_newline + '\n              break;\n' + paragraph_space
+scan=r"const char \* space = strnrchr\(.*?last_space = space - m_pCurrentLine->text;"
+paragraph_layout,count=re.subn(scan,
+    "bool trailingSpace = !m_pCurrentLine->len || m_pCurrentLine->text[m_pCurrentLine->len-1] == ' ';",
+    paragraph_layout,flags=re.S)
+assert count==2
+paragraph_layout=paragraph_layout.replace('last_space != (m_pCurrentLine->len - 1)','!trailingSpace')
+paragraph_layout=paragraph_layout.replace('last_space == (m_pCurrentLine->len - 1)','trailingSpace')
+(out/'mxp_paragraph.inc').write_text(paragraph_layout)
 effects=between('mxp/mxpOpenAtomic.cpp','    // temporarily make headlines','    case MXP_ACTION_SEND:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_FONT:', '    case MXP_ACTION_VERSION:')
+effects+=between('mxp/mxpOpenAtomic.cpp','     case MXP_ACTION_UL:', '    // pueblo tags')
+(out/'mxp_layout_close.inc').write_text(between('mxp/mxpCloseAtomic.cpp','    case MXP_ACTION_P:', '    case MXP_ACTION_PRE:') +
+                                    between('mxp/mxpCloseAtomic.cpp','     case MXP_ACTION_UL:', '      case MXP_ACTION_VAR:'))
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_HR:', '    case MXP_ACTION_PRE:')
-effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_BR:', '    case MXP_ACTION_MXP:')
+effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_P:', '    case MXP_ACTION_MXP:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_VERSION:', '    case MXP_ACTION_AFK:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_MXP:', '          break;  // end of MXP_ACTION_MXP')+'          break;\n'
 support=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_SUPPORT:', '    case MXP_ACTION_OPTION:')

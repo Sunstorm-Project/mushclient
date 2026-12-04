@@ -358,6 +358,10 @@ public:
     bool  m_bClient_got_IAC_WILL[256]  = {};
     bool  m_bClient_got_IAC_WONT[256]  = {};
 
+    bool m_bInParagraph=false;
+    enum {eNoList,eOrderedList,eUnorderedList};
+    int m_iListMode=eNoList,m_iListCount=0;
+
     // IAC counters.
     long  m_nCount_IAC_DO   = 0;
     long  m_nCount_IAC_DONT = 0;

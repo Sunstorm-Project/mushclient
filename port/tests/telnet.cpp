@@ -60,11 +60,32 @@ static void testMxpFormatting(){
             throw std::runtime_error("MXP formatting and secure tag lifetime: "+visible);
     }
 }
+static void testMxpLayout(){
+    const std::string input="start\x1b[6z<ol><li>first<li>second</ol>after<ul><li>item</ul><ol><li>again</ol>end<p>\t word.   Next!\t OK.\r\nHere\r\n \r\nlast</p>end";
+    const std::vector<std::string> expected={"start"," 1. first"," 2. second","after"," * item"," 1. again","end word.  Next!  OK.  Here ","","last","end"};
+    for(size_t split=0;split<=input.size();++split){
+        CMUSHclientDoc doc;doc.EnableDisplay();doc.MXP_On();
+        std::vector<std::unique_ptr<CLine>> lines;
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){lines.push_back(std::move(line));};
+        doc.retainedMxpLines=[&](long first,CLineList &buffer){
+            for(auto &line:lines)if(line->m_nLineNumber>=first)buffer.AddTail(line.get());
+        };
+        doc.Receive(input.data(),split);doc.Receive(input.data()+split,input.size()-split);
+        std::vector<std::string> actual;
+        for(auto &line:lines)actual.emplace_back(line->text,line->len);
+        actual.emplace_back(doc.m_pCurrentLine->text,doc.m_pCurrentLine->len);
+        if(actual!=expected){
+            std::string details="MXP layout at input split "+std::to_string(split);
+            for(const auto &line:actual)details+=" ["+line+"]";
+            throw std::runtime_error(details);
+        }
+    }
+}
 int main() {
 #if defined(__sun)
     sst_sol7_run_init_array();
 #endif
-    try{testMccp();testMxpEntities();testMxpFormatting();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
+    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD

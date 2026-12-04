@@ -123,9 +123,9 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
             case HAVE_COMPRESS: Phase_COMPRESS(c); continue;
 #include "mccp_transition.inc"
         }
-        m_cLastChar = static_cast<char>(c);
-        data[written++] = m_cLastChar;
+        data[written++] = static_cast<char>(c);
         if(displayEnabled){DisplayByte(c);DispatchDisplayLines();}
+        else m_cLastChar=static_cast<char>(c);
     }
     DispatchDisplayLines();
     return written;
@@ -211,6 +211,13 @@ void CMUSHclientDoc::MXP_collected_element(){
     }
     OpenMxpFormat(m_strMXPstring,secure);
 }
+static const tMXP_element *findMxpTag(const CString &name){
+    const auto *end=std::end(MXP_elements);
+    const auto *tag=std::find_if(std::cbegin(MXP_elements),end,
+                                 [&](const tMXP_element &entry){return name==entry.pName;});
+    return tag==end?nullptr:tag;
+}
+
 void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
     CLineList buffer;
     if(retainedMxpLines)retainedMxpLines(saved.firstLine,buffer);
@@ -243,14 +250,12 @@ void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
                   TFormat("Opening MXP tag <%s> not found in output buffer",(LPCTSTR)saved.strName));
         return;
     }
+    if(const auto *tag=findMxpTag(saved.strName)){
+        switch(tag->iAction){
+#include "mxp_layout_close.inc"
+        }
+    }
     RememberStyle(AddStyle(saved.flags,saved.fore,saved.back,0,nullptr));
-}
-
-static const tMXP_element *findMxpTag(const CString &name){
-    const auto *end=std::end(MXP_elements);
-    const auto *tag=std::find_if(std::cbegin(MXP_elements),end,
-                                 [&](const tMXP_element &entry){return name==entry.pName;});
-    return tag==end?nullptr:tag;
 }
 
 static bool handlesMxpAction(int action){
@@ -259,6 +264,7 @@ static bool handlesMxpAction(int action){
     case MXP_ACTION_COLOR:case MXP_ACTION_HIGH:case MXP_ACTION_FONT:
     case MXP_ACTION_H1:case MXP_ACTION_H2:case MXP_ACTION_H3:case MXP_ACTION_H4:
     case MXP_ACTION_H5:case MXP_ACTION_H6:case MXP_ACTION_BR:case MXP_ACTION_RESET:
+    case MXP_ACTION_P:case MXP_ACTION_OL:case MXP_ACTION_UL:case MXP_ACTION_LI:
     case MXP_ACTION_HR:case MXP_ACTION_VAR:case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
     default:return false;
     }
@@ -309,6 +315,7 @@ void CMUSHclientDoc::MXP_Off(bool completely){
     if(m_pCurrentLine)InterpretANSIcode(0);
     if(!m_bMXP)return;
     MXP_CloseAllTags();
+    m_bInParagraph=false;m_iListMode=eNoList;m_iListCount=0;
     if(!completely)return;
     MXP_mode_change(eMXP_open);
     if(m_phase>=HAVE_MXP_ELEMENT && m_phase<=HAVE_MXP_ENTITY)m_phase=NONE;
@@ -321,6 +328,7 @@ void CMUSHclientDoc::MXP_On(bool,bool manual){
     if(onMxpWorldEvent)onMxpWorldEvent(true);
     SendToAllPluginCallbacks("OnPluginMXPstart");
     m_bMXP=true;m_iMXPentities=0;
+    m_bInParagraph=false;m_iListMode=eNoList;m_iListCount=0;
     if(!manual){MXP_mode_change(eMXP_open);customEntities->RemoveAll();}
 }
 
@@ -356,6 +364,17 @@ void CMUSHclientDoc::DisplayByte(unsigned char c) {
         SetNewLineColour(0);
     }
     if(c=='\r')return;
+    if(m_bInParagraph){
+        if(c=='\t')c=' ';
+        if(c==' ' || c=='\n'){
+            const int flags=0;
+            switch(c){
+#include "mxp_paragraph.inc"
+            }
+            return;
+        }
+    }
+    m_cLastChar=static_cast<char>(c);
     if(c=='\n'){StartNewLine(true,0);return;}
     char text[]={static_cast<char>(c),0};AddToLine(text,0);
 }
