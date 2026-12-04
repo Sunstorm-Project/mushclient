@@ -71,6 +71,13 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
     std::size_t written = 0;
     for (char *p=data; size>0; ++p,--size) {
         unsigned char c = static_cast<unsigned char>(*p);
+        // A CRLF may straddle socket reads or MCCP output buffers.
+        if(pendingReturnLine>=0){
+            if(c!='\n' && m_pCurrentLine->m_nLineNumber==pendingReturnLine){
+#include "clear_returned_line.inc"
+            }
+            pendingReturnLine=-1;
+        }
         if(m_phase>=HAVE_MXP_ELEMENT && m_phase<=HAVE_MXP_ENTITY &&
            (c=='\n' || c=='\r' || c==27 || c==IAC)){
             MXP_unterminated_element(c==IAC?"got <IAC>":c==27?"got <ESC>":"got <NEWLINE>");
@@ -358,12 +365,21 @@ void CMUSHclientDoc::DispatchDisplayLines(){
     std::vector<std::unique_ptr<CLine>> ready;ready.swap(readyLines);
     if(onDisplayLine)for(auto &line:ready)onDisplayLine(std::move(line));
 }
+void CMUSHclientDoc::ExpandTab(int flags){
+    int i,spaces;
+#include "display_tab.inc"
+}
 void CMUSHclientDoc::DisplayByte(unsigned char c) {
     if(m_pCurrentLine->flags&NOTE_OR_COMMAND){
         if(m_pCurrentLine->len){StartNewLine(true,0);DispatchDisplayLines();}
         SetNewLineColour(0);
     }
-    if(c=='\r')return;
+    if(c=='\r'){
+        if(carriageReturnClearsLine && carriageReturnClearsLine())
+            pendingReturnLine=m_pCurrentLine->m_nLineNumber;
+        return;
+    }
+    if(c=='\a'){if(onBell)onBell();return;}
     if(m_bInParagraph){
         if(c=='\t')c=' ';
         if(c==' ' || c=='\n'){
@@ -374,6 +390,7 @@ void CMUSHclientDoc::DisplayByte(unsigned char c) {
             return;
         }
     }
+    if(c=='\t'){ExpandTab(0);return;}
     m_cLastChar=static_cast<char>(c);
     if(c=='\n'){StartNewLine(true,0);return;}
     char text[]={static_cast<char>(c),0};AddToLine(text,0);
@@ -387,7 +404,6 @@ void CMUSHclientDoc::DisplayMsg(LPCTSTR lpszText,int size,int flags) {
     CString strOriginalText;
 #include "note_message_prefix.inc"
     DispatchDisplayLines();
-    int i,spaces;
     for(int index=0;index<size;++index){
         unsigned char c=static_cast<unsigned char>(lpszText[index]);
         switch(c){
@@ -396,7 +412,7 @@ void CMUSHclientDoc::DisplayMsg(LPCTSTR lpszText,int size,int flags) {
             StartNewLine(true,flags);SetNewLineColour(flags);break;
         case '\r':case 27:break;
         case '\a':if(onBell)onBell();break;
-#include "note_tab.inc"
+        case '\t':ExpandTab(flags);break;
         default:{char one[]={static_cast<char>(c),0};AddToLine(one,flags);break;}
         }
         DispatchDisplayLines();

@@ -44,7 +44,9 @@ with (out/'output_original.cpp').open('a') as file:
 (out/'output_pane.h').write_text(read('paneline.h'))
 (out/'output_pane.cpp').write_text('#include "display_boundary.h"\n#include "output_pane.h"\n'+unit('paneline.cpp'))
 (out/'note_message_prefix.inc').write_text(between('doc.cpp','  // at the very start we may not have a current line','  for (p = lpszText; size > 0; p++, size--)'))
-(out/'note_tab.inc').write_text(between('doc.cpp',"      case '\\t':",'      case ESC:'))
+(out/'display_tab.inc').write_text(between('doc.cpp','i = ((m_pCurrentLine->len + 8) & 0xFFF8);', '                  break;    // end of tab'))
+(out/'clear_returned_line.inc').write_text(between('doc.cpp','              // delete existing styles list',
+                                                '              }   // end of letting a \\r delete line contents'))
 
 # Original receive decompression loop and the two Telnet compression transitions.
 pump=between('doc.cpp','  if (m_bCompress)   // if we are compressing, put data into zlib buffer','void CMUSHclientDoc::StartNewLine_KeepPreviousStyle (')

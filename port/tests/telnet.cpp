@@ -81,11 +81,26 @@ static void testMxpLayout(){
         }
     }
 }
+static void testTerminalControls(){
+    const std::string input="a\tb\a\r\n\033[31mold\rnew\t!\r\n";
+    for(bool clear:{false,true})for(size_t split=0;split<=input.size();++split){
+        CMUSHclientDoc doc;doc.EnableDisplay();
+        doc.carriageReturnClearsLine=[clear]{return clear;};
+        int bells=0;doc.onBell=[&]{++bells;};
+        std::vector<std::unique_ptr<CLine>> lines;
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){lines.push_back(std::move(line));};
+        doc.Receive(input.data(),split);doc.Receive(input.data()+split,input.size()-split);
+        if(bells!=1 || lines.size()!=2 || std::string(lines[0]->text,lines[0]->len)!="a       b" ||
+           std::string(lines[1]->text,lines[1]->len)!=(clear?"new     !":"oldnew  !") ||
+           lines[1]->styleList.GetTail()->iForeColour!=(clear?WHITE:RED))
+            throw std::runtime_error("Received tab, bell, CR overwrite or CRLF at split "+std::to_string(split));
+    }
+}
 int main() {
 #if defined(__sun)
     sst_sol7_run_init_array();
 #endif
-    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
+    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();testTerminalControls();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD

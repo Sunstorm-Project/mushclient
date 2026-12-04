@@ -444,7 +444,6 @@ public:
         std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
         telnet->onDisplayLine=[this](std::unique_ptr<CLine> line){acceptLine(std::move(line));};
         telnet->onDisplayChanged=[this]{pending=spans(*telnet->m_pCurrentLine);changed();};
-        telnet->onBell=[this]{if(world->m_enable_beeps)XBell(display,0);};
         if(!telnet->displayEnabled)telnet->EnableDisplay();
     }
     void syncNoteState(){auto &d=*world;
@@ -492,6 +491,12 @@ public:
         d.onCancelSound=[this]{frameSound.cancel();};
     }
     void bindProtocol(){
+        telnet->carriageReturnClearsLine=[this]{return bool(world->m_bCarriageReturnClearsLine);};
+        telnet->onBell=[this]{
+            if(!world->m_enable_beeps)return;
+            if(world->m_strBeepSound.IsEmpty())XBell(display,0);
+            else world->PlaySoundFile(world->m_strBeepSound);
+        };
         telnet->onPluginNotify=[this](const string &name){world->SendToAllPluginCallbacks(name);};
         telnet->onPluginText=[this](const string &name,const char *text,bool stop){return world->SendToAllPluginCallbacks(name,text,stop);};
         telnet->onPluginNumberText=[this](const string &name,long argument,const string &text,bool yes,bool no){return world->SendToAllPluginCallbacks(name,argument,text,yes,no);};

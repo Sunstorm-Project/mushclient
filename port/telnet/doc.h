@@ -198,6 +198,9 @@ public:
     void EnableDisplay();
     void OutputOutstandingLines();
     void DisplayByte(unsigned char c);
+    void ExpandTab(int flags);
+    std::function<bool()> carriageReturnClearsLine;
+    long pendingReturnLine=-1;
     void DispatchDisplayLines();
     void StartNewLine(bool hardReturn,int flags);
     void StartNewLine_KeepPreviousStyle(int flags);
