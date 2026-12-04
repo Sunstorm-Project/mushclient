@@ -56,6 +56,7 @@
 namespace mapperFlags {
 #include "../../flags.h"
 }
+#include <deque>
 #include "output_colours.h"
 #include "world_menu.h"
 #include "input_keys.h"
@@ -197,7 +198,8 @@ public:
     std::unique_ptr<CXMLparser> tree;
     std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
     CLineList completionLines;
-    std::vector<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
+    int outputDispatchDepth=0;
+    std::deque<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
     std::unique_ptr<OutputColours> outputColours;
     bool autoConnect=true;
     bool outputPaused=false;
@@ -348,7 +350,18 @@ public:
     void resize(){if(!draw||!XtIsRealized(draw))return;bool follow=top+visibleRows>=total();Dimension h;XtVaGetValues(draw,XmNheight,&h,NULL);visibleRows=std::max(1,int(h)/lineHeight);if(follow)top=std::max(0,total()-visibleRows);updateScroll();redraw();}
     void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
-    void changed(){bool follow=!outputPaused && top+visibleRows>=previousCount;if(lines.size()>5000){int drop=int(lines.size())-5000;lines.erase(lines.begin(),lines.begin()+drop);top=std::max(0,top-drop);}if(follow)top=std::max(0,total()-visibleRows);previousCount=total();updateScroll();redraw();setLabel(fields[1],std::to_string(lines.size()));}
+    void trimOutput(){
+        if(outputDispatchDepth || !world)return;
+        // The upstream list includes the current, still writable line.
+        const size_t limit=world->m_maxlines;
+        constexpr size_t jump=100; // JUMP_SIZE in doc.h
+        if(limit<jump || lines.size()<limit)return;
+        const size_t drop=((lines.size()-limit)/jump+1)*jump;
+        lines.erase(lines.begin(),lines.begin()+drop);
+        top=std::max(0,top-int(drop));
+        previousCount=std::max(0,previousCount-int(drop));
+    }
+    void changed(){bool follow=!outputPaused && top+visibleRows>=previousCount;if(follow)top=std::max(0,total()-visibleRows);previousCount=total();updateScroll();redraw();setLabel(fields[1],std::to_string(lines.size()));}
     void append(string text,int flags=COMMENT){
         auto &d=document();
         if(flags&COMMENT)d.Note(text.c_str());
@@ -366,6 +379,13 @@ public:
         }return result;
     }
     void acceptLine(std::unique_ptr<CLine> line){
+        // Trigger and note callbacks can change max_output_lines while the
+        // paragraph still holds pointers into this buffer.
+        struct Dispatch {
+            Client &client;
+            explicit Dispatch(Client &c):client(c){++client.outputDispatchDepth;}
+            ~Dispatch(){--client.outputDispatchDepth;client.trimOutput();}
+        } dispatch(*this);
         bool hard=line->hard_return;if(hard)pending.clear();unsigned flags=line->flags;lines.push_back(std::move(line));
         if(!hard||!world||(flags&(USER_INPUT|HORIZ_RULE)))return;
         size_t end=lines.size(),begin=end-1;
@@ -612,6 +632,12 @@ public:
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
         d.onConfirmScriptReload=[this](const CString &text){return confirmQuestion(text);};
         d.onScriptError=[this](const CString &text){if(world)world->ColourNote("white","red",text);};
+        d.outputLineCount=[this]{
+            return long(lines.size())+(!outputDispatchDepth && telnet && telnet->m_pCurrentLine?1:0);
+        };
+        d.onOptionChanged=[this,limitOption=d.GetOptionIndex("max_output_lines")](int option,bool alpha){
+            if(!alpha && option==limitOption){trimOutput();changed();}
+        };
         d.onFlushOutstandingNotes=[this]{prepareOutput();syncNoteState();telnet->OutputOutstandingLines();};
         d.onPacket=[this](const string &s){wire(s.data(),s.size());};
         d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};

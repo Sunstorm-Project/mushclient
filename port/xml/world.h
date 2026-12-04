@@ -225,6 +225,9 @@ public:
     CString CalculateSpeedWalkString(bool omitComments=false);
     long AddToMapper(LPCTSTR,LPCTSTR);
     long AddMapperComment(LPCTSTR);
+    CString GetRecentLines(long count);
+    std::function<long()> outputLineCount;
+    long GetLinesInBufferCount(){return outputLineCount?outputLineCount():m_LineList.GetCount();}
     long GetMappingCount();
     NativeStringVariant GetMappingItem(long);
     NativeStringVariant GetMappingString();

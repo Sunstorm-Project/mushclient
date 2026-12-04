@@ -159,6 +159,8 @@ chunks += [
  between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Colours_XML','// end of  CMUSHclientDoc::Save_Colours_XML')+'// end of  CMUSHclientDoc::Save_Colours_XML',
  between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours',
 ]
+recent_lines=between('scripting/methods/methods_output.cpp','BSTR CMUSHclientDoc::GetRecentLines(', '}  // end of CMUSHclientDoc::GetRecentLines')+'}'
+chunks.append(recent_lines.replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('strResult.AllocSysString()','strResult'))
 # Original typed result helpers and complete alias management API. The native
 # epoch-date boundary avoids roundtripping timestamps through OLE civil dates.
 variant_helpers=between('doc.cpp','void CMUSHclientDoc::SetUpVariantShort (','long CMUSHclientDoc::CheckObjectName (')

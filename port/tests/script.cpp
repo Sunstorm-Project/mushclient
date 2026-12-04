@@ -557,6 +557,8 @@ int main(){
     std::memcpy(callbackLine->text,text,sizeof(text)-1);callbackLine->len=sizeof(text)-1;callbackLine->styleList.GetTail()->iLength=callbackLine->len;callbackLine->hard_return=true;
     CLineList paragraph;paragraph.AddTail(callbackLine.get());auto processed=world.BeginParagraph(paragraph);world.FinishParagraph(*processed);
     require(processed->omit,"incoming trigger marks the line for omission");
+    require(!engine.Parse("assert(GetRecentLines(1)=='hit goblin' and GetRecentLines(0)=='')","Recent lines"),
+            "recent incoming lines include omitted trigger matches");
     require(world.GetVariable("deferred_text").bstrVal=="hit goblin",
             "received line exposes fresh styles to the script after omission");
     CTrigger *trigger=nullptr;require(world.GetTriggerMap().Lookup("trigger_cb",trigger)&&trigger->nInvocationCount==1&&!trigger->bExecutingScript,"original trigger callback lifecycle");
