@@ -58,6 +58,7 @@ namespace mapperFlags {
 }
 #include <openssl/ssl.h>
 #include <openssl/err.h>
+#include <sys/wait.h>
 #include <deque>
 #include <sstream>
 #include <optional>
@@ -165,6 +166,7 @@ void prompt(Widget parent,const string &title,const string &initial,std::functio
 }
 #include "miniwindows.inc"
 #include "hotspots.inc"
+std::vector<pid_t> browserChildren;
 struct DisplaySpan {string text;COLORREF fg=RGB(192,192,192),bg=RGB(0,0,0);unsigned short flags=0;};
 class Client;
 struct WorldWindows {
@@ -564,6 +566,10 @@ public:
     }
     void scheduleTimers(){timerWatch=XtAppAddTimeOut(context,App.m_nTimerInterval?App.m_nTimerInterval*1000:MIN_TIMER_INTERVAL,[](XtPointer pointer,XtIntervalId*){
         auto *client=static_cast<Client*>(pointer);client->timerWatch=0;client->frameSound.reap();
+        browserChildren.erase(std::remove_if(browserChildren.begin(),browserChildren.end(),[](pid_t child){
+            const pid_t result=waitpid(child,nullptr,WNOHANG);
+            return result==child || (result<0 && errno==ECHILD);
+        }),browserChildren.end());
         try{if(client->world)client->world->CheckTimers();}
         catch(CException *error){message(client->shell,error->what());error->Delete();}
         catch(const std::exception &error){message(client->shell,error.what());}
@@ -1372,7 +1378,7 @@ public:
             offset+=style->iLength;
             if(point.column>=offset)continue;
             const unsigned action=style->iFlags&ACTIONTYPE;
-            if((action!=ACTION_SEND && action!=ACTION_PROMPT) || !style->pAction)return {};
+            if((action!=ACTION_SEND && action!=ACTION_PROMPT && action!=ACTION_HYPERLINK) || !style->pAction)return {};
             const string command=style->pAction->m_strAction.str();
             if(command.empty() || command.find("&text;")!=string::npos)return {};
             return OutputLink{action,command,style->pAction->m_strHint.str()};
@@ -1393,6 +1399,7 @@ public:
     }
     static string outputLinkHint(const OutputLink &link){
         const string &text=link.hint.empty()?link.command:link.hint;
+        if(link.action==ACTION_HYPERLINK)return text;
         return text.substr(0,text.find('|'));
     }
     bool showOutputLinkMenu(XButtonPressedEvent event){
@@ -1400,8 +1407,8 @@ public:
         if(!link)return false;
         if(outputLinkMenu)XtDestroyWidget(outputLinkMenu);
         outputLinkMenu=XmCreatePopupMenu(draw,const_cast<char*>("mxpLinkMenu"),nullptr,0);
-        const auto commands=splitOutputLink(link->command);
-        const auto hints=splitOutputLink(link->hint);
+        const auto commands=link->action==ACTION_HYPERLINK?std::vector<string>{link->command}:splitOutputLink(link->command);
+        const auto hints=link->action==ACTION_HYPERLINK?std::vector<string>{}:splitOutputLink(link->hint);
         const size_t hintStart=hints.size()>commands.size()?1:0;
         const auto epoch=generation;
         for(size_t index=0;index<commands.size();++index){
@@ -1416,8 +1423,27 @@ public:
         XtManageChild(outputLinkMenu);
         return true;
     }
+    void openOutputUrl(const string &url){
+        const bool web=(!strncasecmp(url.c_str(),"http://",7) && url.size()>7) ||
+                       (!strncasecmp(url.c_str(),"https://",8) && url.size()>8);
+        if(!web || std::any_of(url.begin(),url.end(),[](unsigned char c){return c<32 || c==127;})){
+            message(shell,"This link is not an HTTP or HTTPS address.");
+            return;
+        }
+        const char *browser=getenv("BROWSER");
+        if(!browser || !*browser)browser="/usr/dt/bin/sdtwebclient";
+        const pid_t child=fork();
+        if(child<0){message(shell,strerror(errno));return;}
+        if(child==0){
+            execlp(browser,browser,url.c_str(),static_cast<char *>(nullptr));
+            _exit(127);
+        }
+        browserChildren.push_back(child);
+    }
     void activateOutputLink(const OutputLink &link){
-        if(!world || fd<0 || connecting)return;
+        if(!world)return;
+        if(link.action==ACTION_HYPERLINK){openOutputUrl(link.command);return;}
+        if(fd<0 || connecting)return;
         const CString command(link.command.substr(0,link.command.find('|')).c_str());
         if(command.IsEmpty())return;
         const auto epoch=generation;
