@@ -223,6 +223,10 @@ public:
     std::deque<std::pair<CString,bool>> pasteLines;
     long pasteDelay=0,pasteBatch=1,pasteRemaining=0;
     bool pasteEcho=false;
+    enum class ProxyStage {none, tcp, method, auth, reply4, reply5};
+    ProxyStage proxyStage=ProxyStage::none;
+    string proxyConnectRequest,proxyResponse,proxyAuth;
+    size_t proxyExpected=0;
     int fd=-1;bool connecting=false,running=true,closePending=false,fullscreen=false,inputWrite=false;unsigned long generation=0;
     XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0,timerWatch=0;int queueRate=0;
     XtIntervalId scriptWatch=0;bool watchingScript=false;CTime lastScriptNotice;
@@ -1000,15 +1004,41 @@ public:
         if(!post.IsEmpty())pasteLines.emplace_back(post,false);
         sendPasteBatch();
     }
-    void disconnect(bool manual=false){cancelPaste();bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
+    void disconnect(bool manual=false){cancelPaste();proxyStage=ProxyStage::none;
+        proxyConnectRequest.clear();proxyResponse.clear();proxyAuth.clear();bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
         if(status){setLabel(fields[0],"Ready");if(had)append("--- disconnected ---");refreshMenus();}if(wasConnected){if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
-    void connectTo(const string &endpoint){auto &d=document();if(d.m_bUseSSL||d.m_iSocksProcessing!=mushworld::eProxyServerNone){message(shell,"TLS and proxy connections are not available in this development build.");return;}
+    void connectTo(const string &endpoint){auto &d=document();if(d.m_bUseSSL){message(shell,"TLS connections are not available in this build.");return;}
         d.m_bDisconnectOK=true; // An unsuccessful connection attempt ends the retry.
         size_t colon=endpoint.rfind(':');string host=endpoint.substr(0,colon),port=colon==string::npos?"23":endpoint.substr(colon+1);char *end=nullptr;long number=strtol(port.c_str(),&end,10);
         if(host.empty()||!end||*end||number<=0||number>65535){message(shell,"Bad host or port number.");return;}
-        hostent *resolved=gethostbyname(host.c_str());if(!resolved||resolved->h_addrtype!=AF_INET){message(shell,"Cannot resolve host.");return;}
-        sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(number);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
-        disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;d.m_iConnectPhase=mushworld::eConnectConnectingToMud;
+        const bool socks4=d.m_iSocksProcessing==mushworld::eProxyServerSocks4;
+        const bool socks5=d.m_iSocksProcessing==mushworld::eProxyServerSocks5;
+        const bool useProxy=socks4||socks5;
+        if(!useProxy && d.m_iSocksProcessing!=mushworld::eProxyServerNone){message(shell,"Unsupported proxy type.");return;}
+        string request,auth;
+        if(socks4){
+            hostent *target=gethostbyname(host.c_str());
+            if(!target||target->h_addrtype!=AF_INET){message(shell,"Cannot resolve world for SOCKS 4.");return;}
+            request={4,1,char(number>>8),char(number)};
+            request.append(target->h_addr_list[0],4);
+            request+=d.m_strProxyUserName.str();
+            request.push_back(0);
+        }else if(socks5){
+            const string user=d.m_strProxyUserName.str(),password=d.m_strProxyPassword.str();
+            if(host.size()>255 || user.size()>255 || password.size()>255){message(shell,"SOCKS 5 host or credentials are too long.");return;}
+            request={5,1,0,3,char(host.size())};
+            request+=host;request.push_back(char(number>>8));request.push_back(char(number));
+            if(!user.empty()){auth={1,char(user.size())};auth+=user;auth.push_back(char(password.size()));auth+=password;}
+        }
+        const string peerHost=useProxy?d.m_strProxyServerName.str():host;
+        const long peerPort=useProxy?d.m_iProxyServerPort:number;
+        if(peerHost.empty() || peerPort<1 || peerPort>65535){message(shell,"Bad proxy host or port.");return;}
+        hostent *resolved=gethostbyname(peerHost.c_str());if(!resolved||resolved->h_addrtype!=AF_INET){message(shell,"Cannot resolve connection host.");return;}
+        sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(peerPort);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
+        disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;
+        d.m_iConnectPhase=useProxy?mushworld::eConnectConnectingToProxy:mushworld::eConnectConnectingToMud;
+        proxyStage=useProxy?ProxyStage::tcp:ProxyStage::none;
+        proxyConnectRequest=std::move(request);proxyAuth=std::move(auth);
         pending.clear();redraw();
         const long lastLine=telnet->m_total_lines;
         telnet.reset(new CMUSHclientDoc);
@@ -1020,18 +1050,91 @@ public:
         std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
         telnet->EnableDisplay();telnet->onDisplayLine=[this](std::unique_ptr<CLine> line){acceptLine(std::move(line));};
         telnet->SetWireWriter([](void *p,const char *data,int size){static_cast<Client*>(p)->wire(data,size);},this);telnet->SetDisconnectCb([](void *p){static_cast<Client*>(p)->disconnect();},this);
-        append("Connecting to "+endpoint+"...");int rc=::connect(fd,reinterpret_cast<sockaddr*>(&peer),sizeof peer);if(rc==0)connected();else if(errno==EINPROGRESS||errno==EWOULDBLOCK){connecting=true;watchWrite();connectWatch=XtAppAddTimeOut(context,10000,[](XtPointer p,XtIntervalId*){
-            auto *a=static_cast<Client*>(p);a->connectWatch=0;if(a->connecting){a->disconnect(true);message(a->shell,"Connection timed out.");}
-        },this);}else{string error=strerror(errno);disconnect(true);message(shell,error);}refreshMenus();
+        append("Connecting to "+endpoint+"...");
+        connecting=true;
+        connectWatch=XtAppAddTimeOut(context,10000,[](XtPointer p,XtIntervalId*){
+            auto *a=static_cast<Client*>(p);a->connectWatch=0;
+            if(a->connecting){a->disconnect(true);message(a->shell,"Connection timed out.");}
+        },this);
+        int rc=::connect(fd,reinterpret_cast<sockaddr*>(&peer),sizeof peer);
+        if(rc==0)transportReady();
+        else if(errno==EINPROGRESS||errno==EWOULDBLOCK)watchWrite();
+        else{string error=strerror(errno);disconnect(true);message(shell,error);}
+        refreshMenus();
+    }
+    void proxyRequest(ProxyStage stage,const string &request,size_t expected){
+        proxyStage=stage;proxyExpected=expected;proxyResponse.clear();
+        world->m_iConnectPhase=stage==ProxyStage::method?mushworld::eConnectAwaitingProxyResponse1:
+            stage==ProxyStage::auth?mushworld::eConnectAwaitingProxyResponse2:mushworld::eConnectAwaitingProxyResponse3;
+        output+=request;
+        flush();
+    }
+    void transportReady(){
+        if(proxyStage==ProxyStage::none){connected();return;}
+        readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);
+        if(proxyConnectRequest[0]==4)proxyRequest(ProxyStage::reply4,proxyConnectRequest,8);
+        else proxyRequest(ProxyStage::method,proxyAuth.empty()?string{5,1,0}:string{5,2,0,2},2);
+    }
+    void proxyFailure(){
+        disconnect(true);
+        message(shell,"The SOCKS proxy rejected or closed the connection.");
+    }
+    void receiveProxy(){
+        // Read only the handshake frame. A greeting in the same TCP packet
+        // must remain available for the Telnet decoder after this transition.
+        while(proxyResponse.size()<proxyExpected){
+            char byte;
+            const ssize_t count=recv(fd,&byte,1,0);
+            if(count==1)proxyResponse.push_back(byte);
+            else if(count<0 && errno==EINTR)continue;
+            else if(count<0 && (errno==EAGAIN || errno==EWOULDBLOCK))return;
+            else {proxyFailure();return;}
+        }
+        const unsigned char version=proxyResponse[0],status=proxyResponse[1];
+        switch(proxyStage){
+        case ProxyStage::method:
+            if(version==5 && status==0)proxyRequest(ProxyStage::reply5,proxyConnectRequest,4);
+            else if(version==5 && status==2 && !proxyAuth.empty())proxyRequest(ProxyStage::auth,proxyAuth,2);
+            else proxyFailure();
+            return;
+        case ProxyStage::auth:
+            if(version==1 && status==0)proxyRequest(ProxyStage::reply5,proxyConnectRequest,4);
+            else proxyFailure();
+            return;
+        case ProxyStage::reply4:
+            if(version!=0 || status!=90){proxyFailure();return;}
+            break;
+        case ProxyStage::reply5:
+            if(version!=5 || status!=0 || proxyResponse[2]!=0){proxyFailure();return;}
+            if(proxyExpected==4){
+                switch(proxyResponse[3]){
+                case 1:proxyExpected=10;break;
+                case 3:proxyExpected=5;break;
+                case 4:proxyExpected=22;break;
+                default:proxyFailure();return;
+                }
+                return;
+            }
+            if(proxyExpected==5 && proxyResponse[3]==3){
+                proxyExpected=7+static_cast<unsigned char>(proxyResponse[4]);
+                return;
+            }
+            break;
+        default:proxyFailure();return;
+        }
+        proxyStage=ProxyStage::none;
+        proxyAuth.clear();proxyResponse.clear();proxyConnectRequest.clear();
+        XtRemoveInput(readWatch);readWatch=0;
+        connected();
     }
     void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();append("--- connected ---");readWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputReadMask),readReady,this);refreshMenus();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");world->SendToAllPluginCallbacks("OnPluginConnect");}
     void watchWrite(){if(!writeWatch&&fd>=0)writeWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputWriteMask),writeReady,this);}
-    static void writeReady(XtPointer p,int*,XtInputId*){auto *a=static_cast<Client*>(p);if(a->connecting){int error=0;socklen_t length=sizeof error;if(getsockopt(a->fd,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&length)<0)error=errno;if(error){a->disconnect(true);message(a->shell,strerror(error));return;}a->connected();}else a->flush();}
-    void wire(const char *data,size_t size){if(fd<0)return;output.append(data,size);flush();}
-    void flush(){if(fd<0||connecting)return;while(outputOffset<output.size()){ssize_t n=::send(fd,output.data()+outputOffset,output.size()-outputOffset,0);if(n>0)outputOffset+=n;else if(n<0&&errno==EINTR)continue;else if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)){watchWrite();return;}else{append("--- socket write failed ---");disconnect();return;}}
+    static void writeReady(XtPointer p,int*,XtInputId*){auto *a=static_cast<Client*>(p);if(a->connecting && (a->proxyStage==ProxyStage::none || a->proxyStage==ProxyStage::tcp)){int error=0;socklen_t length=sizeof error;if(getsockopt(a->fd,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&length)<0)error=errno;if(error){a->disconnect(true);message(a->shell,strerror(error));return;}a->transportReady();}else a->flush();}
+    void wire(const char *data,size_t size){if(fd<0||connecting)return;output.append(data,size);flush();}
+    void flush(){if(fd<0||(connecting&&(proxyStage==ProxyStage::none||proxyStage==ProxyStage::tcp)))return;while(outputOffset<output.size()){ssize_t n=::send(fd,output.data()+outputOffset,output.size()-outputOffset,0);if(n>0)outputOffset+=n;else if(n<0&&errno==EINTR)continue;else if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)){watchWrite();return;}else{append("--- socket write failed ---");disconnect();return;}}
         output.clear();outputOffset=0;if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}}
     static void readReady(XtPointer p,int*,XtInputId*){static_cast<Client*>(p)->receive();}
-    void receive(){unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){if(world){world->m_iNoteStyle=NORMAL;telnet->m_bDisableCompression=world->m_bDisableCompression;}telnet->Receive(data,count);if(epoch!=generation)return;got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=spans(*telnet->m_pCurrentLine);changed();}disconnect();return;}}
+    void receive(){if(proxyStage!=ProxyStage::none){receiveProxy();return;}unsigned long epoch=generation;bool got=false;for(;;){char data[4096];ssize_t count=recv(fd,data,sizeof data,0);if(count>0){if(world){world->m_iNoteStyle=NORMAL;telnet->m_bDisableCompression=world->m_bDisableCompression;}telnet->Receive(data,count);if(epoch!=generation)return;got=true;}else if(count<0&&errno==EINTR)continue;else if(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;else{if(got){pending=spans(*telnet->m_pCurrentLine);changed();}disconnect();return;}}
         if(got){pending=spans(*telnet->m_pCurrentLine);changed();}}
     void sendInput(){string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
         try{auto &d=document();d.m_bNoEcho=telnet->m_bNoEcho;d.commandView.SendCommand(command.c_str(),FALSE,TRUE);}
