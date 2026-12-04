@@ -206,7 +206,8 @@ public:
     int selectedOutputLine=-1;
     bool highlightOutputLine=false;
     struct OutputPosition {int row;size_t column;};
-    std::optional<std::pair<OutputPosition,OutputPosition>> outputMatch;
+    std::optional<std::pair<OutputPosition,OutputPosition>> outputSelection;
+    std::optional<OutputPosition> outputDragAnchor;
     int outputDispatchDepth=0;
     bool processingRetainedLine=false;
     std::deque<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
@@ -314,13 +315,24 @@ public:
         XtAddEventHandler(draw,PointerMotionMask|LeaveWindowMask|ButtonPressMask|ButtonReleaseMask,False,
             [](Widget,XtPointer data,XEvent *event,Boolean *dispatch){
                 auto *client=static_cast<Client*>(data);
+                if(client->outputDragAnchor && (event->type==MotionNotify ||
+                    (event->type==ButtonRelease && event->xbutton.button==Button1))){
+                    const bool released=event->type==ButtonRelease;
+                    client->extendOutputSelection(released?event->xbutton.x:event->xmotion.x,
+                                                  released?event->xbutton.y:event->xmotion.y);
+                    if(released)client->outputDragAnchor.reset();
+                    *dispatch=False;
+                    return;
+                }
                 bool handled=client->world && client->miniPointer.event(*client->world,*event,XtGetMultiClickTime(client->display));
                 client->updateHotspotFeedback();
                 if(handled) {
                     *dispatch=False;
                 } else if(event->type==ButtonPress && event->xbutton.button==Button1 && client->world){
-                    client->selectedOutputLine=std::min(client->total()-1,client->top+event->xbutton.y/client->lineHeight);
-                    client->highlightOutputLine=false;client->outputMatch.reset();client->redraw();
+                    XmProcessTraversal(client->draw,XmTRAVERSE_CURRENT);
+                    client->outputDragAnchor=client->outputPosition(event->xbutton.x,event->xbutton.y);
+                    client->extendOutputSelection(event->xbutton.x,event->xbutton.y);
+                    *dispatch=False;
                 } else if(event->type==ButtonPress && (event->xbutton.button==Button4 || event->xbutton.button==Button5)) {
                     client->scrollBy(event->xbutton.button==Button4?-3:3);
                     *dispatch=False;
@@ -335,6 +347,11 @@ public:
                 const unsigned modifiers=event->xkey.state&(ControlMask|ShiftMask|Mod1Mask);
                 if(!client->world)return;
                 const KeySym key=XLookupKeysym(&event->xkey,0);
+                if(key==XK_c && modifiers==ControlMask && client->canCopyOutput()){
+                    client->command(mushmenu::ID_EDIT_COPY);
+                    *dispatch=False;
+                    return;
+                }
                 if(key==XK_f && (modifiers==ControlMask || modifiers==(ControlMask|ShiftMask))){
                     client->command(modifiers==ControlMask?mushmenu::ID_DISPLAY_FIND:mushmenu::ID_DISPLAY_FINDAGAIN);
                     *dispatch=False;
@@ -383,7 +400,8 @@ public:
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
     void clearOutputBuffer(){
         outputFindLine=0;
-        selectedOutputLine=-1;highlightOutputLine=false;outputMatch.reset();
+        outputDragAnchor.reset();
+        selectedOutputLine=-1;highlightOutputLine=false;outputSelection.reset();
         lines.clear();telnet->ClearOutput();world->discardedOutputLines=0;
         pending.clear();top=previousCount=0;changed();
     }
@@ -466,11 +484,7 @@ public:
             const bool wholeLine=highlightOutputLine && index==selectedOutputLine;
             size_t column=0;
             for(const auto &span:*runs){
-                XFontSet font=(span.flags&HILITE)?bold:normal;
-                if(span.flags&BLINK){
-                    XFontSet slanted=(span.flags&HILITE)?boldItalic:italic;
-                    if(slanted)font=slanted;
-                }
+                XFontSet font=outputFont(span);
                 auto drawText=[&](size_t begin,size_t end,bool selected){
                     if(begin==end)return;
                     string text=encoding(span.text.substr(begin,end-begin),"UTF-8",nl_langinfo(CODESET));
@@ -483,8 +497,8 @@ public:
                     x+=width;
                 };
                 const size_t length=span.text.size();
-                if(outputMatch && index>=outputMatch->first.row && index<=outputMatch->second.row){
-                    const auto &match=*outputMatch;
+                if(outputSelection && index>=outputSelection->first.row && index<=outputSelection->second.row){
+                    const auto &match=*outputSelection;
                     auto offset=[&](size_t byte){return byte<=column?size_t(0):std::min(length,byte-column);};
                     const size_t begin=index==match.first.row?offset(match.first.column):0;
                     const size_t end=index==match.second.row?offset(match.second.column):length;
@@ -703,9 +717,9 @@ public:
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
         d.onConfirmScriptReload=[this](const CString &text){return confirmQuestion(text);};
         d.onScriptError=[this](const CString &text){if(world)world->ColourNote("white","red",text);};
-        selectedOutputLine=-1;highlightOutputLine=false;outputMatch.reset();
-        outputFindText.clear();outputFindLine=0;
-        d.onBookmark=[this](long index,bool set){selectedOutputLine=index;highlightOutputLine=set;outputMatch.reset();redraw();};
+        selectedOutputLine=-1;highlightOutputLine=false;outputSelection.reset();
+        outputFindText.clear();outputFindLine=0;outputDragAnchor.reset();
+        d.onBookmark=[this](long index,bool set){selectedOutputLine=index;highlightOutputLine=set;outputSelection.reset();redraw();};
         d.outputLineAt=[this](long number){
             return size_t(number)<=lines.size()?lines[number-1].get():telnet->m_pCurrentLine;
         };
@@ -878,7 +892,7 @@ public:
             case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
             case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
-            case ID_EDIT_CUT:case ID_EDIT_COPY:enabled=selection;break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
             case ID_REPEAT_LAST_COMMAND:case ID_DISPLAY_CLEAR_COMMAND_HISTORY:case ID_KEYS_NEXTCOMMAND:case ID_KEYS_PREVCOMMAND:enabled=world&&!world->commandView.m_msgList.IsEmpty();break;
@@ -891,17 +905,84 @@ public:
                 if(id==ID_DISPLAY_FREEZEOUTPUT)XmToggleButtonSetState(item,world&&outputPaused,False);
                 if(id==ID_GAME_MAPPER)XmToggleButtonSetState(item,world&&world->m_bMapping,False);if(id==ID_FILE_LOGSESSION)XmToggleButtonSetState(item,world&&world->IsLogOpen(),False);if(id==ID_VIEW_STATUS_BAR)XmToggleButtonSetState(item,status&&XtIsManaged(status),False);if(id==ID_VIEW_FULLSCREENMODE)XmToggleButtonSetState(item,fullscreen,False);if(id==ID_DISPLAY_NOCOMMANDECHO)XmToggleButtonSetState(item,world&&!world->m_display_my_input,False);}}
     }
+    XFontSet outputFont(const DisplaySpan &span) const {
+        const bool strong=span.flags&HILITE;
+        if(span.flags&BLINK){
+            XFontSet slanted=strong?boldItalic:italic;
+            if(slanted)return slanted;
+        }
+        return strong?bold:normal;
+    }
+    OutputPosition outputPosition(int x,int y){
+        const int count=total();
+        if(!count)return {-1,0};
+        const int row=std::clamp(top+y/lineHeight,0,count-1);
+        const auto runs=row<int(lines.size())?spans(*lines[row]):pending;
+        size_t column=0;
+        int left=2;
+        for(const auto &run:runs){
+            XFontSet font=outputFont(run);
+            if(!font)return {row,column};
+            size_t offset=0;
+            int previousWidth=0;
+            while(offset<run.text.size()){
+                size_t end=offset+1;
+                while(end<run.text.size() && (run.text[end]&0xc0)==0x80)++end;
+                const string prefix=encoding(run.text.substr(0,end),"UTF-8",nl_langinfo(CODESET));
+                const int width=XmbTextEscapement(font,prefix.data(),prefix.size());
+                if(x<left+(previousWidth+width)/2)return {row,column+offset};
+                previousWidth=width;
+                offset=end;
+            }
+            left+=previousWidth;
+            column+=run.text.size();
+        }
+        return {row,column};
+    }
+    void extendOutputSelection(int x,int y){
+        auto start=*outputDragAnchor,end=outputPosition(x,y);
+        if(std::tie(end.row,end.column)<std::tie(start.row,start.column))std::swap(start,end);
+        selectedOutputLine=start.row;
+        highlightOutputLine=false;
+        outputSelection.reset();
+        if(start.row>=0 && std::tie(start.row,start.column)!=std::tie(end.row,end.column))
+            outputSelection=std::make_pair(start,end);
+        redraw();
+    }
+    bool canCopyOutput(){
+        return outputSelection && XmGetFocusWidget(shell)!=input &&
+            std::tie(outputSelection->first.row,outputSelection->first.column)!=
+            std::tie(outputSelection->second.row,outputSelection->second.column);
+    }
+    string selectedOutputText(){
+        if(!outputSelection || !world)return {};
+        const auto range=*outputSelection;
+        string result;
+        for(int row=range.first.row;row<=range.second.row;++row){
+            CLine *line=world->GetOutputLine(row+1);
+            if(!line)break;
+            const size_t begin=row==range.first.row?std::min<size_t>(range.first.column,line->len):0;
+            const size_t end=row==range.second.row?std::min<size_t>(range.second.column,line->len):line->len;
+            result.append(line->text+begin,end-begin);
+            if(row<range.second.row && line->hard_return)result+="\r\n";
+        }
+        return result;
+    }
     void adjustOutputSelection(int first,int count){
-        if(outputMatch && outputMatch->second.row>=first){
-            if(outputMatch->first.row<first+count)outputMatch.reset();
+        if(outputDragAnchor && outputDragAnchor->row>=first){
+            if(outputDragAnchor->row<first+count)outputDragAnchor.reset();
+            else outputDragAnchor->row-=count;
+        }
+        if(outputSelection && outputSelection->second.row>=first){
+            if(outputSelection->first.row<first+count)outputSelection.reset();
             else {
-                outputMatch->first.row-=count;
-                outputMatch->second.row-=count;
+                outputSelection->first.row-=count;
+                outputSelection->second.row-=count;
             }
         }
         if(selectedOutputLine<first)return;
         if(selectedOutputLine>=first+count)selectedOutputLine-=count;
-        else {selectedOutputLine=-1;highlightOutputLine=false;outputMatch.reset();}
+        else {selectedOutputLine=-1;highlightOutputLine=false;outputSelection.reset();}
     }
     void toggleBookmark(){
         if(!world)return;
@@ -917,7 +998,7 @@ public:
         for(int step=1;step<=count;++step){
             int index=(start+step)%count;
             if(!(world->GetOutputLine(index+1)->flags&BOOKMARK))continue;
-            selectedOutputLine=index;highlightOutputLine=true;outputMatch.reset();
+            selectedOutputLine=index;highlightOutputLine=true;outputSelection.reset();
             if(index<top || index>=top+visibleRows){
                 const int lastTop=std::max(0,total()-visibleRows);
                 top=std::max(0,index-visibleRows/2);
@@ -983,8 +1064,8 @@ public:
                 }
                 return OutputPosition{int(row)-1,column};
             };
-            outputMatch=std::make_pair(position(match),position(end));
-            selectedOutputLine=outputMatch->first.row;
+            outputSelection=std::make_pair(position(match),position(end));
+            selectedOutputLine=outputSelection->first.row;
             highlightOutputLine=false;
             if(selectedOutputLine<top || selectedOutputLine>=top+visibleRows){
                 top=std::max(0,selectedOutputLine-visibleRows/2);
@@ -1068,7 +1149,11 @@ public:
             break;
         case ID_REPEAT_LAST_WORD:document().commandView.OnRepeatLastWord();break;
         case ID_KEYS_NEXTCOMMAND:document().commandView.OnKeysNextcommand();break;case ID_KEYS_PREVCOMMAND:document().commandView.OnKeysPrevcommand();break;
-        case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:XmTextCopy(input,time);break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
+        case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:
+            if(canCopyOutput()){
+                if(!writeClipboard(selectedOutputText().c_str(),true))message(shell,"The clipboard is busy.");
+            }else XmTextCopy(input,time);
+            break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
         case ID_DISPLAY_FIND:findOutput();break;case ID_DISPLAY_FINDAGAIN:findOutputAgain();break;
