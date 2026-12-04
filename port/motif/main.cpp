@@ -722,6 +722,12 @@ public:
         selectedOutputLine=-1;highlightOutputLine=false;outputSelection.reset();
         outputFindText.clear();outputFindLine=0;stopOutputDrag();
         d.onBookmark=[this](long index,bool set){selectedOutputLine=index;highlightOutputLine=set;outputSelection.reset();redraw();};
+        d.readOutputSelection=[this]() -> mushworld::WorldOptions::OutputSelection {
+            const auto range=selectedOutputRange();
+            if(!range)return {};
+            return {range->first.row+1,range->second.row+1,
+                    long(range->first.column)+1,long(range->second.column)+1};
+        };
         d.outputLineAt=[this](long number){
             return size_t(number)<=lines.size()?lines[number-1].get():telnet->m_pCurrentLine;
         };
@@ -971,14 +977,28 @@ public:
             outputSelection=std::make_pair(start,end);
         redraw();
     }
+    std::optional<std::pair<OutputPosition,OutputPosition>> selectedOutputRange(){
+        if(!world)return {};
+        auto range=outputSelection;
+        if(!range && highlightOutputLine && selectedOutputLine>=0)
+            range=std::make_pair(OutputPosition{selectedOutputLine,0},OutputPosition{selectedOutputLine,SIZE_MAX});
+        if(!range)return {};
+        const auto *first=world->GetOutputLine(range->first.row+1);
+        const auto *last=world->GetOutputLine(range->second.row+1);
+        if(!first || !last)return {};
+        range->first.column=std::min<size_t>(range->first.column,first->len);
+        range->second.column=std::min<size_t>(range->second.column,last->len);
+        if(std::tie(range->first.row,range->first.column)==std::tie(range->second.row,range->second.column))
+            return {};
+        return range;
+    }
     bool canCopyOutput(){
-        return outputSelection && XmGetFocusWidget(shell)!=input &&
-            std::tie(outputSelection->first.row,outputSelection->first.column)!=
-            std::tie(outputSelection->second.row,outputSelection->second.column);
+        return XmGetFocusWidget(shell)!=input && selectedOutputRange().has_value();
     }
     string selectedOutputText(){
-        if(!outputSelection || !world)return {};
-        const auto range=*outputSelection;
+        const auto selection=selectedOutputRange();
+        if(!selection)return {};
+        const auto &range=*selection;
         string result;
         for(int row=range.first.row;row<=range.second.row;++row){
             CLine *line=world->GetOutputLine(row+1);

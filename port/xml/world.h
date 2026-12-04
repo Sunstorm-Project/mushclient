@@ -226,6 +226,17 @@ public:
     long AddToMapper(LPCTSTR,LPCTSTR);
     long AddMapperComment(LPCTSTR);
     CString GetRecentLines(long count);
+    struct OutputSelection {
+        long startLine=0,endLine=0,startColumn=0,endColumn=0;
+    };
+    std::function<OutputSelection()> readOutputSelection;
+    OutputSelection selectedOutput() const {
+        return readOutputSelection?readOutputSelection():OutputSelection{};
+    }
+    long GetSelectionStartLine() const {return selectedOutput().startLine;}
+    long GetSelectionEndLine() const {return selectedOutput().endLine;}
+    long GetSelectionStartColumn() const {return selectedOutput().startColumn;}
+    long GetSelectionEndColumn() const {return selectedOutput().endColumn;}
     std::function<void(long,bool)> onBookmark;
     void Bookmark(long number,BOOL set){
         CLine *line=GetOutputLine(number);
