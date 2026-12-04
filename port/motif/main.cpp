@@ -208,6 +208,8 @@ public:
     struct OutputPosition {int row;size_t column;};
     std::optional<std::pair<OutputPosition,OutputPosition>> outputSelection;
     std::optional<OutputPosition> outputDragAnchor;
+    XtIntervalId outputDragTimer=0;
+    int outputDragX=0,outputDragY=0;
     int outputDispatchDepth=0;
     bool processingRetainedLine=false;
     std::deque<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
@@ -225,7 +227,7 @@ public:
         if(world->m_bEnableScripts)world->CreateScriptEngine();
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
     }return *world;}
-    ~Client(){hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
+    ~Client(){stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         world.reset();
         outputColours.reset();
         if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
@@ -318,9 +320,9 @@ public:
                 if(client->outputDragAnchor && (event->type==MotionNotify ||
                     (event->type==ButtonRelease && event->xbutton.button==Button1))){
                     const bool released=event->type==ButtonRelease;
-                    client->extendOutputSelection(released?event->xbutton.x:event->xmotion.x,
+                    client->updateOutputDrag(released?event->xbutton.x:event->xmotion.x,
                                                   released?event->xbutton.y:event->xmotion.y);
-                    if(released)client->outputDragAnchor.reset();
+                    if(released)client->stopOutputDrag();
                     *dispatch=False;
                     return;
                 }
@@ -400,7 +402,7 @@ public:
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
     void clearOutputBuffer(){
         outputFindLine=0;
-        outputDragAnchor.reset();
+        stopOutputDrag();
         selectedOutputLine=-1;highlightOutputLine=false;outputSelection.reset();
         lines.clear();telnet->ClearOutput();world->discardedOutputLines=0;
         pending.clear();top=previousCount=0;changed();
@@ -718,7 +720,7 @@ public:
         d.onConfirmScriptReload=[this](const CString &text){return confirmQuestion(text);};
         d.onScriptError=[this](const CString &text){if(world)world->ColourNote("white","red",text);};
         selectedOutputLine=-1;highlightOutputLine=false;outputSelection.reset();
-        outputFindText.clear();outputFindLine=0;outputDragAnchor.reset();
+        outputFindText.clear();outputFindLine=0;stopOutputDrag();
         d.onBookmark=[this](long index,bool set){selectedOutputLine=index;highlightOutputLine=set;outputSelection.reset();redraw();};
         d.outputLineAt=[this](long number){
             return size_t(number)<=lines.size()?lines[number-1].get():telnet->m_pCurrentLine;
@@ -939,6 +941,26 @@ public:
         }
         return {row,column};
     }
+    void stopOutputDrag(){
+        outputDragAnchor.reset();
+        if(outputDragTimer){XtRemoveTimeOut(outputDragTimer);outputDragTimer=0;}
+    }
+    void updateOutputDrag(int x,int y){
+        outputDragX=x;outputDragY=y;
+        const int height=visibleRows*lineHeight;
+        extendOutputSelection(x,std::clamp(y,0,height-1));
+        if((y<0 || y>=height) && !outputDragTimer)
+            outputDragTimer=XtAppAddTimeOut(context,70,[](XtPointer data,XtIntervalId *){
+                auto *client=static_cast<Client*>(data);
+                client->outputDragTimer=0;
+                if(!client->outputDragAnchor)return;
+                const int height=client->visibleRows*client->lineHeight;
+                if(client->outputDragY>=0 && client->outputDragY<height)return;
+                const int direction=client->outputDragY<0?-1:1;
+                client->scrollBy(direction);
+                client->updateOutputDrag(client->outputDragX,client->outputDragY);
+            },this);
+    }
     void extendOutputSelection(int x,int y){
         auto start=*outputDragAnchor,end=outputPosition(x,y);
         if(std::tie(end.row,end.column)<std::tie(start.row,start.column))std::swap(start,end);
@@ -970,7 +992,7 @@ public:
     }
     void adjustOutputSelection(int first,int count){
         if(outputDragAnchor && outputDragAnchor->row>=first){
-            if(outputDragAnchor->row<first+count)outputDragAnchor.reset();
+            if(outputDragAnchor->row<first+count)stopOutputDrag();
             else outputDragAnchor->row-=count;
         }
         if(outputSelection && outputSelection->second.row>=first){
