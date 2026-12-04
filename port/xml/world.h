@@ -17,6 +17,7 @@ CString GetUniqueID();
 CString Replace(CString,CString,CString,bool bAll=true);
 namespace mushworld {
 #include "world_constants.h"
+extern CString strMacroDescriptions[MACRO_COUNT];
 #include "miniwindow_flags.h"
 #include "array_types.h"
 #include "database_types.h"

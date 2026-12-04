@@ -1,47 +1,52 @@
+void resolveSaveTarget(string &target,bool &exists,struct stat &previous){
+    exists=lstat(target.c_str(),&previous)==0;
+    if(!exists&&errno!=ENOENT)ThrowFileException("%s: %s",target.c_str(),strerror(errno));
+    if(exists){
+        char resolved[PATH_MAX];
+        if(!realpath(target.c_str(),resolved)||stat(resolved,&previous)!=0)
+            ThrowFileException("%s: %s",target.c_str(),strerror(errno));
+        target=resolved;
+        if(!S_ISREG(previous.st_mode))ThrowFileException("%s is not a regular file",target.c_str());
+        if(access(target.c_str(),W_OK)!=0)ThrowFileException("%s: %s",target.c_str(),strerror(errno));
+    }
+}
+void writeArchive(const string &target,const string &bytes,bool exists,const struct stat &previous){
+    // A failed write or close must leave the previous world usable.
+    string temporary=target.substr(0,target.rfind('/')+1)+".mushclient-XXXXXX";
+    int fd=mkstemp(&temporary[0]);
+    if(fd<0)ThrowFileException("%s: %s",target.c_str(),strerror(errno));
+    struct PendingFile {
+        int fd;
+        const char *name;
+        ~PendingFile(){if(fd>=0)::close(fd);if(name)unlink(name);}
+    } pendingFile{fd,temporary.c_str()};
+    for(size_t offset=0;offset<bytes.size();){
+        ssize_t count=write(fd,bytes.data()+offset,bytes.size()-offset);
+        if(count<0&&errno==EINTR)continue;
+        if(count<=0)ThrowFileException("%s: %s",target.c_str(),strerror(count<0?errno:EIO));
+        offset+=count;
+    }
+    if(exists&&fchmod(fd,previous.st_mode&0777)!=0)
+        ThrowFileException("%s: %s",target.c_str(),strerror(errno));
+    if(fsync(fd)!=0)ThrowFileException("%s: %s",target.c_str(),strerror(errno));
+    pendingFile.fd=-1;
+    if(::close(fd)!=0||rename(temporary.c_str(),target.c_str())!=0)
+        ThrowFileException("%s: %s",target.c_str(),strerror(errno));
+    pendingFile.name=nullptr;
+}
 // File > Save World Details and Save World Details As.
 bool saveWorld(const string &path){
     if(!world)return false;
     try{
         CString absolute=Make_Absolute_Path(path.c_str());
         string target=absolute.str();
-        struct stat previous{};
-        bool exists=lstat(target.c_str(),&previous)==0;
-        if(!exists&&errno!=ENOENT)ThrowFileException("%s: %s",target.c_str(),strerror(errno));
-        if(exists){
-            char resolved[PATH_MAX];
-            if(!realpath(target.c_str(),resolved)||stat(resolved,&previous)!=0)
-                ThrowFileException("%s: %s",target.c_str(),strerror(errno));
-            target=resolved;
-            if(!S_ISREG(previous.st_mode))ThrowFileException("%s is not a regular file",target.c_str());
-            if(access(target.c_str(),W_OK)!=0)ThrowFileException("%s: %s",target.c_str(),strerror(errno));
-        }
+        struct stat previous{};bool exists=false;
+        resolveSaveTarget(target,exists,previous);
         runWorldHandler(world->m_dispidWorldSave,world->m_strWorldSave,"world save","saving world");
         world->SendToAllPluginCallbacks("OnPluginWorldSave");
         mushworld::CArchive archive;
         world->Serialize_World_XML(archive);
-        // A failed write or close must leave the previous world usable.
-        string temporary=target.substr(0,target.rfind('/')+1)+".mushclient-XXXXXX";
-        int fd=mkstemp(&temporary[0]);
-        if(fd<0)ThrowFileException("%s: %s",target.c_str(),strerror(errno));
-        struct PendingFile {
-            int fd;
-            const char *name;
-            ~PendingFile(){if(fd>=0)::close(fd);if(name)unlink(name);}
-        } pendingFile{fd,temporary.c_str()};
-        const string &bytes=archive.str();
-        for(size_t offset=0;offset<bytes.size();){
-            ssize_t count=write(fd,bytes.data()+offset,bytes.size()-offset);
-            if(count<0&&errno==EINTR)continue;
-            if(count<=0)ThrowFileException("%s: %s",target.c_str(),strerror(count<0?errno:EIO));
-            offset+=count;
-        }
-        if(exists&&fchmod(fd,previous.st_mode&0777)!=0)
-            ThrowFileException("%s: %s",target.c_str(),strerror(errno));
-        if(fsync(fd)!=0)ThrowFileException("%s: %s",target.c_str(),strerror(errno));
-        pendingFile.fd=-1;
-        if(::close(fd)!=0||rename(temporary.c_str(),target.c_str())!=0)
-            ThrowFileException("%s: %s",target.c_str(),strerror(errno));
-        pendingFile.name=nullptr;
+        writeArchive(target,archive.str(),exists,previous);
         worldPath=absolute.str();
         world->m_nativePathName=absolute;
         world->m_bVariablesChanged=false;
