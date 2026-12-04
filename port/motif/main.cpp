@@ -891,15 +891,92 @@ public:
         if(!world || fd<0 || connecting || !pasteLines.empty())return;
         CString text;
         if(!clipboard(text,world->m_bUTF_8) || text.IsEmpty())return;
+        sendTextToWorld(text,false);
+    }
+    void sendFileToWorld(){
+        if(!world || fd<0 || connecting || !pasteLines.empty())return;
+        Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("sendFile"),nullptr,0);
+        XtVaSetValues(dialog,XmNfileTypeMask,XmFILE_REGULAR,XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,NULL);
+        XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+        XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer data,XtPointer call){
+            auto *client=static_cast<Client*>(data);
+            auto *selection=static_cast<XmFileSelectionBoxCallbackStruct*>(call);
+            char *path=nullptr;
+            if(!XmStringGetLtoR(selection->value,XmFONTLIST_DEFAULT_TAG,&path))return;
+            string filename=path;XtFree(path);
+            struct stat info{};
+            if(stat(filename.c_str(),&info)!=0 || !S_ISREG(info.st_mode)){
+                message(w,"Choose a regular file.");
+                return;
+            }
+            std::ifstream input(filename,std::ios::binary);
+            string bytes;
+            char buffer[8192];
+            while(input.read(buffer,sizeof buffer) || input.gcount())bytes.append(buffer,input.gcount());
+            if(!input.eof() || input.bad() || bytes.find('\0')!=string::npos){
+                message(w,"Unable to read the requested text file.");
+                return;
+            }
+            XtDestroyWidget(w);
+            client->sendTextToWorld(bytes.c_str(),true);
+        },this);
+        XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},nullptr);
+        styleDialog(dialog,"Send File");
+        XtManageChild(dialog);
+    }
+    void sendTextToWorld(const CString &text,bool file){
+        if(!world || fd<0 || connecting || !pasteLines.empty())return;
         const auto epoch=generation;
-        if(world->m_bConfirmOnPaste && !confirmQuestion(("Send clipboard text to "+world->m_mush_name.str()+"?").c_str(),true))return;
-        if(epoch!=generation || !world)return;
         auto &d=*world;
-        pasteEcho=d.m_bPasteEcho;
-        pasteDelay=d.m_nPasteDelay;
-        pasteBatch=pasteRemaining=std::max(1L,long(d.m_nPasteDelayPerLines));
-        auto add=[&](const CString &line){pasteLines.emplace_back(d.m_pasteline_preamble+line+d.m_pasteline_postamble,true);};
-        if(!d.m_paste_preamble.IsEmpty())pasteLines.emplace_back(d.m_paste_preamble,false);
+        CString pre=file?d.m_file_preamble:d.m_paste_preamble;
+        CString before=file?d.m_line_preamble:d.m_pasteline_preamble;
+        CString after=file?d.m_line_postamble:d.m_pasteline_postamble;
+        CString post=file?d.m_file_postamble:d.m_paste_postamble;
+        bool soft=file?d.m_bFileCommentedSoftcode:d.m_bPasteCommentedSoftcode;
+        bool echo=file?d.m_bSendEcho:d.m_bPasteEcho;
+        long delay=file?d.m_nFileDelay:d.m_nPasteDelay;
+        long batch=file?d.m_nFileDelayPerLines:d.m_nPasteDelayPerLines;
+        if(file?d.m_bConfirmOnSend:d.m_bConfirmOnPaste){
+            Widget dialog=mapDialog(shell,"sendTextOptions","Send to World");
+            Widget box=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,dialog,NULL);
+            const string bytes=text.str();
+            const auto lines=std::count(bytes.begin(),bytes.end(),'\n')+(!bytes.empty() && bytes.back()!='\n');
+            setLabel(XtVaCreateManagedWidget("summary",xmLabelWidgetClass,box,NULL),
+                "Send "+std::to_string(bytes.size())+" bytes in "+std::to_string(lines)+" lines to "+d.m_mush_name.str()+"?");
+            Widget prefix=mapField(box,"preamble","Preamble",pre.str(),2);
+            Widget linePrefix=mapField(box,"linePreamble","Line preamble",before.str());
+            Widget lineSuffix=mapField(box,"linePostamble","Line postamble",after.str());
+            Widget suffix=mapField(box,"postamble","Postamble",post.str(),2);
+            Widget interval=mapField(box,"delay","Delay in milliseconds",std::to_string(delay));
+            Widget linesPerBatch=mapField(box,"linesPerBatch","Lines per delay",std::to_string(batch));
+            Widget useSoft=mapToggle(box,"softcode","Commented softcode",soft);
+            Widget useEcho=mapToggle(box,"echo","Echo commands",echo);
+            styleDialog(dialog,"Send to World");
+            bool accepted=false;
+            auto number=[](Widget field,long minimum,long &value){
+                const string input=getText(field);
+                char *end=nullptr;
+                value=strtol(input.c_str(),&end,10);
+                return end!=input.c_str() && !*end && value>=minimum && value<=100000;
+            };
+            while(dialogAccepted(dialog)){
+                if(!number(interval,0,delay) || !number(linesPerBatch,1,batch)){
+                    message(dialog,"Enter a delay from 0 to 100000 and a line count from 1 to 100000.");
+                    continue;
+                }
+                pre=mapValue(prefix);before=mapValue(linePrefix);after=mapValue(lineSuffix);post=mapValue(suffix);
+                soft=XmToggleButtonGetState(useSoft);echo=XmToggleButtonGetState(useEcho);
+                accepted=true;
+                break;
+            }
+            XtDestroyWidget(dialog);
+            if(!accepted || epoch!=generation || !world)return;
+        }
+        pasteEcho=echo;
+        pasteDelay=delay;
+        pasteBatch=pasteRemaining=std::max(1L,batch);
+        auto add=[&](const CString &line){pasteLines.emplace_back(before+line+after,true);};
+        if(!pre.IsEmpty())pasteLines.emplace_back(pre,false);
         std::istringstream inputText(text.str());
         string raw;
         CString softcode;
@@ -907,7 +984,7 @@ public:
         while(std::getline(inputText,raw)){
             if(!raw.empty() && raw.back()=='\r')raw.pop_back();
             CString line=raw.c_str();
-            if(!d.m_bPasteCommentedSoftcode){add(line);continue;}
+            if(!soft){add(line);continue;}
             line.TrimLeft();
             if(line.IsEmpty())continue;
             if(first){hash=line[0]=='#';first=false;}
@@ -919,8 +996,8 @@ public:
             }
             softcode+=line;
         }
-        if(d.m_bPasteCommentedSoftcode)add(softcode);
-        if(!d.m_paste_postamble.IsEmpty())pasteLines.emplace_back(d.m_paste_postamble,false);
+        if(soft)add(softcode);
+        if(!post.IsEmpty())pasteLines.emplace_back(post,false);
         sendPasteBatch();
     }
     void disconnect(bool manual=false){cancelPaste();bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
@@ -970,7 +1047,7 @@ public:
             case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
             case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
-            case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
             case ID_REPEAT_LAST_COMMAND:case ID_DISPLAY_CLEAR_COMMAND_HISTORY:case ID_KEYS_NEXTCOMMAND:case ID_KEYS_PREVCOMMAND:enabled=world&&!world->commandView.m_msgList.IsEmpty();break;
@@ -1266,7 +1343,7 @@ public:
             if(canCopyOutput()){
                 if(!writeClipboard(selectedOutputText().c_str(),true))message(shell,"The clipboard is busy.");
             }else XmTextCopy(input,time);
-            break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
+            break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
         case ID_DISPLAY_FIND:findOutput();break;case ID_DISPLAY_FINDAGAIN:findOutputAgain();break;
