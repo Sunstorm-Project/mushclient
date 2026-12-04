@@ -57,6 +57,7 @@ namespace mapperFlags {
 #include "../../flags.h"
 }
 #include <deque>
+#include <optional>
 #include "output_colours.h"
 #include "world_menu.h"
 #include "input_keys.h"
@@ -203,6 +204,8 @@ public:
     size_t outputFindOffset=0;
     int selectedOutputLine=-1;
     bool highlightOutputLine=false;
+    struct OutputPosition {int row;size_t column;};
+    std::optional<std::pair<OutputPosition,OutputPosition>> outputMatch;
     int outputDispatchDepth=0;
     bool processingRetainedLine=false;
     std::deque<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
@@ -316,7 +319,7 @@ public:
                     *dispatch=False;
                 } else if(event->type==ButtonPress && event->xbutton.button==Button1 && client->world){
                     client->selectedOutputLine=std::min(client->total()-1,client->top+event->xbutton.y/client->lineHeight);
-                    client->highlightOutputLine=false;client->redraw();
+                    client->highlightOutputLine=false;client->outputMatch.reset();client->redraw();
                 } else if(event->type==ButtonPress && (event->xbutton.button==Button4 || event->xbutton.button==Button5)) {
                     client->scrollBy(event->xbutton.button==Button4?-3:3);
                     *dispatch=False;
@@ -379,7 +382,7 @@ public:
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
     void clearOutputBuffer(){
         outputFindLine=0;
-        selectedOutputLine=-1;highlightOutputLine=false;
+        selectedOutputLine=-1;highlightOutputLine=false;outputMatch.reset();
         lines.clear();telnet->ClearOutput();world->discardedOutputLines=0;
         pending.clear();top=previousCount=0;changed();
     }
@@ -459,12 +462,38 @@ public:
                     XFillRectangle(display,window,gc,inset,middle+1,width,1);
                 }
             }
-            bool selected=highlightOutputLine && index==selectedOutputLine;
-            for(const auto &span:*runs){string text=encoding(span.text,"UTF-8",nl_langinfo(CODESET));XSetForeground(display,gc,outputColours->pixel(selected?span.bg:span.fg));XSetBackground(display,gc,outputColours->pixel(selected?span.fg:span.bg));XFontSet font=(span.flags&HILITE)?bold:normal;if(span.flags&BLINK){XFontSet slanted=(span.flags&HILITE)?boldItalic:italic;if(slanted)font=slanted;}
-                XmbDrawImageString(display,window,font,gc,x,y,text.data(),text.size());int width=XmbTextEscapement(font,text.data(),text.size());
-                if(span.flags&UNDERLINE)XDrawLine(display,window,gc,x,y+1,x+width,y+1);
-                if(span.flags&STRIKEOUT)XDrawLine(display,window,gc,x,y-ascent/3,x+width,y-ascent/3);
-                x+=width;}}
+            const bool wholeLine=highlightOutputLine && index==selectedOutputLine;
+            size_t column=0;
+            for(const auto &span:*runs){
+                XFontSet font=(span.flags&HILITE)?bold:normal;
+                if(span.flags&BLINK){
+                    XFontSet slanted=(span.flags&HILITE)?boldItalic:italic;
+                    if(slanted)font=slanted;
+                }
+                auto drawText=[&](size_t begin,size_t end,bool selected){
+                    if(begin==end)return;
+                    string text=encoding(span.text.substr(begin,end-begin),"UTF-8",nl_langinfo(CODESET));
+                    XSetForeground(display,gc,outputColours->pixel(selected?span.bg:span.fg));
+                    XSetBackground(display,gc,outputColours->pixel(selected?span.fg:span.bg));
+                    XmbDrawImageString(display,window,font,gc,x,y,text.data(),text.size());
+                    int width=XmbTextEscapement(font,text.data(),text.size());
+                    if(span.flags&UNDERLINE)XDrawLine(display,window,gc,x,y+1,x+width,y+1);
+                    if(span.flags&STRIKEOUT)XDrawLine(display,window,gc,x,y-ascent/3,x+width,y-ascent/3);
+                    x+=width;
+                };
+                const size_t length=span.text.size();
+                if(outputMatch && index>=outputMatch->first.row && index<=outputMatch->second.row){
+                    const auto &match=*outputMatch;
+                    auto offset=[&](size_t byte){return byte<=column?size_t(0):std::min(length,byte-column);};
+                    const size_t begin=index==match.first.row?offset(match.first.column):0;
+                    const size_t end=index==match.second.row?offset(match.second.column):length;
+                    drawText(0,begin,false);
+                    drawText(begin,end,true);
+                    drawText(end,length,false);
+                }else drawText(0,length,wholeLine);
+                column+=length;
+            }
+        }
         paintMiniwindows(world.get(),draw,form,gc,*outputColours,false);
         XFlush(display);
     }
@@ -673,9 +702,9 @@ public:
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
         d.onConfirmScriptReload=[this](const CString &text){return confirmQuestion(text);};
         d.onScriptError=[this](const CString &text){if(world)world->ColourNote("white","red",text);};
-        selectedOutputLine=-1;highlightOutputLine=false;
+        selectedOutputLine=-1;highlightOutputLine=false;outputMatch.reset();
         outputFindText.clear();outputFindLine=0;
-        d.onBookmark=[this](long index,bool set){selectedOutputLine=index;highlightOutputLine=set;redraw();};
+        d.onBookmark=[this](long index,bool set){selectedOutputLine=index;highlightOutputLine=set;outputMatch.reset();redraw();};
         d.outputLineAt=[this](long number){
             return size_t(number)<=lines.size()?lines[number-1].get():telnet->m_pCurrentLine;
         };
@@ -862,9 +891,16 @@ public:
                 if(id==ID_GAME_MAPPER)XmToggleButtonSetState(item,world&&world->m_bMapping,False);if(id==ID_FILE_LOGSESSION)XmToggleButtonSetState(item,world&&world->IsLogOpen(),False);if(id==ID_VIEW_STATUS_BAR)XmToggleButtonSetState(item,status&&XtIsManaged(status),False);if(id==ID_VIEW_FULLSCREENMODE)XmToggleButtonSetState(item,fullscreen,False);if(id==ID_DISPLAY_NOCOMMANDECHO)XmToggleButtonSetState(item,world&&!world->m_display_my_input,False);}}
     }
     void adjustOutputSelection(int first,int count){
+        if(outputMatch && outputMatch->second.row>=first){
+            if(outputMatch->first.row<first+count)outputMatch.reset();
+            else {
+                outputMatch->first.row-=count;
+                outputMatch->second.row-=count;
+            }
+        }
         if(selectedOutputLine<first)return;
         if(selectedOutputLine>=first+count)selectedOutputLine-=count;
-        else {selectedOutputLine=-1;highlightOutputLine=false;}
+        else {selectedOutputLine=-1;highlightOutputLine=false;outputMatch.reset();}
     }
     void toggleBookmark(){
         if(!world)return;
@@ -880,7 +916,7 @@ public:
         for(int step=1;step<=count;++step){
             int index=(start+step)%count;
             if(!(world->GetOutputLine(index+1)->flags&BOOKMARK))continue;
-            selectedOutputLine=index;highlightOutputLine=true;
+            selectedOutputLine=index;highlightOutputLine=true;outputMatch.reset();
             if(index<top || index>=top+visibleRows){
                 const int lastTop=std::max(0,total()-visibleRows);
                 top=std::max(0,index-visibleRows/2);
@@ -909,14 +945,17 @@ public:
             if(match==string::npos)continue;
             outputFindLine=first+discarded;
             outputFindOffset=match+outputFindText.size();
-            size_t column=match;
-            long row=first;
-            while(row+1<index && column>=world->GetOutputLine(row)->len){
-                column-=world->GetOutputLine(row)->len;
-                ++row;
-            }
-            selectedOutputLine=row-1;
-            highlightOutputLine=true;
+            auto position=[&](size_t column){
+                long row=first;
+                while(row+1<index && column>=world->GetOutputLine(row)->len){
+                    column-=world->GetOutputLine(row)->len;
+                    ++row;
+                }
+                return OutputPosition{int(row)-1,column};
+            };
+            outputMatch=std::make_pair(position(match),position(outputFindOffset));
+            selectedOutputLine=outputMatch->first.row;
+            highlightOutputLine=false;
             if(selectedOutputLine<top || selectedOutputLine>=top+visibleRows){
                 top=std::max(0,selectedOutputLine-visibleRows/2);
                 outputPaused=true;
