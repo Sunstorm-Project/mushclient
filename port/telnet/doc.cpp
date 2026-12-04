@@ -344,9 +344,17 @@ void CMUSHclientDoc::MXP_On(bool,bool manual){
 void CMUSHclientDoc::EnableDisplay() {
     displayEnabled=true;
     m_pLinePositions=this; // Native display storage exists; original Tell tests this sentinel.
-    currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
+    currentLine.reset(new CLine(++m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8));
     m_pCurrentLine=currentLine.get();
     OutputOutstandingLines();
+}
+void CMUSHclientDoc::ClearOutput(){
+    if(!displayEnabled)return;
+    readyLines.clear();
+    pendingReturnLine=-1;
+    m_total_lines=1;
+    currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,0,WHITE,BLACK,m_bUTF_8));
+    m_pCurrentLine=currentLine.get();
 }
 void CMUSHclientDoc::StartNewLine(bool hardReturn,int flags) {
     m_pCurrentLine->hard_return=hardReturn;

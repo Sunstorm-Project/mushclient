@@ -226,6 +226,25 @@ public:
     long AddToMapper(LPCTSTR,LPCTSTR);
     long AddMapperComment(LPCTSTR);
     CString GetRecentLines(long count);
+    long discardedOutputLines=0;
+    long OutputLineNumber(long index,const CLine &line) const {
+        return outputLineAt?discardedOutputLines+index:line.m_nLineNumber;
+    }
+    long GetLineCount(){
+        const long count=GetLinesInBufferCount();
+        if(outputLineAt)return discardedOutputLines+count;
+        CLine *last=GetOutputLine(count);
+        return last?last->m_nLineNumber:0;
+    }
+    NativeStringVariant GetLineInfo(long,short);
+    NativeStringVariant GetStyleInfo(long,long,short);
+    LARGE_INTEGER m_whenWorldStartedHighPrecision;
+    CTime m_whenWorldStarted=CTime::GetCurrentTime();
+    std::function<CLine *(long)> outputLineAt;
+    CLine *GetOutputLine(long number){
+        if(number<=0 || number>GetLinesInBufferCount())return nullptr;
+        return outputLineAt?outputLineAt(number):m_LineList.GetAt(m_LineList.FindIndex(number-1));
+    }
     std::function<long()> outputLineCount;
     long GetLinesInBufferCount(){return outputLineCount?outputLineCount():m_LineList.GetCount();}
     long GetMappingCount();

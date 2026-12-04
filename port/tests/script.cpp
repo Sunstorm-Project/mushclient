@@ -557,6 +557,14 @@ int main(){
     std::memcpy(callbackLine->text,text,sizeof(text)-1);callbackLine->len=sizeof(text)-1;callbackLine->styleList.GetTail()->iLength=callbackLine->len;callbackLine->hard_return=true;
     CLineList paragraph;paragraph.AddTail(callbackLine.get());auto processed=world.BeginParagraph(paragraph);world.FinishParagraph(*processed);
     require(processed->omit,"incoming trigger marks the line for omission");
+    world.m_LineList.AddTail(callbackLine.get());
+    require(!engine.Parse(
+        "local l=GetLineInfo(1); local s=GetStyleInfo(1,1); "
+        "assert(l.text=='hit goblin' and l.newline and GetLineInfo(1,2)==#l.text); "
+        "assert(s.text==l.text and s.column==1 and GetStyleInfo(1,0,2)[1]==#l.text); "
+        "assert(GetLineInfo(0)==nil and GetStyleInfo(1,99)==nil)","Inspect trigger line"),
+        "Lua reads line and style fields from a paragraph without a window");
+    world.m_LineList.RemoveAll();
     require(!engine.Parse("assert(GetRecentLines(1)=='hit goblin' and GetRecentLines(0)=='')","Recent lines"),
             "recent incoming lines include omitted trigger matches");
     require(world.GetVariable("deferred_text").bstrVal=="hit goblin",

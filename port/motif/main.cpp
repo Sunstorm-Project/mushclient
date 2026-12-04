@@ -199,6 +199,7 @@ public:
     std::unique_ptr<CMUSHclientDoc> telnet{new CMUSHclientDoc};
     CLineList completionLines;
     int outputDispatchDepth=0;
+    bool processingRetainedLine=false;
     std::deque<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
     std::unique_ptr<OutputColours> outputColours;
     bool autoConnect=true;
@@ -350,6 +351,10 @@ public:
     void resize(){if(!draw||!XtIsRealized(draw))return;bool follow=top+visibleRows>=total();Dimension h;XtVaGetValues(draw,XmNheight,&h,NULL);visibleRows=std::max(1,int(h)/lineHeight);if(follow)top=std::max(0,total()-visibleRows);updateScroll();redraw();}
     void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
+    void clearOutputBuffer(){
+        lines.clear();telnet->ClearOutput();world->discardedOutputLines=0;
+        pending.clear();top=previousCount=0;changed();
+    }
     void trimOutput(){
         if(outputDispatchDepth || !world)return;
         // The upstream list includes the current, still writable line.
@@ -358,6 +363,7 @@ public:
         if(limit<jump || lines.size()<limit)return;
         const size_t drop=((lines.size()-limit)/jump+1)*jump;
         lines.erase(lines.begin(),lines.begin()+drop);
+        world->discardedOutputLines+=drop;
         top=std::max(0,top-int(drop));
         previousCount=std::max(0,previousCount-int(drop));
     }
@@ -383,8 +389,11 @@ public:
         // paragraph still holds pointers into this buffer.
         struct Dispatch {
             Client &client;
-            explicit Dispatch(Client &c):client(c){++client.outputDispatchDepth;}
-            ~Dispatch(){--client.outputDispatchDepth;client.trimOutput();}
+            bool previous;
+            explicit Dispatch(Client &c):client(c),previous(c.processingRetainedLine){
+                ++client.outputDispatchDepth;client.processingRetainedLine=true;
+            }
+            ~Dispatch(){client.processingRetainedLine=previous;--client.outputDispatchDepth;client.trimOutput();}
         } dispatch(*this);
         bool hard=line->hard_return;if(hard)pending.clear();unsigned flags=line->flags;lines.push_back(std::move(line));
         if(!hard||!world||(flags&(USER_INPUT|HORIZ_RULE)))return;
@@ -396,6 +405,7 @@ public:
             if(flags&COMMENT){world->LogNoteParagraph(paragraph);return;}
             auto result=world->BeginParagraph(paragraph);
             if(result->omit){
+                processingRetainedLine=false;
                 lines.erase(std::remove_if(lines.begin(),lines.end(),[&](const std::unique_ptr<CLine>& item){return members.count(item.get())!=0;}),lines.end());
                 if(top>=int(begin))top=std::max(0,top-int(end-begin));
             }
@@ -632,8 +642,11 @@ public:
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
         d.onConfirmScriptReload=[this](const CString &text){return confirmQuestion(text);};
         d.onScriptError=[this](const CString &text){if(world)world->ColourNote("white","red",text);};
+        d.outputLineAt=[this](long number){
+            return size_t(number)<=lines.size()?lines[number-1].get():telnet->m_pCurrentLine;
+        };
         d.outputLineCount=[this]{
-            return long(lines.size())+(!outputDispatchDepth && telnet && telnet->m_pCurrentLine?1:0);
+            return long(lines.size())+(!processingRetainedLine && telnet && telnet->m_pCurrentLine?1:0);
         };
         d.onOptionChanged=[this,limitOption=d.GetOptionIndex("max_output_lines")](int option,bool alpha){
             if(!alpha && option==limitOption){trimOutput();changed();}
@@ -764,7 +777,10 @@ public:
         sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(number);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
         disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;d.m_iConnectPhase=mushworld::eConnectConnectingToMud;
         pending.clear();redraw();
-        telnet.reset(new CMUSHclientDoc);bindProtocol();telnet->onRawLog=[this](const char *text,int size){if(world&&world->m_bLogRaw)world->WriteToLog(text,size);};telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
+        const long lastLine=telnet->m_total_lines;
+        telnet.reset(new CMUSHclientDoc);
+        telnet->m_total_lines=std::max(0L,lastLine-1); // EnableDisplay reopens the current line.
+        bindProtocol();telnet->onRawLog=[this](const char *text,int size){if(world&&world->m_bLogRaw)world->WriteToLog(text,size);};telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
         telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;
         telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
         std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
@@ -847,7 +863,7 @@ public:
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
         case ID_TEST_START:scrollBy(-1000000);break;case ID_TEST_END:scrollBy(1000000);break;case ID_TEST_PAGEUP:scrollBy(-visibleRows);break;case ID_TEST_PAGEDOWN:scrollBy(visibleRows);break;case ID_TEST_LINEUP:scrollBy(-1);break;case ID_TEST_LINEDOWN:scrollBy(1);break;
-        case ID_DISPLAY_CLEAR_OUTPUT:question(shell,"Clear the output buffer?",[this]{lines.clear();pending.clear();top=0;previousCount=0;changed();});break;case ID_DISPLAY_NOCOMMANDECHO:document().m_display_my_input=!document().m_display_my_input;document().SetModifiedFlag();break;}
+        case ID_DISPLAY_CLEAR_OUTPUT:question(shell,"Clear the output buffer?",[this]{clearOutputBuffer();});break;case ID_DISPLAY_NOCOMMANDECHO:document().m_display_my_input=!document().m_display_my_input;document().SetModifiedFlag();break;}
         refreshMenus();
     }
 };

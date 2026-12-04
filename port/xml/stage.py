@@ -159,6 +159,12 @@ chunks += [
  between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Colours_XML','// end of  CMUSHclientDoc::Save_Colours_XML')+'// end of  CMUSHclientDoc::Save_Colours_XML',
  between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours',
 ]
+for method in ('GetLineInfo','GetStyleInfo'):
+    end='// end of CMUSHclientDoc::'+method
+    info=between('scripting/methods/methods_info.cpp','VARIANT CMUSHclientDoc::'+method+'(',end)
+    info=info.replace('m_LineList.GetCount ()','GetLinesInBufferCount ()').replace('m_LineList.GetAt (GetLinePosition (LineNumber - 1))','GetOutputLine(LineNumber)')
+    info=info.replace('COleDateTime (pLine->m_theTime.GetTime ())','pLine->m_theTime')
+    chunks.append(info.replace('pLine->m_nLineNumber','OutputLineNumber(LineNumber,*pLine)'))
 recent_lines=between('scripting/methods/methods_output.cpp','BSTR CMUSHclientDoc::GetRecentLines(', '}  // end of CMUSHclientDoc::GetRecentLines')+'}'
 chunks.append(recent_lines.replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('strResult.AllocSysString()','strResult'))
 # Original typed result helpers and complete alias management API. The native
@@ -349,6 +355,7 @@ chunks += [between('doc.cpp','void CMUSHclientDoc::OnGameWraplines()', 'void CMU
 chunks += [mapper,'void CMUSHclientDoc::StoreMxpVariable(const CString &strVariable,const CString &strText){\n'+store_var+'}\n',logging,colour,session,sound]
 constructor='''
 WorldOptions::WorldOptions() {
+ QueryPerformanceCounter(&m_whenWorldStartedHighPrecision);
  for(unsigned i=0;OptionsTable[i].pName;++i) m_NumericConfiguration.emplace_back(new NumericConfiguration);
  for(unsigned i=0;AlphaOptionsTable[i].pName;++i) m_AlphaConfiguration.emplace_back(new AlphaConfiguration);
  ::Generate256colours();SetDefaultAnsiColours(m_normalcolour,m_boldcolour);SetDefaultCustomColours(m_customtext,m_customback);

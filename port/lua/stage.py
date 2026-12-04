@@ -57,7 +57,7 @@ constants = [] # Shared original plugin names live together in the core unit.
 # implementation. Each Lua wrapper and table entry still comes from upstream.
 import re
 methods = (root / 'scripting/lua_methods.cpp').read_text()
-names = ['GetRecentLines','GetLinesInBufferCount','AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','GetMappingString',
+names = ['GetLineCount','GetLineInfo','GetStyleInfo','GetRecentLines','GetLinesInBufferCount','AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','GetMappingString',
          'DeleteLastMapItem','DeleteAllMapItems','EnableMapping','GetMapping','SetMapping',
          'Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
@@ -114,6 +114,10 @@ for name in names:
     wrapper=span('scripting/lua_methods.cpp', start, end) + end
     if name=='CallPlugin':
         wrapper=wrapper.replace('pPlugin->m_ScriptEngine->L', 'static_cast<CScriptEngine*>(pPlugin->m_ScriptEngine)->L')
+    if name in ('GetLineInfo','GetStyleInfo'):
+        wrapper=wrapper.replace('pDoc->m_LineList.GetCount ()','pDoc->GetLinesInBufferCount ()').replace('pDoc->m_LineList.GetAt (pDoc->GetLinePosition (iLine - 1))','pDoc->GetOutputLine(iLine)')
+        wrapper=wrapper.replace('pLine->m_nLineNumber','pDoc->OutputLineNumber(iLine,*pLine)')
+        wrapper=wrapper.replace('COleDateTime (pLine->m_theTime.GetTime ())','pLine->m_theTime.Format("%x %X")')
     wrappers.append(wrapper)
     found = re.findall(r'^\s*\{"' + name + r'", L_' + name + r'\},', methods, re.M)
     assert len(found) == 1, name
@@ -140,6 +144,10 @@ bindings = [
     span('scripting/lua_methods.cpp', 'int DisableDLLs (', '  } // end of DisableDLLs') + '  } // end of DisableDLLs',
     span('scripting/lua_methods.cpp', 'static void GetDatabaseColumnValue (', '  }  // end of GetDatabaseColumnValue')+'  }  // end of GetDatabaseColumnValue',
     span('scripting/lua_methods.cpp', 'static flags_pair miniwindow_flags []', 'extern const struct luaL_Reg *ptr_xmllib;'),
+    'void MakeTableItem(lua_State *,const char *,const CString &);\n'
+    'void MakeTableItem(lua_State *,const char *,double);\n',
+    span('Utilities.cpp','void MakeTableItemBool (','/*'),
+    span('scripting/lua_methods.cpp','static bool DoStyle (','static int L_GetStyleInfo ('),
     *wrappers,
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
     'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{NULL,NULL}};',
