@@ -34,6 +34,7 @@ bool importItemSet(CTypedPtrMap<CMapStringToPtr,CString,Item*> &items,Sort sort,
 }
 
 bool importWorldSet(unsigned mask,mushworld::CArchive &in,bool replace,bool paste,bool markModified=true){
+    if(mask==XML_TRIGGERS)return importItemSet(world->m_TriggerMap,[&]{world->SortTriggers();},mask,in,replace,paste,markModified);
     if(mask==XML_TIMERS)return importItemSet(world->m_TimerMap,[&]{world->SortTimers();},mask,in,replace,paste,markModified);
     return importItemSet(world->m_AliasMap,[&]{world->SortAliases();},mask,in,replace,paste,markModified);
 }
@@ -50,11 +51,11 @@ void loadItemSet(Widget owner,unsigned mask,const string &path,bool replace,bool
 
 void itemSetFile(Widget owner,unsigned mask,bool save){
     using namespace mushworld;
-    bool timers=mask==XML_TIMERS;
-    const char *items=timers?"timers":"aliases";
-    const char *extension=timers?".mci":".mca";
-    string title=string(save?"Save ":"Load ")+(timers?"Timers":"Aliases");
-    Widget picker=XmCreateFileSelectionDialog(owner,const_cast<char*>(timers?"timerFile":"aliasFile"),nullptr,0);
+    bool timers=mask==XML_TIMERS,triggers=mask==XML_TRIGGERS;
+    const char *items=timers?"timers":triggers?"triggers":"aliases";
+    const char *extension=timers?".mci":triggers?".mct":".mca";
+    string title=string(save?"Save ":"Load ")+(timers?"Timers":triggers?"Triggers":"Aliases");
+    Widget picker=XmCreateFileSelectionDialog(owner,const_cast<char*>(timers?"timerFile":triggers?"triggerFile":"aliasFile"),nullptr,0);
     XmString pattern=label(string("*")+extension);XtVaSetValues(picker,XmNpattern,pattern,NULL);XmStringFree(pattern);
     XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
     Widget replace=nullptr;
@@ -62,7 +63,7 @@ void itemSetFile(Widget owner,unsigned mask,bool save){
         string name=world->m_mush_name.str();
         name.erase(std::remove_if(name.begin(),name.end(),[](char c){return strchr("<>\"|?:#%;/\\",c)!=nullptr;}),name.end());
         setText(XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT),name+" "+items+extension);
-    }else if((timers?!world->m_TimerMap.IsEmpty():!world->m_AliasMap.IsEmpty())){
+    }else if(timers?!world->m_TimerMap.IsEmpty():triggers?!world->m_TriggerMap.IsEmpty():!world->m_AliasMap.IsEmpty()){
         Widget mode=XmCreateRadioBox(picker,const_cast<char*>("loadMode"),nullptr,0);
         replace=mapToggle(mode,"replace",(string("Replace existing ")+items).c_str(),true);
         mapToggle(mode,"merge",(string("Add to existing ")+items).c_str(),false);XtManageChild(mode);
