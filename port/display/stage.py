@@ -55,6 +55,17 @@ with (out/'output_original.cpp').open('a') as file:
 (out/'output_palette.cpp').write_text('#include "display_boundary.h"\nCOLORREF xterm_256_colours[256];\n'+between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours\n'+between('MUSHclient.cpp','void Generate256colours (void)\n','// file names might be:'))
 (out/'output_pane.h').write_text(read('paneline.h'))
 (out/'output_pane.cpp').write_text('#include "display_boundary.h"\n#include "output_pane.h"\n'+unit('paneline.cpp'))
+hyperlink=between('scripting/methods/methods_noting.cpp','void CMUSHclientDoc::Hyperlink_Helper (',
+                  'void CMUSHclientDoc::Hyperlink(')
+hyperlink=hyperlink.replace('  // change to underlined hyperlink',
+    '  auto *link = new CAction (Action);\n  link->m_strHint = Hint [0] == 0 ? Action : Hint;\n\n  // change to underlined hyperlink')
+hyperlink=hyperlink.replace('GetAction (Action, \n                        Hint [0] == 0 ? Action : Hint, \n                        "")','link')
+hyperlink=hyperlink.replace('  SetColour (TextColour, forecolour);\n  SetColour (BackColour, backcolour);',
+    '  if(resolveMxpColour){\n    resolveMxpColour(TextColour,forecolour);\n    resolveMxpColour(BackColour,backcolour);\n  }')
+assert 'GetAction (' not in hyperlink
+hyperlink=hyperlink.replace('}   // end of CMUSHclientDoc::Hyperlink_Helper',
+    '  DispatchDisplayLines();\n  if(onDisplayChanged)onDisplayChanged();\n}   // end of CMUSHclientDoc::Hyperlink_Helper')
+(out/'note_hyperlink.inc').write_text(hyperlink)
 (out/'note_message_prefix.inc').write_text(between('doc.cpp','  // at the very start we may not have a current line','  for (p = lpszText; size > 0; p++, size--)'))
 (out/'display_tab.inc').write_text(between('doc.cpp','i = ((m_pCurrentLine->len + 8) & 0xFFF8);', '                  break;    // end of tab'))
 (out/'clear_returned_line.inc').write_text(between('doc.cpp','              // delete existing styles list',

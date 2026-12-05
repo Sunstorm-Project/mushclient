@@ -1506,6 +1506,11 @@ public:
             }
             return value;
         };
+        d.onHyperlink=[this](LPCTSTR action,LPCTSTR text,LPCTSTR hint,LPCTSTR fore,LPCTSTR back,BOOL url,BOOL noUnderline){
+            prepareOutput();
+            syncNoteState();
+            telnet->Hyperlink_Helper(action,text,hint,fore,back,url,noUnderline);
+        };
         d.onTell=[this](const CString &s){prepareOutput();syncNoteState();telnet->Tell(s);world->m_iNoteStyle=telnet->m_iNoteStyle;};
         d.onNewLineColour=[this](int flags){prepareOutput();syncNoteState();telnet->SetNewLineColour(flags);};
         d.onClipboard=[this](CString &s,bool utf8){return clipboard(s,utf8);};

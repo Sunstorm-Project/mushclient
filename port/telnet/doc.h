@@ -204,6 +204,7 @@ public:
     void ClearOutput();
     void ResetOutputTail(long removed,std::unique_ptr<CLine> reopened);
     void OutputOutstandingLines();
+    void Hyperlink_Helper(LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,BOOL,BOOL);
     void DisplayByte(unsigned char c);
     void DisplayProtocolByte(unsigned char c);
     void DetectPuebloAnnouncement(const CLine &line);

@@ -439,6 +439,10 @@ public:
     bool m_bNotesInRGB=false;
     COLORREF m_iNoteColourFore=RGB(255,255,255),m_iNoteColourBack=RGB(0,0,0);
     std::function<void(const CString &)> onTell;
+    std::function<void(LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,LPCTSTR,BOOL,BOOL)> onHyperlink;
+    void Hyperlink_Helper(LPCTSTR action,LPCTSTR text,LPCTSTR hint,LPCTSTR fore,LPCTSTR back,BOOL url,BOOL noUnderline){
+        if(onHyperlink)onHyperlink(action,text,hint,fore,back,url,noUnderline);
+    }
     list<CPaneStyle> m_OutstandingLines;
     void OutputOutstandingLines();
     std::function<void(int)> onNewLineColour;

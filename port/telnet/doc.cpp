@@ -635,6 +635,7 @@ void CMUSHclientDoc::DisplayByte(unsigned char c) {
 
 // Native display service for original Note/Tell. The saved ANSI state and
 // AddToLine/wrapping remain original; notes do not enter Telnet/MXP phases.
+#include "note_hyperlink.inc"
 void CMUSHclientDoc::DisplayMsg(LPCTSTR lpszText,int size,int flags) {
     if(!displayEnabled)return;
     if(flags==HORIZ_RULE){
