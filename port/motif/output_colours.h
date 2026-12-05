@@ -19,6 +19,11 @@ public:
     }
 
     unsigned long pixel(std::uint32_t colour) {
+        if (visual->c_class == TrueColor) {
+            return channel(colour & 255, visual->red_mask) |
+                   channel((colour >> 8) & 255, visual->green_mask) |
+                   channel((colour >> 16) & 255, visual->blue_mask);
+        }
         auto cached = lookup.find(colour);
         if (cached != lookup.end()) return cached->second;
         XColor wanted{};
@@ -55,10 +60,21 @@ public:
         return best;
     }
 private:
+    static unsigned long channel(unsigned long value, unsigned long mask) {
+        if (!mask) return 0;
+        // TrueColor channel masks are contiguous. Scale to the visual's
+        // precision and then shift into the corresponding pixel field.
+        const unsigned long lowestBit = mask & (0UL - mask);
+        const auto scaled = (value * std::uint64_t(mask / lowestBit) + 127) / 255;
+        return static_cast<unsigned long>(scaled) * lowestBit;
+    }
+
     bool retain(XColor &cell) {
         if (!XAllocColor(display, map, &cell)) return false;
-        references.push_back(cell.pixel);
-        palette.emplace(cell.pixel, cell);
+        if (palette.emplace(cell.pixel, cell).second)
+            references.push_back(cell.pixel);
+        else
+            XFreeColors(display, map, &cell.pixel, 1, 0);
         return true;
     }
     void remember(std::uint32_t colour, unsigned long pixel) {
