@@ -726,6 +726,17 @@ public:
             return mushworld::InvokeWorldHandler(*world,world->m_dispidOnMXP_OpenTag,world->m_strOnMXP_OpenTag,
                 "MXP open tag",CString("opening MXP tag ")+tag,{}, {tag.str(),args.str()},&values,true);
         };
+        telnet->onMxpLogin=[this](bool password){
+            using Result=CMUSHclientDoc::MxpLoginResult;
+            if(!world || fd<0 || connecting || !atWorldAddress() ||
+                world->m_connect_now!=mushworld::eConnectMXP)return Result::disabled;
+            if(password && world->m_nTotalLinesSent>10)return Result::tooLate;
+            const CString &credential=password?world->m_password:world->m_name;
+            if(credential.IsEmpty())return Result::missing;
+            const CString packet=credential+"\r\n";
+            world->SendPacket(packet,packet.GetLength());
+            return Result::sent;
+        };
         telnet->onMxpDiagnostic=[this](int level,int number,const CString &text){
             const char levels[]=" EWIA";
             string severity(1,level>=0 && level<5?levels[level]:'?');
@@ -1115,7 +1126,7 @@ public:
         if(peerHost.empty() || peerPort<1 || peerPort>65535){message(shell,"Bad proxy host or port.");return;}
         hostent *resolved=gethostbyname(peerHost.c_str());if(!resolved||resolved->h_addrtype!=AF_INET){message(shell,"Cannot resolve connection host.");return;}
         sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(peerPort);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
-        disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;
+        disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;d.m_nTotalLinesSent=0;
         d.m_iConnectPhase=useProxy?mushworld::eConnectConnectingToProxy:mushworld::eConnectConnectingToMud;
         if(d.m_bUseSSL)tlsHost=host;
         proxyStage=useProxy?ProxyStage::tcp:ProxyStage::none;
@@ -1259,9 +1270,12 @@ public:
         default:tlsFailure();break;
         }
     }
+    bool atWorldAddress() const{
+        return address==world->m_server.str()+":"+std::to_string(world->m_port);
+    }
     void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();append("--- connected ---");
         auto epoch=generation;
-        if(address==world->m_server.str()+":"+std::to_string(world->m_port)){
+        if(atWorldAddress()){
             CString password=world->m_password;
             const bool needsPassword=(world->m_connect_now!=mushworld::eNoAutoConnect &&
                 world->m_connect_now!=mushworld::eConnectMXP && !world->m_name.IsEmpty()) ||

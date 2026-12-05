@@ -345,6 +345,8 @@ public:
     std::function<bool(const CString &,const CString &,const CArgumentList &)> onMxpOpenTag;
     std::function<void(int,int,const CString &)> onMxpDiagnostic;
     std::function<void(bool)> onMxpWorldEvent;
+    enum class MxpLoginResult { disabled, missing, tooLate, sent };
+    std::function<MxpLoginResult(bool)> onMxpLogin;
     CMapStringToString localEntities;
     CMapStringToString *globalEntities=nullptr,*customEntities=&localEntities;
     CString m_strMXPstring;

@@ -282,6 +282,7 @@ static bool handlesMxpAction(int action){
     case MXP_ACTION_XCH_PANE:case MXP_ACTION_XCH_PAGE:
     case MXP_ACTION_P:case MXP_ACTION_OL:case MXP_ACTION_UL:case MXP_ACTION_LI:
     case MXP_ACTION_SEND:case MXP_ACTION_HYPERLINK:
+    case MXP_ACTION_USER:case MXP_ACTION_PASSWORD:
     case MXP_ACTION_IMG:case MXP_ACTION_IMAGE:
     case MXP_ACTION_HR:case MXP_ACTION_VAR:case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
     default:return false;
@@ -332,6 +333,25 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
         return resolveMxpColour?resolveMxpColour(colour,value):!colour.IsEmpty();
     };
     switch(tag->iAction){
+    case MXP_ACTION_USER:
+    case MXP_ACTION_PASSWORD:{
+        const bool password=tag->iAction==MXP_ACTION_PASSWORD;
+        const auto result=onMxpLogin?onMxpLogin(password):MxpLoginResult::disabled;
+        if(result==MxpLoginResult::sent)
+            MXP_error(DBG_INFO,password?infoMXP_PasswordSent:infoMXP_CharacterNameSent,
+                password?"Sent password to world.":"Sent character name to world.");
+        else if(result==MxpLoginResult::tooLate)
+            MXP_error(DBG_WARNING,wrnMXP_PasswordNotSent,"Too many lines sent to MUD - password not sent.");
+        else if(password)
+            MXP_error(DBG_WARNING,wrnMXP_PasswordRequestedButNotDefined,
+                result==MxpLoginResult::disabled?"Password requested but auto-connect not set to MXP.":
+                "Password requested but none defined.");
+        else
+            MXP_error(DBG_WARNING,wrnMXP_CharacterNameRequestedButNotDefined,
+                result==MxpLoginResult::disabled?"Character name requested but auto-connect not set to MXP.":
+                "Character name requested but none defined.");
+        break;
+    }
     case MXP_ACTION_IMG:
     case MXP_ACTION_IMAGE:{
         GetKeyword(ArgumentList,"ismap");

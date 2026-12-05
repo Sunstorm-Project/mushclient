@@ -234,12 +234,11 @@ void loginSettings(){
     passwordField(box,"password","Password",secret);
 
     Widget methods=XmCreateRadioBox(box,const_cast<char*>("loginMethod"),nullptr,0);
-    Widget modes[3];
+    Widget modes[4];
     modes[mushworld::eNoAutoConnect]=mapToggle(methods,"manual","No automatic login",doc.m_connect_now==mushworld::eNoAutoConnect);
     modes[mushworld::eConnectMUSH]=mapToggle(methods,"mush","MUSH/MUX (connect name password)",doc.m_connect_now==mushworld::eConnectMUSH);
     modes[mushworld::eConnectDiku]=mapToggle(methods,"diku","Diku (name and password on separate lines)",doc.m_connect_now==mushworld::eConnectDiku);
-    if(doc.m_connect_now==mushworld::eConnectMXP)
-        XtSetSensitive(mapToggle(methods,"mxp","MXP login (unavailable on Solaris)",true),False);
+    modes[mushworld::eConnectMXP]=mapToggle(methods,"mxp","MXP (respond to secure login requests)",doc.m_connect_now==mushworld::eConnectMXP);
     XtManageChild(methods);
 
     CString original=doc.m_connect_text;
@@ -249,7 +248,7 @@ void loginSettings(){
     if(dialogAccepted(dialog)){
         doc.SetAlphaOption("player",mapValue(player));
         doc.SetAlphaOption("password",encoding(secret,nl_langinfo(CODESET),"UTF-8").c_str());
-        for(int mode=mushworld::eNoAutoConnect;mode<=mushworld::eConnectDiku;++mode)
+        for(int mode=mushworld::eNoAutoConnect;mode<=mushworld::eConnectMXP;++mode)
             if(XmToggleButtonGetState(modes[mode]))doc.SetOption("connect_method",mode);
         CString edited=mapValue(commands);
         if(edited!=original){
