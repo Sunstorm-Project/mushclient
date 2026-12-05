@@ -306,6 +306,8 @@ public:
         virtual long message(long,int,const CString &)=0;
         virtual long find(const CString &)=0;
         virtual NativeStringVariant list()=0;
+        virtual long sendFile(long,const CString &)=0;
+        virtual long stopFile(long)=0;
     };
     std::unique_ptr<ChatBoundary> chat;
     long ChatCall(LPCTSTR host,long port){return chat?chat->call(host,port,false):eCannotCreateChatSocket;}
@@ -317,6 +319,8 @@ public:
     long ChatMessage(long id,int code,LPCTSTR text){return chat?chat->message(id,code,text):eChatIDNotFound;}
     long ChatGetID(LPCTSTR name){return chat?chat->find(name):0;}
     NativeStringVariant GetChatList(){return chat?chat->list():NativeStringVariant{};}
+    long ChatSendFile(long id,LPCTSTR path){return chat?chat->sendFile(id,path):eChatIDNotFound;}
+    long ChatStopFileTransfer(long id){return chat?chat->stopFile(id):eChatIDNotFound;}
     struct UdpListener {int fd;CString plugin,script;};
     std::map<int,UdpListener> udpListeners;
     std::function<void(int,bool)> onUdpWatch;

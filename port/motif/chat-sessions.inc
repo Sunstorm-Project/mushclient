@@ -4,13 +4,28 @@
 
 class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
     enum class Phase { connecting, request, confirmation, open };
+    struct FileTransfer {
+        int fd;
+        bool sending;
+        long remaining;
+        string path,temporary;
+        std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> hash{EVP_MD_CTX_new(),EVP_MD_CTX_free};
+        FileTransfer(int fd,bool sending,long remaining,const string &path):
+            fd(fd),sending(sending),remaining(remaining),path(path){}
+        ~FileTransfer(){
+            if(fd>=0)close(fd);
+            if(!temporary.empty())unlink(temporary.c_str());
+        }
+        bool init(){return hash && EVP_DigestInit_ex(hash.get(),EVP_sha1(),nullptr)==1;}
+    };
     struct Peer {
         ChatSessions &owner;
         long id;
         int fd;
         Phase phase;
         std::optional<mushchat::Wire> wire;
-        bool zchat=false;
+        bool zchat=false,allowFiles=false;
+        std::shared_ptr<FileTransfer> transfer;
         XtInputId reader=0,writer=0;
         XtIntervalId timeout=0,requestQuiet=0;
         string hello,output,remoteName,localAddress,version;
@@ -45,6 +60,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         if(peer.requestQuiet)XtRemoveTimeOut(peer.requestQuiet);
         close(peer.fd);
         peer.fd=-1;
+        peer.transfer.reset();
         peers.erase(peer.id);
         if(announce && peer.phase==Phase::open)
             doc.SendToAllPluginCallbacks(mushworld::ON_PLUGIN_CHAT_USERDISCONNECT,
@@ -204,6 +220,8 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         if(peer.fd>=0){watchRead(peer);open(peer);}
     }
 
+    #include "chat-transfer.inc"
+
     void dispatch(Peer &peer,mushchat::Frame frame){
         using namespace mushchat;
         if(!doc.SendToAllPluginCallbacks(mushworld::ON_PLUGIN_CHAT_MESSAGE,
@@ -224,6 +242,14 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
             break;
         }
         case CHAT_MESSAGE:doc.ChatNote(eChatMessage,frame.text);break;
+        case CHAT_FILE_START:receiveOffer(peer,frame.text);break;
+        case CHAT_FILE_BLOCK_REQUEST:sendFileBlock(peer);break;
+        case CHAT_FILE_BLOCK:receiveFileBlock(peer,frame.text);break;
+        case CHAT_FILE_DENY:doc.ChatNote(eChatFile,frame.text);peer.transfer.reset();break;
+        case CHAT_FILE_CANCEL:peer.transfer.reset();break;
+        case CHAT_FILE_END:
+            if(peer.transfer && !peer.transfer->sending)cancelFile(peer,"The sender ended the file early.");
+            break;
         }
     }
 
@@ -270,6 +296,8 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
 
 public:
     std::function<bool(const string &,const string &)> confirm;
+    std::function<string(const string &,const string &,long)> chooseReceiveFile;
+    std::function<string()> chooseSendFile;
 
     ChatSessions(XtAppContext context,mushworld::WorldOptions &doc,
                  std::function<bool(const string &,const string &)> confirm):
@@ -350,6 +378,58 @@ public:
     }
 
     unsigned listeningPort() const {return listenPort;}
+
+    void allowFiles(long id,bool allow){
+        auto entry=peers.find(id);
+        if(entry!=peers.end())entry->second->allowFiles=allow;
+    }
+
+    bool allowsFiles(long id) const {
+        auto entry=peers.find(id);
+        return entry!=peers.end() && entry->second->allowFiles;
+    }
+
+    long sendFile(long id,const CString &path) override {
+        using namespace mushworld;
+        auto entry=peers.find(id);
+        if(entry==peers.end() || entry->second->phase!=Phase::open)return eChatIDNotFound;
+        const auto peer=entry->second;
+        if(peer->transfer)return eAlreadyTransferringFile;
+        const string target=path.IsEmpty() && chooseSendFile?chooseSendFile():path.str();
+        if(peer->fd<0)return eChatIDNotFound;
+        if(peer->transfer)return eAlreadyTransferringFile;
+        if(target.empty())return eFileNotFound;
+        const auto name=target.substr(target.find_last_of('/')+1);
+        if(!validTransferName(name))return eBadParameter;
+        const int fd=::open(target.c_str(),O_RDONLY|O_NONBLOCK);
+        if(fd<0)return eFileNotFound;
+        struct stat info{};
+        if(fcntl(fd,F_SETFD,FD_CLOEXEC)<0 || fstat(fd,&info)<0 ||
+           !S_ISREG(info.st_mode) || info.st_size<=0 || info.st_size>LONG_MAX){
+            close(fd);
+            return eFileNotFound;
+        }
+        auto transfer=std::make_shared<FileTransfer>(fd,true,info.st_size,target);
+        if(!transfer->init())return eFileNotFound;
+        peer->transfer=transfer;
+        sendFrame(*peer,mushchat::CHAT_FILE_START,
+            mushworld::CFormat("%s,%ld",name.c_str(),transfer->remaining));
+        return eOK;
+    }
+
+    long stopFile(long id) override {
+        auto entry=peers.find(id);
+        if(entry==peers.end())return mushworld::eChatIDNotFound;
+        const auto peer=entry->second;
+        if(!peer->transfer)return mushworld::eNotTransferringFile;
+        cancelFile(*peer,"Chat file transfer cancelled.");
+        return mushworld::eOK;
+    }
+
+    bool transferringFile(long id) const {
+        auto entry=peers.find(id);
+        return entry!=peers.end() && bool(entry->second->transfer);
+    }
 
     void setName(const CString &name){
         if(doc.m_strOurChatName==name)return;

@@ -1,3 +1,22 @@
+string chatFilePicker(Widget parent,const string &title,const string &initial,bool save){
+    Widget chooser=XmCreateFileSelectionDialog(parent,const_cast<char*>("chatFile"),nullptr,0);
+    XtVaSetValues(chooser,XmNmustMatch,save?False:True,NULL);
+    XtUnmanageChild(XmFileSelectionBoxGetChild(chooser,XmDIALOG_HELP_BUTTON));
+    Widget field=XmFileSelectionBoxGetChild(chooser,XmDIALOG_TEXT);
+    if(!initial.empty())setText(field,initial);
+    styleDialog(chooser,title);
+    const bool active=inputToolOpen;
+    inputToolOpen=true;
+    string path;
+    if(dialogAccepted(chooser,field)){
+        const string value=getText(field);
+        if(!value.empty() && value.back()!='/')path=Make_Absolute_Path(value.c_str()).str();
+    }
+    XtDestroyWidget(chooser);
+    inputToolOpen=active;
+    return path;
+}
+
 std::optional<long> chatNumber(Widget field,long minimum,long maximum){
     CString value=mapValue(field);
     value.TrimLeft();value.TrimRight();
@@ -22,6 +41,8 @@ void chatSettingsDialog(){
     Widget port=mapField(box,"chatPort","Incoming port",std::to_string(doc.m_IncomingChatPort));
     Widget accept=mapToggle(box,"acceptCalls","Accept incoming chat calls",doc.m_bAcceptIncomingChatConnections);
     Widget validate=mapToggle(box,"validateCalls","Confirm incoming chat calls",doc.m_bValidateIncomingCalls);
+    Widget saveDirectory=mapField(box,"chatSaveDirectory","Received file directory",doc.m_strChatSaveDirectory.str());
+    Widget autoFiles=mapToggle(box,"autoAcceptFiles","Auto-save files from permitted peers",doc.m_bAutoAllowFiles);
     Widget prefix=mapField(displayOptions,"chatPrefix","Message prefix",doc.m_strChatMessagePrefix.str());
     Widget foreground=mapField(displayOptions,"chatForeground","Text colour (#RRGGBB)",formatRgb(doc.m_cChatForegroundColour));
     Widget background=mapField(displayOptions,"chatBackground","Background colour (#RRGGBB)",formatRgb(doc.m_cChatBackgroundColour));
@@ -30,7 +51,7 @@ void chatSettingsDialog(){
     Widget bytes=mapField(displayOptions,"chatByteLimit","Maximum bytes (0 for no limit)",
         std::to_string(doc.m_iMaxChatBytesPerMessage));
     Widget ignore=mapToggle(displayOptions,"ignoreChatColours","Ignore incoming chat colours",doc.m_bIgnoreChatColours);
-    for(Widget field:{name,port,prefix,foreground,background,lines,bytes})
+    for(Widget field:{name,port,saveDirectory,prefix,foreground,background,lines,bytes})
         XtVaSetValues(field,XmNcolumns,24,NULL);
     styleDialog(dialog,"World Configuration - Chat");
     inputToolOpen=true;
@@ -67,6 +88,8 @@ void chatSettingsDialog(){
         doc.SetOption("chat_max_lines_per_message",*lineLimit);
         doc.SetOption("chat_max_bytes_per_message",*byteLimit);
         doc.SetOption("ignore_chat_colours",XmToggleButtonGetState(ignore));
+        doc.SetOption("auto_allow_files",XmToggleButtonGetState(autoFiles));
+        doc.SetAlphaOption("chat_file_save_directory",mapValue(saveDirectory));
         doc.SetAlphaOption("chat_message_prefix",mapValue(prefix));
         chat.setName(chatName);
         break;
@@ -127,11 +150,37 @@ void chatSessionsDialog(){
     Widget hangup=mapButton(actions,"hangup","Hang Up",[&]{
         if(const auto picked=selected())world->ChatDisconnect(picked->id);
     });
+    Widget fileActions=XtVaCreateManagedWidget("chatFileActions",xmRowColumnWidgetClass,box,
+        XmNorientation,XmHORIZONTAL,NULL);
+    Widget sendFile=mapButton(fileActions,"sendFile","Send File...",[&]{
+        const auto picked=selected();
+        if(!picked)return;
+        const long id=picked->id;
+        const string path=chatFilePicker(dialog,"Send chat file","",false);
+        if(!path.empty() && world->ChatSendFile(id,path.c_str())!=mushworld::eOK)
+            message(dialog,"Could not start the file transfer.");
+    });
+    Widget cancelFile=mapButton(fileActions,"cancelFile","Cancel Transfer",[&]{
+        if(const auto picked=selected())world->ChatStopFileTransfer(picked->id);
+    });
+    Widget allowFiles=mapToggle(fileActions,"allowFiles","Allow files from this peer",false);
+    std::function<void()> onAllowFiles=[&]{
+        if(const auto picked=selected())chat.allowFiles(picked->id,XmToggleButtonGetState(allowFiles));
+    };
+    XtAddCallback(allowFiles,XmNvalueChangedCallback,[](Widget,XtPointer data,XtPointer){
+        (*static_cast<std::function<void()>*>(data))();
+    },&onAllowFiles);
     auto sensitivity=[&]{
         const auto picked=selected();
         XtSetSensitive(tell,picked && picked->open);
         XtSetSensitive(emote,picked && picked->open);
         XtSetSensitive(hangup,picked!=nullptr);
+        const bool ready=picked && picked->open;
+        const bool transfer=ready && chat.transferringFile(picked->id);
+        XtSetSensitive(sendFile,ready && !transfer);
+        XtSetSensitive(cancelFile,transfer);
+        XtSetSensitive(allowFiles,ready);
+        XmToggleButtonSetState(allowFiles,ready && chat.allowsFiles(picked->id),False);
     };
     std::function<void()> update=[&]{
         auto current=chat.sessionRows();

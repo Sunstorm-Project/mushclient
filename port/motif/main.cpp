@@ -1068,9 +1068,17 @@ public:
         }
     }
     void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;bindGraphics(d);
-        d.chat=std::make_unique<ChatSessions>(context,d,[this](const string &name,const string &ip){
+        auto chat=std::make_unique<ChatSessions>(context,d,[this](const string &name,const string &ip){
             return confirmQuestion(("Incoming chat call from "+name+" ("+ip+"). Accept it?").c_str(),true);
         });
+        chat->chooseReceiveFile=[this](const string &sender,const string &name,long size){
+            const string title="Receive chat file from "+sender+" ("+std::to_string(size)+" bytes)";
+            const string directory=world->m_strChatSaveDirectory.IsEmpty()?string():
+                Make_Absolute_Path(world->m_strChatSaveDirectory).str()+"/";
+            return chatFilePicker(shell,title,directory+name,true);
+        };
+        chat->chooseSendFile=[this]{return chatFilePicker(shell,"Send chat file","",false);};
+        d.chat=std::move(chat);
         d.onUdpWatch=[this](int fd,bool open){watchUdp(fd,open);};
         d.onUdpMessage=[&d](const CString &plugin,const CString &script,const char *text){d.CallPlugin(plugin,script,text);};
         updateOutputFont();
