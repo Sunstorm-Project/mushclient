@@ -32,6 +32,9 @@ helpers=[
  between('mxp/mxpinit.cpp','tMXP_colour MXP_colours []','void CMUSHclientApp::MXP_LoadElements'),
  between('Utilities.cpp','CString FixupEscapeSequences (','// end of FixupEscapeSequences')+'// end of FixupEscapeSequences',
 ]
+# Guard the upstream end-of-input pointer arithmetic before exposing these helpers to Lua.
+helpers[1]=helpers[1].replace('int i = strlen(p);','int i = strlen(p);\n  if (!i) return strResult;')
+helpers[-1]=helpers[-1].replace('c = *(++p);','c = *(++p);\n      if (!c) break;')
 (out/'helpers.cpp').write_text('#include "platform.h"\n'+'\n'.join(helpers))
 
 # Reuse the original line-type filter, text matching and timestamp decoration.
@@ -141,7 +144,6 @@ ansi_note=ansi_note.replace('case ESC:', "case '\\x1b':").replace('Tell (CString
 
 strip_ansi=between('scripting/methods/methods_utilities.cpp','CString StripAnsi (',
                    '// strip ANSI codes from a message')
-strip_ansi=strip_ansi.replace('CString StripAnsi (','static CString StripAnsi (')
 strip_ansi=strip_ansi.replace('while (c = *p)', 'while ((c = *p))')
 strip_ansi=strip_ansi.replace('c == ESC', "c == '\\x1b'")
 strip_ansi=strip_ansi.replace('       else\n         p++; // skip it',
@@ -489,6 +491,12 @@ view_methods=view_methods.replace('CSendView::','NativeCommandView::').replace('
 world_lists=between('scripting/methods/methods_worlds.cpp','VARIANT CMUSHclientDoc::GetWorldList()', 'LPDISPATCH CMUSHclientDoc::GetWorldById(')
 chunks += ['#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+world_lists+'\n#undef COleVariant\n#undef COleSafeArray\n']
 chunks += ['#include <cassert>\n#define BSTR CString\n#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+command_methods+'\n'+view_methods+'\n#undef COleVariant\n#undef COleSafeArray\n#undef BSTR\n']
+utility_source=read('scripting/methods/methods_utilities.cpp')
+for name in ('Replace','FixupEscapeSequences','FixupHTML','TranslateGerman','Trim','Base64Decode','Base64Encode'):
+    method=re.search(r'^(?:BSTR|VARIANT) CMUSHclientDoc::'+name+r'\([^\n]*\n.*?^\s*}\s*// end of CMUSHclientDoc::'+name+r'\b',
+                     utility_source,re.M|re.S)
+    assert method,name
+    chunks.append(method[0].replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()',''))
 option_queries=between('scripting/methods/methods_defaults.cpp','VARIANT CMUSHclientDoc::GetLoadedValue(', 'void CMUSHclientDoc::OnFileReloaddefaults()')
 option_queries+=between('scriptingoptions.cpp','VARIANT CMUSHclientDoc::GetOptionList()', 'long SetBaseOptionItem (')
 chunks += ['#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+option_queries+'\n#undef COleVariant\n#undef COleSafeArray\n']

@@ -166,6 +166,7 @@ extern const string ON_PLUGIN_SEND;
 extern const string ON_PLUGIN_SENT;
 extern const string ON_PLUGIN_COMMAND;
 CString FixUpGerman(CString);
+CString StripAnsi(CString);
 void LoadMapDirections();
 class WorldOptions {
 public:
@@ -632,6 +633,13 @@ public:
     long SendNoEcho(LPCTSTR);
     long LogSend(LPCTSTR);
     long Execute(LPCTSTR);
+    CString Replace(LPCTSTR,LPCTSTR,LPCTSTR,BOOL);
+    CString FixupEscapeSequences(LPCTSTR);
+    CString FixupHTML(LPCTSTR);
+    CString TranslateGerman(LPCTSTR);
+    CString Trim(LPCTSTR);
+    NativeStringVariant Base64Decode(LPCTSTR);
+    NativeStringVariant Base64Encode(LPCTSTR,BOOL);
     static NativeStringVariant GetHostAddress(LPCTSTR);
     static CString GetHostName(LPCTSTR);
     std::function<long(LPCTSTR)> onDoCommand;
