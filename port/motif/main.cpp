@@ -1539,8 +1539,9 @@ public:
             return scriptFontPicker(name,size,colour);
         };
         d.onScriptInputBox=[this](const mushworld::ScriptInputBox &box){return scriptInputBox(box);};
-        d.onScriptListBox=[this](const string &message,const string &title,const vector<string> &labels,int initial){
-            return scriptListBox(message,title,labels,initial);
+        d.onScriptListBox=[this](const string &message,const string &title,const vector<string> &labels,
+                                 const vector<int> &initial,bool multiple){
+            return scriptListBox(message,title,labels,initial,multiple);
         };
         d.onScriptMessageBox=[this](const string &text,const string &title,const vector<string> &buttons,
                                    char icon,int defaultButton){

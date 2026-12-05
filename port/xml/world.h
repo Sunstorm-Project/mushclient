@@ -261,7 +261,8 @@ public:
     std::function<std::set<string>()> onFontFamilies;
     std::function<std::optional<ScriptFontChoice>(const string &,int,long)> onScriptFontPicker;
     std::function<std::optional<string>(const ScriptInputBox &)> onScriptInputBox;
-    std::function<int(const string &,const string &,const vector<string> &,int)> onScriptListBox;
+    std::function<std::optional<vector<int>>(const string &,const string &,const vector<string> &,
+                                              const vector<int> &,bool)> onScriptListBox;
     std::function<string(const string &,const string &,const vector<string> &,char,int)> onScriptMessageBox;
     std::function<void()> onFlashIcon,onResetStatusTime;
     void FlashIcon(){if(onFlashIcon)onFlashIcon();}

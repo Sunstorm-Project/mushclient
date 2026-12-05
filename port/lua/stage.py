@@ -403,47 +403,78 @@ bindings = [
       else lua_pushnil(L);
       return 1;
     }""",
-    r"""static int listbox(lua_State *L){
+    r"""static int selectListItems(lua_State *L,bool multiple){
       const char *message=luaL_checkstring(L,1);
       const char *title=luaL_optstring(L,2,"MUSHclient");
       luaL_argcheck(L,strlen(message)<=1000,1,"message too long");
       luaL_argcheck(L,strlen(title)<=100,2,"title too long");
       luaL_checktype(L,3,LUA_TTABLE);
-      luaL_argcheck(L,lua_isnoneornil(L,4) || lua_isstring(L,4),4,"expected string or number");
+      const bool defaults=!lua_isnoneornil(L,4);
+      if(defaults){
+        if(multiple)luaL_checktype(L,4,LUA_TTABLE);
+        else luaL_argcheck(L,lua_isstring(L,4),4,"expected string or number");
+      }
       auto *world=doc(L);
       if(!world->onScriptListBox){lua_pushnil(L);return 1;}
 
-      // Retain the original Lua keys in a separate array. Duplicate labels
-      // must remain distinguishable, and converting a key can disrupt lua_next.
+      // Retain original keys and labels in Lua until argument processing is
+      // complete. Converting a key in place can disrupt lua_next.
+      lua_settop(L,4);
       lua_newtable(L);
       const int keys=lua_gettop(L);
+      lua_newtable(L);
+      const int text=lua_gettop(L);
+      lua_newtable(L);
+      const int marked=lua_gettop(L);
       lua_pushnil(L);
       int count=0;
-      int initial=0;
       while(lua_next(L,3)!=0){
         if(!lua_isstring(L,-2) || !lua_isstring(L,-1))
           return luaL_error(L,"choices must have string or number keys and values");
         ++count;
-        if(lua_rawequal(L,-2,4))initial=count;
         lua_pushvalue(L,-2);
         lua_rawseti(L,keys,count);
+        lua_pushvalue(L,-1);
+        lua_rawseti(L,text,count);
+        bool selected=false;
+        if(defaults && multiple){
+          lua_pushvalue(L,-2);
+          lua_gettable(L,4);
+          selected=lua_toboolean(L,-1);
+          lua_pop(L,1);
+        }else if(defaults)selected=lua_rawequal(L,-2,4);
+        lua_pushboolean(L,selected);
+        lua_rawseti(L,marked,count);
         lua_pop(L,1);
       }
       std::vector<string> labels;
+      std::vector<int> initial;
       labels.reserve(count);
       for(int i=1;i<=count;++i){
-        lua_rawgeti(L,keys,i);
-        lua_rawget(L,3);
+        lua_rawgeti(L,text,i);
         size_t length=0;
         const char *value=lua_tolstring(L,-1,&length);
         labels.emplace_back(value,length);
         lua_pop(L,1);
+        lua_rawgeti(L,marked,i);
+        if(lua_toboolean(L,-1))initial.push_back(i);
+        lua_pop(L,1);
       }
-      const int selected=world->onScriptListBox(message,title,labels,initial);
-      if(selected>0 && selected<=count)lua_rawgeti(L,keys,selected);
-      else lua_pushnil(L);
+      const auto selected=world->onScriptListBox(message,title,labels,initial,multiple);
+      if(!selected || (!multiple && selected->empty()))lua_pushnil(L);
+      else if(!multiple)lua_rawgeti(L,keys,selected->front());
+      else{
+        lua_newtable(L);
+        for(const int position:*selected){
+          lua_rawgeti(L,keys,position);
+          lua_pushboolean(L,1);
+          lua_rawset(L,-3);
+        }
+      }
       return 1;
-    }""",
+    }
+    static int listbox(lua_State *L){return selectListItems(L,false);}
+    static int multilistbox(lua_State *L){return selectListItems(L,true);}""",
     r"""static int fontpicker(lua_State *L){
       const char *name=luaL_optstring(L,1,"");
       const int size=luaL_optint(L,2,10);
@@ -493,7 +524,8 @@ register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclien
 register += r"""
   static const luaL_Reg desktopUtilities[]={
     {"getfontfamilies",getfontfamilies},{"timer",timer},
-    {"inputbox",inputbox},{"msgbox",msgbox},{"listbox",listbox},{"fontpicker",fontpicker},{nullptr,nullptr}
+    {"inputbox",inputbox},{"msgbox",msgbox},{"listbox",listbox},
+    {"multilistbox",multilistbox},{"fontpicker",fontpicker},{nullptr,nullptr}
   };
   luaL_register(L,"utils",desktopUtilities);
   lua_pop(L,1);

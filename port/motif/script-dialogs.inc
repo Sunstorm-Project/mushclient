@@ -137,31 +137,31 @@ std::optional<mushworld::ScriptFontChoice> scriptFontPicker(const string &prefer
     return result;
 }
 
-int scriptListBox(const string &message,const string &title,const vector<string> &labels,int initial) {
+std::optional<vector<int>> scriptListBox(const string &message,const string &title,
+                                         const vector<string> &labels,const vector<int> &initial,bool multiple) {
     Widget dialog=XmCreateSelectionDialog(shell,const_cast<char*>("scriptList"),nullptr,0);
     Widget list=XmSelectionBoxGetChild(dialog,XmDIALOG_LIST);
     setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_LIST_LABEL),message);
-    XtVaSetValues(list,XmNselectionPolicy,XmBROWSE_SELECT,XmNvisibleItemCount,
+    XtVaSetValues(list,XmNselectionPolicy,multiple?XmMULTIPLE_SELECT:XmBROWSE_SELECT,XmNvisibleItemCount,
                   std::max(1,std::min(10,static_cast<int>(labels.size()))),NULL);
     for(const auto &value:labels){
         XmString item=label(value);
         XmListAddItemUnselected(list,item,0);
         XmStringFree(item);
     }
-    if(initial>0){
-        XmListSelectPos(list,initial,False);
-        XmListSetPos(list,initial);
-    }
+    for(int position:initial)XmListSelectPos(list,position,False);
+    if(!initial.empty())XmListSetPos(list,initial.front());
     for(unsigned char child:{XmDIALOG_TEXT,XmDIALOG_SELECTION_LABEL,XmDIALOG_HELP_BUTTON,XmDIALOG_APPLY_BUTTON}){
         if(Widget widget=XmSelectionBoxGetChild(dialog,child))XtUnmanageChild(widget);
     }
     styleDialog(dialog,title);
-    int selected=0;
+    std::optional<vector<int>> selected;
     if(dialogAccepted(dialog,list,XtIMXEvent)){
+        selected.emplace();
         int *positions=nullptr;
         int count=0;
         if(XmListGetSelectedPos(list,&positions,&count)){
-            if(count>0)selected=positions[0];
+            selected->assign(positions,positions+count);
             XtFree(reinterpret_cast<char*>(positions));
         }
     }
