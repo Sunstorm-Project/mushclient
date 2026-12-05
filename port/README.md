@@ -429,6 +429,11 @@ trigger path while disconnected. It accepts the original backslash byte
 escapes and includes a picker for ANSI, MXP and Telnet byte sequences.
 The Unicode control inserts the UTF-8 bytes as hexadecimal escapes.
 
+Lua `Simulate()` uses the same input path. `GetInfo(123)` reports when a
+callback is handling simulated input, including nested calls. The port
+also returns original `GetInfo` values for connected document properties,
+script state and collection counts. Unported information IDs return nil.
+
 Typed commands now enter the original `Execute`, `EvaluateCommand` and
 `ProcessOneAliasSequence` routines. The original `SendTo` dispatcher routes
 actions to the sender, output, variables, status, queue and native UI services.

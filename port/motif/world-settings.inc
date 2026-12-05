@@ -397,8 +397,5 @@ void testTrigger(){
     std::string bytes;
     const std::string &source=lastTestInput;
 #include "test_trigger_input.inc"
-    if(bytes.empty())return;
-    prepareOutput();
-    telnet->FilterTelnet(bytes.data(),bytes.size());
-    world->m_iNoteStyle=telnet->m_iNoteStyle;
+    displaySimulatedInput(std::move(bytes));
 }

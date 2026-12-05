@@ -606,6 +606,12 @@ public:
         if(status!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}
         if(XmClipboardEndCopy(display,window,item)!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}return true;
     }
+    void displaySimulatedInput(string bytes){
+        if(bytes.empty())return;
+        prepareOutput();
+        telnet->FilterTelnet(bytes.data(),bytes.size());
+        world->m_iNoteStyle=telnet->m_iNoteStyle;
+    }
     void prepareOutput(){auto &d=*world;
         telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bUTF_8=d.m_bUTF_8;
         telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;
@@ -846,6 +852,7 @@ public:
         d.onFlushOutstandingNotes=[this]{prepareOutput();syncNoteState();telnet->OutputOutstandingLines();};
         d.onPacket=[this](const string &s){wire(s.data(),s.size());};
         d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};
+        d.onSimulate=[this](string bytes){displaySimulatedInput(std::move(bytes));};
         d.onTell=[this](const CString &s){prepareOutput();syncNoteState();telnet->Tell(s);world->m_iNoteStyle=telnet->m_iNoteStyle;};
         d.onNewLineColour=[this](int flags){prepareOutput();syncNoteState();telnet->SetNewLineColour(flags);};
         d.onClipboard=[this](CString &s,bool utf8){return clipboard(s,utf8);};

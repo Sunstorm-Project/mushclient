@@ -197,6 +197,10 @@ public:
     CommandQueueTimer queueTimer{this};
     std::function<void(const std::string &)> onPacket,onLog,onMap;
     std::function<void(const std::string &,int)> onDisplay;
+    std::function<void(std::string)> onSimulate;
+    bool m_bDoingSimulate=false;
+    void Simulate(LPCTSTR);
+    NativeStringVariant GetInfo(long);
     std::function<void(unsigned)> onQueueChanged;
     std::function<bool(const std::string &,const CString &)> onPluginSend;
     bool SendToAllPluginCallbacks(const string &name,const CString &text){

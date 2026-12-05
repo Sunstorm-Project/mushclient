@@ -296,6 +296,33 @@ session=session.replace('  CString filename;','')
 session='CString WorldOptions::SuggestedLogName() {\n'+session+'return suggested_name;\n}\n'
 retro=between('doc.cpp','// no preamble or other crap for a raw log file','} // end of CMUSHclientDoc::OnFileLogsession')
 session+='void WorldOptions::WriteSessionHeader(CLineList &m_LineList,int iLines,bool bAppendToLogFile,bool bWriteWorldName,CString strPreamble) {\n'+retro+'}\n'
+# Preserve the upstream case numbers and value types for native world state.
+info=between('scripting/methods/methods_info.cpp','VARIANT CMUSHclientDoc::GetInfo(', '}  // CMUSHclientDoc::GetInfo')
+info_cases=set(range(1,52))|{53,65,68,72,73,101,106,107,108,110,111,112,
+    118,119,123,124,203,218,219,220,221,222,223,224,226,227,230}
+cases=re.findall(r'^    case +([0-9]+):.*?\bbreak;',info,re.M|re.S)
+assert info_cases<=set(map(int,cases))
+case_start=list(re.finditer(r'^    case +([0-9]+):',info,re.M))
+selected=[]
+for case,next_case in zip(case_start,case_start[1:]):
+    if int(case[1]) in info_cases:
+        body=info[case.start():next_case.start()]
+        selected.append(body[:body.index('break;')+len('break;')])
+body='\n'.join(selected).replace('working_dir','App.m_strWorkingDirectory').replace('IsModified ()','modified')
+body=body.replace('m_LineList.GetCount ()','GetLinesInBufferCount ()')
+chunks.append('NativeStringVariant WorldOptions::GetInfo(long InfoType){\n'
+    '    NativeStringVariant vaResult;\n    switch(InfoType){\n'+body+
+    '\n    default:vaResult.vt=VT_NULL;break;\n    }\n    return vaResult;\n}\n')
+simulate=between('scripting/methods/methods_utilities.cpp','void CMUSHclientDoc::Simulate(', '}   // end of CMUSHclientDoc::Simulate')
+simulate=simulate.replace('  m_bDoingSimulate = true;','''  struct SimulationScope {
+    bool &flag;
+    const bool previous;
+    ~SimulationScope(){flag=previous;}
+  } scope{m_bDoingSimulate,m_bDoingSimulate};
+  m_bDoingSimulate=true;''')
+simulate=simulate.replace('  DisplayMsg(Text, strlen (Text), 0);\n  m_bDoingSimulate = false;',
+    '  if(onSimulate)onSimulate(Text);')
+chunks.append(simulate+'}\n')
 entity_methods=between('scripting/methods/methods_xml.cpp','BSTR CMUSHclientDoc::GetEntity(','long CMUSHclientDoc::ImportXML(')
 entity_methods+=between('scripting/methods/methods_xml.cpp','void CMUSHclientDoc::SetEntity(','// reset MXP')
 assert entity_methods.count('strResult.AllocSysString()')==2
