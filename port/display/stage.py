@@ -20,6 +20,17 @@ types=between('OtherTypes.h','class CAction : public CObject','//  CAlias')
 # Opening markers can live in retained output after their connection closes.
 types=types.replace('  CAction (const CString & strAction,','  explicit CAction(const CString &tag):m_strAction(tag),m_iHash(0),m_iRefCount(0),m_pDoc(nullptr){}\n  CAction (const CString & strAction,')
 (out/'output_types.h').write_text('// Generated from original source; do not edit.\n#pragma once\n'+constants+'\nclass CMUSHclientDoc;\n'+types)
+# Keep the original clipboard HTML markup and style-run serialization.
+copy_line=between('mushview.cpp','void OutputOneLine (','void CMUSHView::OnEditCopyashtml()')
+copy_line=copy_line.replace('void OutputOneLine','static void OutputOneLine').replace('CArchive &','mushworld::CArchive &')
+copy_line=copy_line.replace('CFormat (','mushworld::CFormat (').replace('FixHTMLString (','mushworld::FixHTMLString (')
+(out/'copy_html_line.inc').write_text(copy_line)
+copy_header=between('mushview.cpp','    ar.WriteString (CFormat ("<!-- Produced by MUSHclient',
+    '  // starting and ending on the same line is a special case')
+copy_header=copy_header.replace('CFormat (','mushworld::CFormat (').replace('MUSHCLIENT_VERSION','(LPCTSTR) mushworld::MUSHCLIENT_VERSION')
+copy_header=copy_header.replace('CString s = pDoc->m_font_name;', 'CString s = mushworld::FixHTMLString(pDoc->m_font_name);')
+(out/'copy_html_header.inc').write_text(copy_header)
+
 # Import only the AddStyle overload used by ansi.cpp; preserve its ownership rules.
 s=read('doc.cpp');assert s.count('CStyle * CMUSHclientDoc::AddStyle (')==2
 start=s.index('CStyle * CMUSHclientDoc::AddStyle (',s.index('CStyle * CMUSHclientDoc::AddStyle (')+1)

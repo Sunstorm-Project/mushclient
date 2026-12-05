@@ -693,13 +693,18 @@ public:
                 if(utf8&&strcmp(format,"UTF8_STRING"))value=encoding(value,nl_langinfo(CODESET),"UTF-8");text=value.c_str();ok=true;break;}}
         XmClipboardEndRetrieve(display,window);return ok;
     }
-    bool writeClipboard(const CString &text,bool utf8){
+    bool writeClipboard(const CString &text,bool utf8,bool html=false){
         string local=utf8?encoding(text.str(),"UTF-8",nl_langinfo(CODESET)):text.str();
         Window window=XtWindow(shell);XmString description=label("MUSHclient");long item=0,data=0;
         int status=XmClipboardStartCopy(display,window,description,XtLastTimestampProcessed(display),shell,NULL,&item);XmStringFree(description);
         if(status!=XmClipboardSuccess)return false;
         status=XmClipboardCopy(display,window,item,const_cast<char*>("STRING"),const_cast<char*>(local.c_str()),local.size()+1,0,&data);
         if(status!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}
+        if(html){
+            auto *format=const_cast<char*>("text/html");
+            if(XmClipboardRegisterFormat(display,format,8)==XmClipboardSuccess)
+                XmClipboardCopy(display,window,item,format,const_cast<char*>(text.str().data()),text.str().size(),0,&data);
+        }
         if(XmClipboardEndCopy(display,window,item)!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}return true;
     }
     void displaySimulatedInput(string bytes){
@@ -1216,6 +1221,7 @@ public:
     #include "variable-settings.inc"
     #include "save-world.inc"
     #include "print-output.inc"
+    #include "copy-html.inc"
     #include "plugins.inc"
     void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);XmString pattern=label("*.mcl");XtVaSetValues(dialog,XmNpattern,pattern,NULL);XmStringFree(pattern);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
         XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){char *name=nullptr;auto *c=static_cast<XmFileSelectionBoxCallbackStruct*>(data);if(XmStringGetLtoR(c->value,XmFONTLIST_DEFAULT_TAG,&name)){string path=name;XtFree(name);auto *client=static_cast<Client*>(p);XtDestroyWidget(w);if(client->windows)client->windows->openWorld(*client,path);else client->open(path);}},this);
@@ -1654,7 +1660,7 @@ public:
             case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
             case ID_FILE_IMPORT:case ID_GAME_CONFIGURE_COMMANDS:case ID_GAME_CONFIGURE_OUTPUT:case ID_GAME_CONFIGURE_COLOURS:case ID_GAME_CONFIGURE_CUSTOM_COLOURS:case ID_DEBUG_WORLD_INPUT:case ID_GAME_CONFIGURE_SENDFILE:case ID_GAME_CONFIGURE_PASTETOWORLD:case ID_GAME_CONFIGURE_LOGGING:case ID_GAME_CONFIGURE_SCRIPTING:case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:case ID_GAME_CONFIGURE_NOTES:case ID_GAME_CONFIGURE_MXPPUEBLO:case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
-            case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_DISPLAY_MULTILINETRIGGER:case ID_GAME_TRACE:enabled=bool(world);break;
             case ID_GAME_IMMEDIATE:enabled=world && world->m_ScriptEngine && !immediateOpen;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
@@ -2051,6 +2057,7 @@ public:
         case ID_KEYS_NEXTCOMMAND:document().commandView.OnKeysNextcommand();break;case ID_KEYS_PREVCOMMAND:document().commandView.OnKeysPrevcommand();break;
         case ID_FILE_PRINT_SETUP:printSetupDialog();break;case ID_GAME_CONFIGURE_PRINTING:printingSettings();break;case ID_FILE_PRINT_WORLD:printOutputDialog();break;
         case ID_FILE_SAVESELECTION:saveSelectionDialog();break;
+        case ID_EDIT_COPYASHTML:copyOutputHtml();break;
         case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:
             if(canCopyOutput()){
                 if(!writeClipboard(selectedOutputText().c_str(),true))message(shell,"The clipboard is busy.");
