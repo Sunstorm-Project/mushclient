@@ -176,6 +176,9 @@ void characterNameDialog(){
             const string executable=App.m_strMUSHclientFileName.str();
             const auto slash=executable.rfind('/');
             if(slash!=string::npos)path=executable.substr(0,slash+1)+path;
+            const string installedNames=string(installedDataDirectory)+"names.txt";
+            if(access(path.c_str(),R_OK)!=0 && access(installedNames.c_str(),R_OK)==0)
+                path=installedNames;
         }
         try{mushworld::LoadNameParts(path.c_str());}
         catch(CException *error){error->Delete();if(!chooseNamesFile(shell))return;}

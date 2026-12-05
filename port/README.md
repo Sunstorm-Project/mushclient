@@ -325,7 +325,10 @@ executable under `/opt/sst/bin` and the upstream Lua, plugins, name lists and
 documentation under `/opt/sst/share/mushclient`. The Solaris Lua default
 search path includes the installed modules and still searches the working
 directory first. Shared libraries are supplied by the Solaris and Sunstorm
-runtime packages.
+runtime packages. The plugin chooser uses the bundled directory when the
+working directory has no plugins directory. Name generation also finds the
+bundled list after checking local files and the directory beside the client.
+Saved name-file choices continue to apply.
 
 The private SVR4 preview passed `pkgadd`, `pkgchk` and `ldd -r` on
 Solaris 7 SPARC. The installed client opened an existing-format world in

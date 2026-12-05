@@ -75,6 +75,7 @@ void CMUSHclientDoc::SendPacket(const char *data,int size) {
     if(size>0&&m_pWireWriter)m_pWireWriter(m_pWireContext,data,size);
 }
 namespace {
+constexpr char installedDataDirectory[]="/opt/sst/share/mushclient/";
 using std::string;
 XmString label(const string &s){return XmStringCreateLocalized(const_cast<char*>(s.c_str()));}
 void setLabel(Widget w,const string &s){XmString text=label(s);XtVaSetValues(w,XmNlabelString,text,NULL);XmStringFree(text);}
@@ -362,6 +363,11 @@ public:
         if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
     void initialize(int &argc,char **argv) {
         App.m_strMUSHclientFileName=ResolveExecutablePath(argv[0]);
+        const CString installedPlugins=CString(installedDataDirectory)+"plugins/";
+        struct stat local{},installed{};
+        if((stat(App.m_strPluginsDirectory,&local)!=0 || !S_ISDIR(local.st_mode)) &&
+           stat(installedPlugins,&installed)==0 && S_ISDIR(installed.st_mode))
+            App.m_strPluginsDirectory=installedPlugins;
         XtSetLanguageProc(NULL,NULL,NULL);
         shell=XtVaAppInitialize(&context,const_cast<char*>("MUSHclient"),NULL,0,&argc,argv,NULL,
             XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,350,NULL);
