@@ -319,6 +319,9 @@ public:
     std::unique_ptr<OutputColours> outputColours,inputColours;
     Pixel inputThemeText=0,inputThemeBackground=0,inputPaneThemeBackground=0;
     Widget inputPane=nullptr;
+    XtIntervalId inputResizeWatch=0;
+    Dimension inputWrapWidth=0;
+    bool inputAutoLayout=false;
     bool autoConnect=true;
     bool outputPaused=false;
     bool shellFocused=false;
@@ -355,7 +358,7 @@ public:
         if(world->m_bEnableScripts)world->CreateScriptEngine();
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
     }return *world;}
-    ~Client(){stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
+    ~Client(){if(inputResizeWatch)XtRemoveTimeOut(inputResizeWatch);stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         world.reset();
         releaseWorldFonts();
         for(const auto &entry:infoFonts)if(entry.second)XFreeFontSet(display,entry.second);
@@ -465,10 +468,12 @@ public:
         if(inputFont)XFreeFontSet(display,inputFont);
         inputFont=font;
         updateInputWrap();
+        scheduleInputResize();
     }
     void updateInputWrap(){
         Dimension width=0;
         XtVaGetValues(inputPane,XmNwidth,&width,NULL);
+        inputWrapWidth=width;
         const int margin=world && world->m_bAutoWrapInput?world->m_iPixelOffset:0;
         int right=margin;
         if(world && world->m_bAutoWrapInput){
@@ -484,6 +489,55 @@ public:
         XtVaGetValues(XtParent(input),XmNleftOffset,&beforeLeft,XmNrightOffset,&beforeRight,NULL);
         if(beforeLeft!=margin || beforeRight!=right)
             XtVaSetValues(XtParent(input),XmNleftOffset,margin,XmNrightOffset,right,NULL);
+    }
+    void scheduleInputResize(){
+        const bool automatic=world && world->m_bAutoResizeCommandWindow;
+        if(!automatic){
+            if(inputAutoLayout)XtVaSetValues(inputPane,XmNpaneMinimum,60,XmNpaneMaximum,180,NULL);
+            inputAutoLayout=false;
+            return;
+        }
+        inputAutoLayout=true;
+        if(inputResizeWatch)return;
+        inputResizeWatch=XtAppAddTimeOut(context,0,[](XtPointer data,XtIntervalId*){
+            auto *client=static_cast<Client*>(data);
+            client->inputResizeWatch=0;
+            client->resizeCommandPane();
+        },this);
+    }
+    void resizeCommandPane(){
+        if(!world || !world->m_bAutoResizeCommandWindow)return;
+        Widget scrollBar=nullptr;
+        XmFontList fonts=nullptr;
+        Dimension paneHeight,textHeight,outputHeight,outputMinimum,margin,shadow,highlight;
+        XtVaGetValues(XtParent(input),XmNverticalScrollBar,&scrollBar,NULL);
+        XtVaGetValues(input,XmNfontList,&fonts,XmNheight,&textHeight,XmNmarginHeight,&margin,
+            XmNshadowThickness,&shadow,XmNhighlightThickness,&highlight,NULL);
+        if(!scrollBar || !fonts)return;
+        XtVaGetValues(inputPane,XmNheight,&paneHeight,NULL);
+        XtVaGetValues(XtParent(draw),XmNheight,&outputHeight,XmNpaneMinimum,&outputMinimum,NULL);
+        auto sample=label("Mg");
+        const int linePixels=std::max(1,int(XmStringHeight(fonts,sample)));
+        XmStringFree(sample);
+        int lines,visible;
+        XtVaGetValues(scrollBar,XmNmaximum,&lines,XmNsliderSize,&visible,NULL);
+        // Motif pads the scrollbar range to the viewport size for short input.
+        if(lines==visible){
+            Position x,first,last;
+            if(XmTextPosToXY(input,0,&x,&first) &&
+               XmTextPosToXY(input,XmTextGetLastPosition(input),&x,&last))
+                lines=1+(last-first)/linePixels;
+        }
+        const int inset=std::max(0,int(paneHeight)-int(textHeight))+2*(margin+shadow+highlight);
+        const int minimum=std::max(1,int(world->m_iAutoResizeMinimumLines));
+        const int maximum=std::max(minimum,int(world->m_iAutoResizeMaximumLines));
+        if(lines>maximum && paneHeight>inset+maximum*linePixels)return;
+        const int available=std::max(1,paneHeight+outputHeight-outputMinimum);
+        const int desired=std::min(available,inset+std::clamp(lines,minimum,maximum)*linePixels);
+        if(desired==paneHeight)return;
+        // A PanedWindow applies a fixed height immediately. Restore the sash range afterwards.
+        XtVaSetValues(inputPane,XmNpaneMinimum,desired,XmNpaneMaximum,desired,NULL);
+        XtVaSetValues(inputPane,XmNpaneMinimum,std::min(available,inset+linePixels),XmNpaneMaximum,available,NULL);
     }
     void updateInputColours(){
         auto &colours=inputColours?*inputColours:*outputColours;
@@ -581,7 +635,11 @@ public:
         inheritFont(input,true);
         XtManageChild(input);
         XtAddEventHandler(inputPane,StructureNotifyMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
-            if(event->type==ConfigureNotify)static_cast<Client*>(data)->updateInputWrap();
+            auto *client=static_cast<Client*>(data);
+            if(event->type==ConfigureNotify && event->xconfigure.width!=client->inputWrapWidth){
+                client->updateInputWrap();
+                client->scheduleInputResize();
+            }
         },this);
         XtAddCallback(draw,XmNexposeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->paint();},this);
         XtAddCallback(draw,XmNresizeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->resize();},this);
@@ -645,6 +703,7 @@ public:
                 view.editor.CommitNativeEdit();
                 view.OnChange();
             }
+            app->scheduleInputResize();
             app->refreshMenus();
         },this);
         for(Widget pane : {input,draw}){
@@ -1210,6 +1269,9 @@ public:
                            wrapInputOption=d.GetOptionIndex("wrap_input"),
                            wrapColumnOption=d.GetOptionIndex("wrap_column"),
                            pixelOffsetOption=d.GetOptionIndex("pixel_offset"),
+                           autoResizeOption=d.GetOptionIndex("auto_resize_command_window"),
+                           minInputLinesOption=d.GetOptionIndex("auto_resize_minimum_lines"),
+                           maxInputLinesOption=d.GetOptionIndex("auto_resize_maximum_lines"),
                            speedwalkDelayOption=d.GetOptionIndex("speed_walk_delay"),
                            noEchoOption=d.GetOptionIndex("no_echo_off")](int option,bool alpha){
             if(alpha){
@@ -1221,7 +1283,12 @@ public:
             if(option==defaultFontOption)updateOutputFont();
             if(option==defaultInputOption)updateInputFont();
             if(option==inputTextOption || option==inputBackgroundOption)updateInputColours();
-            if(option==wrapInputOption || option==wrapColumnOption || option==pixelOffsetOption)updateInputWrap();
+            if(option==wrapInputOption || option==wrapColumnOption || option==pixelOffsetOption){
+                updateInputWrap();
+                scheduleInputResize();
+            }
+            if(option==autoResizeOption || option==minInputLinesOption || option==maxInputLinesOption)
+                scheduleInputResize();
             if(option==speedwalkDelayOption && fd>=0 && !connecting && queueRate!=world->m_iSpeedWalkDelay)
                 world->queueTimer.ChangeTimerRate(world->m_iSpeedWalkDelay);
             if(option==noEchoOption)telnet->m_bNoEchoOff=world->m_bNoEchoOff;
@@ -1314,6 +1381,7 @@ public:
         d.commandView.onLayout=[this]{refreshMenus();};
         d.commandView.onUnpause=[this]{outputPaused=false;if(top+visibleRows<total()){top=std::max(0,total()-visibleRows);updateScroll();redraw();}};
         d.commandView.editor.Write();
+        scheduleInputResize();
         d.onStatus=[this](const CString &s){setLabel(fields[0],s.str());};
         d.onNotepad=[this](const CString &title,const CString &text,bool replace,bool fresh){note(title.str(),text.str(),replace,fresh);};
         d.onPacketDebugNotepad=[this](const CString &title,const CString &text){
@@ -2364,7 +2432,7 @@ public:
         if(toolbar>=0){toggleToolbar(toolbar);return;}
         if(const char *address=helpAddress(id)){openOutputUrl(address);return;}
         switch(id){case ID_EDIT_NOTESWORKAREA:openWorldNotepad(true);break;case ID_EDIT_FLIPTONOTEPAD:openWorldNotepad(false);break;case ID_GAME_SENDTOALLWORLDS:if(windows)windows->sendToWorlds(*this);break;case ID_FILE_IMPORT:importWorldDialog();break;case ID_GAME_CONFIGURE_COMMANDS:commandSettings();break;case ID_GAME_CONFIGURE_OUTPUT:outputSettings();break;case ID_GAME_CONFIGURE_COLOURS:colourSettings(false);break;case ID_GAME_CONFIGURE_CUSTOM_COLOURS:colourSettings(true);break;case ID_DEBUG_WORLD_INPUT:testTrigger();break;case ID_GAME_CONFIGURE_SENDFILE:transferSettings(true);break;case ID_GAME_CONFIGURE_PASTETOWORLD:transferSettings(false);break;case ID_GAME_CONFIGURE_LOGGING:loggingSettings();break;case ID_GAME_CONFIGURE_SCRIPTING:scriptSettings();break;case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:loginSettings();break;case ID_GAME_CONFIGURE_NOTES:worldNotes();break;case ID_GAME_CONFIGURE_MXPPUEBLO:mxpSettings();break;case ID_GAME_CONFIGURE_TRIGGERS:triggerSettings();break;case ID_GAME_CONFIGURE_TIMERS:timerSettings();break;case ID_GAME_CONFIGURE_ALIASES:aliasSettings();break;case ID_GAME_CONFIGURE_VARIABLES:variableSettings();break;case ID_FILE_RELOADDEFAULTS:if(usesDefaultFonts()){updateInputFont();updateOutputFont();}if(usesDefaultColours())loadDefaultColours(shell,true);if(usesDefaultTriggers())loadItemSet(shell,XML_TRIGGERS,defaultTriggersFile,true,true);if(usesDefaultTimers())loadItemSet(shell,XML_TIMERS,defaultTimersFile,true,true);if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,true);if(usesDefaultMacros()&&loadMacroSet(shell,defaultMacrosFile))world->SetModifiedFlag();break;case ID_GAME_CONFIGURE_MACROS:macroSettings();break;case ID_GAME_CONFIGURE_AUTOSAY:autoSaySettings();break;case ID_GAME_CONFIGURE_KEYPAD:keypadSettings();break;case ID_FILE_NEW:worldSettings(true,false);break;case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:worldSettings(false,false);break;case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows)windows->exit();else closeWindow();break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
-        case ID_FILE_CLOSE:if(hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();++notepadWorldInstance;updateInputFont();updateInputColours();updateInputWrap();updateOutputFont();lastTestInput.clear();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
+        case ID_FILE_CLOSE:if(hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();++notepadWorldInstance;updateInputFont();updateInputColours();updateInputWrap();scheduleInputResize();updateOutputFont();lastTestInput.clear();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
         case ID_EDIT_DEBUGINCOMINGPACKETS:
             if(world)world->m_bDebugIncomingPackets=!world->m_bDebugIncomingPackets;
             break;

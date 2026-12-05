@@ -726,6 +726,29 @@ void commandSettings(){
     Widget inputBackground=mapField(colours,"inputBackgroundColour","Background (#RRGGBB)",formatRgb(doc.m_input_background_colour));
     for(Widget field:{inputText,inputBackground})
         XtVaSetValues(field,XmNcolumns,9,XmNmaxLength,7,NULL);
+    bool autoResize=doc.m_bAutoResizeCommandWindow;
+    long minInputLines=doc.m_iAutoResizeMinimumLines,maxInputLines=doc.m_iAutoResizeMaximumLines;
+    mapButton(typing,"inputPaneSize","Command Pane Size...",[&]{
+        Widget size=mapDialog(dialog,"commandPaneSize","Command Pane Size");
+        Widget fields=XtVaCreateManagedWidget("inputSize",xmRowColumnWidgetClass,size,NULL);
+        Widget enabled=mapToggle(fields,"autoResize","Resize to fit command text",autoResize);
+        Widget minLines=mapField(fields,"minCommandLines","Minimum lines",std::to_string(minInputLines));
+        Widget maxLines=mapField(fields,"maxCommandLines","Maximum lines",std::to_string(maxInputLines));
+        for(Widget field:{minLines,maxLines})XtVaSetValues(field,XmNcolumns,8,NULL);
+        styleDialog(size,"Command Pane Size");
+        while(dialogAccepted(size)){
+            long minimum,maximum;
+            if(!transferNumber(minLines,1,minimum,100) || !transferNumber(maxLines,minimum,maximum,100)){
+                message(size,"Enter ordered line limits between 1 and 100.");
+                continue;
+            }
+            autoResize=XmToggleButtonGetState(enabled);
+            minInputLines=minimum;
+            maxInputLines=maximum;
+            break;
+        }
+        XtDestroyWidget(size);
+    });
     Widget stacking=mapToggle(send,"enable_command_stack","Enable command stacking",doc.m_enable_command_stack);
     Widget speedwalk=mapToggle(send,"enable_speed_walk","Enable speedwalks",doc.m_enable_speed_walk);
     struct Toggle { const char *key,*label; Widget parent,field; };
@@ -788,6 +811,9 @@ void commandSettings(){
         doc.SetOption("use_default_input_font",XmToggleButtonGetState(defaultFont));
         doc.SetOption("input_text_colour",textColour);
         doc.SetOption("input_background_colour",backgroundColour);
+        doc.SetOption("auto_resize_minimum_lines",minInputLines);
+        doc.SetOption("auto_resize_maximum_lines",maxInputLines);
+        doc.SetOption("auto_resize_command_window",autoResize);
         CString edited=mapValue(words);
         if(edited!=completions){
             edited.Replace("\n","\r\n");
