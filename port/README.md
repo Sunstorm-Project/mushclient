@@ -679,6 +679,9 @@ U (download URL) can fetch missing media through the installed Sunstorm
 sets the server default for the current connection. Transfers use HTTP or
 HTTPS, run outside the GUI process, and enter the media directory only
 after successful completion.
+The Solaris 7 QEMU test downloaded the exact WAV bytes from HTTP and HTTPS
+loopback servers. For HTTPS it used a fixture trust bundle and confirmed
+that a hostname mismatch leaves no cached file.
 
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.
