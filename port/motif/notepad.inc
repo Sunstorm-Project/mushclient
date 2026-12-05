@@ -84,6 +84,45 @@ static void applyNotepadGeometry(Notepad &pad,const mushworld::WorldOptions::Not
         XmNheight,static_cast<Dimension>(std::max(1L,std::min(65535L,position.height))),NULL);
 }
 
+void setNotepadFont(Notepad &pad,const string &name,short size,short style){
+    if(!name.empty())pad.fontName=name;
+    if(size>0)pad.fontSize=size;
+
+    // Build variants with Xsun's installed font families. Accept XLFDs and
+    // aliases as well as family names used by portable scripts.
+    string family=pad.fontName.empty()?"dt-interface user":pad.fontName;
+    if(family.front()=='-'){
+        const auto start=family.find('-',1);
+        const auto end=family.find('-',start+1);
+        if(start!=string::npos && end!=string::npos)
+            family=family.substr(start+1,end-start-1);
+    }
+    const string points=pad.fontSize>0?std::to_string(pad.fontSize*10):"*";
+    const string weight=style&1?"bold":"medium";
+    auto variant=[&](const char *slant,const string &pointSize){
+        return "-*-"+family+"-"+weight+"-"+slant+"-*-*-*-"+pointSize+"-*-*-*-*-*-*";
+    };
+    string candidates[4]={
+        variant(style&2?"i":"r",points),
+        variant(style&2?"o":"r",points),
+        variant(style&2?"i":"r","*"),
+        pad.fontName
+    };
+    XFontSet font=nullptr;
+    for(const auto &candidate:candidates){
+        if(installedOutputFont(candidate) && (font=loadFont(candidate.c_str())))break;
+    }
+    if(font){
+        XmFontListEntry entry=XmFontListEntryCreate(XmFONTLIST_DEFAULT_TAG,XmFONT_IS_FONTSET,font);
+        XmFontList list=XmFontListAppendEntry(nullptr,entry);
+        XmFontListEntryFree(&entry);
+        XtVaSetValues(pad.editor,XmNfontList,list,NULL);
+        XmFontListFree(list);
+    }else inheritFont(pad.editor,true);
+    if(pad.font)XFreeFontSet(display,pad.font);
+    pad.font=font;
+}
+
 void note(const string &title,const string &text,bool replace,bool fresh,bool related=true,bool activate=false){
     const auto instance=related?notepadWorldInstance:0;
     Notepad *pad=!fresh && related?findNotepad(title):nullptr;
@@ -108,6 +147,7 @@ void note(const string &title,const string &text,bool replace,bool fresh,bool re
             auto *pad=static_cast<Notepad*>(data);
             auto &entries=pad->app->notepads;
             entries.erase(std::remove(entries.begin(),entries.end(),pad),entries.end());
+            if(pad->font)XFreeFontSet(pad->app->display,pad->font);
             delete pad;
         },pad);
         XtAddCallback(editor,XmNvalueChangedCallback,[](Widget,XtPointer data,XtPointer){

@@ -216,6 +216,9 @@ struct Notepad {
     bool placed=false;
     std::optional<mushworld::WorldOptions::NotepadPosition> pendingGeometry;
     std::unique_ptr<OutputColours> colours;
+    string fontName;
+    short fontSize=0;
+    XFontSet font=nullptr;
     enum class SaveMethod { defaultPolicy, promptIfModified, discard } saveMethod=SaveMethod::defaultPolicy;
 };
 class Client {
@@ -1094,6 +1097,12 @@ public:
             if(foreground!=keep)text=pad->colours->pixel(foreground);
             if(background!=keep)paper=pad->colours->pixel(background);
             XtVaSetValues(pad->editor,XmNforeground,text,XmNbackground,paper,NULL);
+            return true;
+        };
+        d.onNotepadFont=[this](const CString &title,const CString &name,short size,short style){
+            auto *pad=findNotepad(title.str());
+            if(!pad)return false;
+            setNotepadFont(*pad,name.str(),size,style);
             return true;
         };
         d.onNotepadSaveMethod=[this](const CString &title, short method){

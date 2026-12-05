@@ -372,6 +372,11 @@ public:
         return onNotepadColour && !::SetColour(foreground, text) && !::SetColour(background, paper)
             && onNotepadColour(title, text, paper);
     }
+    std::function<bool(const CString &, const CString &, short, short)> onNotepadFont;
+    long NotepadFont(LPCTSTR title, LPCTSTR name, short size, short style, short) {
+        // XmText uses the process locale for character encoding.
+        return onNotepadFont && onNotepadFont(title, name, size, style);
+    }
     BOOL SendToNotepad(LPCTSTR,LPCTSTR);
     BOOL AppendToNotepad(LPCTSTR,LPCTSTR);
     BOOL ReplaceNotepad(LPCTSTR,LPCTSTR);
