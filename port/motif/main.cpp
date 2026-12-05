@@ -843,6 +843,17 @@ public:
         d.onCancelSound=[this]{for(auto &download:mediaDownloads)download.cancel();frameSound.cancel();};
     }
     void bindProtocol(){
+        telnet->mxpIdleSeconds=[this]{
+            return world->m_bSendMXP_AFK_Response?long(activitySeconds()-world->lastPlayerActivity):-1L;
+        };
+        telnet->listMxpOptions=[this]{return world->MxpNumericOptions();};
+        telnet->getMxpOption=[this](const CString &name){return world->GetOption(name);};
+        telnet->onMxpRecommendation=[this](const CString &name,const CString &value){
+            if(!world->m_bMudCanChangeOptions)return;
+            world->ApplyMxpRecommendation(name,value);
+            telnet->m_bUnderlineHyperlinks=world->m_bUnderlineHyperlinks;
+            telnet->m_bUseCustomLinkColour=world->m_bUseCustomLinkColour;
+        };
         telnet->onPacketDebug=[this](const char *data,int size){
             if(world->m_bDebugIncomingPackets)
                 world->Debug_Packets("Incoming",data,size,world->m_iInputPacketCount);
@@ -986,7 +997,7 @@ public:
     void bindGraphics(mushworld::WorldOptions &d){
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
     }
-    void bind(){connectedAt=connectionDuration=0;auto &d=*world;outputPaused=d.m_bStartPaused;bindGraphics(d);
+    void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;bindGraphics(d);
         updateOutputFont();
         lineHeight=baseLineHeight+d.m_iLineSpacing;
         resize();
@@ -1712,7 +1723,7 @@ public:
         if(tls && tlsRetry==TlsRetry::none && !output.empty())flush();
     }
     void sendInput(){string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
-        try{auto &d=document();d.m_bNoEcho=telnet->m_bNoEcho;d.commandView.SendCommand(command.c_str(),FALSE,TRUE);}
+        try{auto &d=document();d.lastPlayerActivity=activitySeconds();d.m_bNoEcho=telnet->m_bNoEcho;d.commandView.SendCommand(command.c_str(),FALSE,TRUE);}
         catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}
         XmProcessTraversal(input,XmTRAVERSE_CURRENT);refreshMenus();}
     bool canSendToWorld() const{

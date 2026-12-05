@@ -144,6 +144,8 @@ void mxpSettings(){
     Widget underline=mapToggle(box,"underline","Underline hyperlinks",world->m_bUnderlineHyperlinks);
     Widget linkColour=mapToggle(box,"linkColour","Use custom hyperlink colour",world->m_bUseCustomLinkColour);
     Widget ignore=mapToggle(box,"ignoreColours","Ignore MXP colour changes",world->m_bIgnoreMXPcolourChanges);
+    Widget afk=mapToggle(box,"afkResponse","Reply to MXP idle-time requests",world->m_bSendMXP_AFK_Response);
+    Widget recommend=mapToggle(box,"recommendOptions","Allow server recommendations for link options",world->m_bMudCanChangeOptions);
     styleDialog(dialog,"MXP / Pueblo");
     if(dialogAccepted(dialog)){
         for(int mode=eOnCommandMXP;mode<=eNoMXP;++mode)
@@ -152,6 +154,8 @@ void mxpSettings(){
         world->SetOption("underline_hyperlinks",XmToggleButtonGetState(underline));
         world->SetOption("use_custom_link_colour",XmToggleButtonGetState(linkColour));
         world->SetOption("ignore_mxp_colour_changes",XmToggleButtonGetState(ignore));
+        world->SetOption("send_mxp_afk_response",XmToggleButtonGetState(afk));
+        world->SetOption("mud_can_change_options",XmToggleButtonGetState(recommend));
     }
     XtDestroyWidget(dialog);
 }

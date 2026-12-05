@@ -334,6 +334,10 @@ public:
     std::function<void(long,CLineList &)> retainedMxpLines;
     std::function<void(const CString &,const CString &)> onMxpCloseTag,onMxpVariable;
     bool m_bUnderlineHyperlinks=true,m_bUseCustomLinkColour=true;
+    std::function<long()> mxpIdleSeconds;
+    std::function<CString()> listMxpOptions;
+    std::function<long(const CString &)> getMxpOption;
+    std::function<void(const CString &,const CString &)> onMxpRecommendation;
     COLORREF m_iHyperlinkColour=RGB(0,128,255);
     void RestoreMxpStyle(const CActiveTag &);
     bool BuildArgumentList(CArgumentList &,CString);

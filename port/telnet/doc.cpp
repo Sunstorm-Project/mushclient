@@ -289,6 +289,7 @@ static bool handlesMxpAction(int action){
     case MXP_ACTION_SEND:case MXP_ACTION_HYPERLINK:
     case MXP_ACTION_USER:case MXP_ACTION_PASSWORD:
     case MXP_ACTION_IMG:case MXP_ACTION_IMAGE:
+    case MXP_ACTION_AFK:case MXP_ACTION_OPTION:case MXP_ACTION_RECOMMEND_OPTION:
     case MXP_ACTION_HR:case MXP_ACTION_VAR:case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
     default:return false;
     }

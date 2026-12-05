@@ -163,6 +163,19 @@ chunks += [
  between('TimerWnd.cpp','void CTimerWnd::OnTimer(','void CTimerWnd::OnDestroy'),
  between('TimerWnd.cpp','void CTimerWnd::ChangeTimerRate (','// end of ChangeTimerRate')+'// end of ChangeTimerRate',
  '#include "plugin_names.inc"',
+ r'''CString WorldOptions::MxpNumericOptions(){
+    CString result;
+    for(int i=0;OptionsTable[i].pName;++i)
+        result+=CFormat("%s=%ld ",OptionsTable[i].pName,GetOptionItem(i));
+    return result;
+}
+long WorldOptions::ApplyMxpRecommendation(const CString &name,const CString &value){
+    int index;
+    const long found=FindBaseOption(name,OptionsTable,index);
+    if(found!=eOK)return found;
+    if(!(OptionsTable[index].iFlags&OPT_SERVER_CAN_WRITE))return ePluginCannotSetOption;
+    return SetOptionItem(index,std::atol(value),true,false);
+}''',
  between('doc.cpp','void CMUSHclientDoc::Debug_Packets (','void CMUSHclientDoc::SendWindowSizes')
     .replace('const __int64 iNumber','long long iNumber')
     .replace('COleDateTime tNow = COleDateTime::GetCurrentTime();','CTime tNow = CTime::GetCurrentTime();')

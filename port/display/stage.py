@@ -153,6 +153,28 @@ support=support.replace('questionlist.GetCount () > 2','questionlist.IsEmpty () 
 var_action=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_VAR:', '          break;  // end of MXP_ACTION_VAR')+'          break;\n'
 effects+=var_action.replace('App.m_EntityMap.Lookup','globalEntities && globalEntities->Lookup')
 effects+=support
+afk=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_AFK:', '    case MXP_ACTION_SUPPORT:')
+afk=afk.replace('if (m_bSendMXP_AFK_Response)    // if player wants us to',
+    'const long idle = mxpIdleSeconds ? mxpIdleSeconds() : -1;\n          if (idle >= 0)')
+afk=afk.replace('CTimeSpan ts = CTime::GetCurrentTime() - m_tLastPlayerInput;', '').replace('ts.GetTotalSeconds  ()','idle')
+effects+=afk.replace('case MXP_ACTION_AFK:', 'case MXP_ACTION_AFK: {').rstrip()+'\n    }\n'
+option=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_OPTION:', '    case MXP_ACTION_RECOMMEND_OPTION:')
+start=option.index('              for (long i')
+end=option.index('              } // end of wanting complete list',start)
+option=option[:start]+'              if (listMxpOptions) strOptions=listMxpOptions();\n'+option[end:]
+option=option.replace('(LPCTSTR) GetOption (pArgument->strValue)',
+    '(getMxpOption ? getMxpOption(pArgument->strValue) : -1L)').replace('"%s=%ld"','"%s=%ld "')
+effects+=option
+effects+=r"""
+    case MXP_ACTION_RECOMMEND_OPTION:
+        if(onMxpRecommendation){
+            for(POSITION pos=ArgumentList.GetHeadPosition();pos;){
+                auto *argument=ArgumentList.GetNext(pos);
+                onMxpRecommendation(argument->strName,argument->strValue);
+            }
+        }
+        break;
+"""
 mxp_version=re.search(r'^#define MXP_VERSION .*',read('mxp/mxpOpenAtomic.cpp'),re.M).group()
 effects=effects.replace('MUSHCLIENT_VERSION','VERSION_STRING').replace('CFormat (','TFormat (')
 effects=effects.replace('StringToList (','MxpStringToList (').replace('&& PUEBLO_ACTIVE','').replace('bIgnoreUnusedArgs = true;', '')

@@ -645,6 +645,9 @@ public:
     long SetOptionItem(int,long,bool,bool);
     long SetAlphaOptionItem(int,const char *,bool,bool);
     long GetOptionItem(int);
+    CString MxpNumericOptions();
+    long ApplyMxpRecommendation(const CString &,const CString &);
+    long long lastPlayerActivity=0;
     long GetOptionIndex(LPCTSTR);
     long GetOption(LPCTSTR);
     long SetOption(LPCTSTR,long);
