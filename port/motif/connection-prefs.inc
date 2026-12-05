@@ -18,6 +18,17 @@ static CString directoryPreference(CString path){
     if(!path.IsEmpty() && path.Right(1)!="/")path+="/";
     return path;
 }
+static CString browsingDirectory(const CString &preference){
+    const CString directory=Make_Absolute_Path(preference);
+    struct stat info{};
+    return stat(directory,&info)==0 && S_ISDIR(info.st_mode)?
+           directoryPreference(directory):directoryPreference(Make_Absolute_Path(""));
+}
+void configureWorldPicker(Widget picker,const CString &preference){
+    XmString directory=label(browsingDirectory(preference).str()), pattern=label("*.mcl");
+    XtVaSetValues(picker,XmNdirectory,directory,XmNpattern,pattern,NULL);
+    XmStringFree(directory);XmStringFree(pattern);
+}
 void loadConnectionPreferences() {
     if(preferencesPath.empty()){
         const char *name="mushclient_prefs.sqlite";
@@ -32,7 +43,7 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','DefaultColoursFile','DefaultInputFont','DefaultOutputFont','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','PluginsDirectory','StateFilesDirectory','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','DefaultColoursFile','DefaultInputFont','DefaultOutputFont','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','PluginsDirectory','StateFilesDirectory','DefaultWorldFileDirectory','DefaultLogFileDirectory','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
                 if(key=="DefaultMacrosFile"){
@@ -58,10 +69,13 @@ void loadConnectionPreferences() {
                     startupWorlds=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
                     continue;
                 }
-                if(key=="PluginsDirectory" || key=="StateFilesDirectory"){
-                    const auto *path=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
-                    CString &directory=key=="PluginsDirectory"?App.m_strPluginsDirectory:App.m_strDefaultStateFilesDirectory;
-                    directory=directoryPreference(path);
+                CString *directory=nullptr;
+                if(key=="PluginsDirectory")directory=&App.m_strPluginsDirectory;
+                if(key=="StateFilesDirectory")directory=&App.m_strDefaultStateFilesDirectory;
+                if(key=="DefaultWorldFileDirectory")directory=&App.m_strDefaultWorldFileDirectory;
+                if(key=="DefaultLogFileDirectory")directory=&App.m_strDefaultLogFileDirectory;
+                if(directory){
+                    *directory=directoryPreference(reinterpret_cast<const char*>(sqlite3_column_text(stmt,1)));
                     continue;
                 }
                 if(key=="DefaultNameGenerationFile"){

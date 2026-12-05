@@ -7,6 +7,8 @@ void startupListDialog(){
     XtVaSetValues(list,XmNvisibleItemCount,8,XmNselectionPolicy,XmBROWSE_SELECT,NULL);
     XtManageChild(list);
     auto paths=startupPaths();
+    CString worldFolder=App.m_strDefaultWorldFileDirectory,logFolder=App.m_strDefaultLogFileDirectory;
+    CString pluginFolder=App.m_strPluginsDirectory,stateFolder=App.m_strDefaultStateFilesDirectory;
     auto refresh=[&](int index){
         XmListDeleteAllItems(list);
         for(const auto &path:paths){
@@ -29,7 +31,7 @@ void startupListDialog(){
     Widget row=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
     mapButton(row,"add","Add...",[&]{
         Widget picker=XmCreateFileSelectionDialog(dialog,const_cast<char*>("chooseWorlds"),nullptr,0);
-        XmString pattern=label("*.mcl");XtVaSetValues(picker,XmNpattern,pattern,NULL);XmStringFree(pattern);
+        configureWorldPicker(picker,worldFolder);
         Widget files=XmFileSelectionBoxGetChild(picker,XmDIALOG_LIST);
         XtVaSetValues(files,XmNselectionPolicy,XmEXTENDED_SELECT,NULL);
         XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
@@ -83,8 +85,22 @@ void startupListDialog(){
     defaultFile(triggers,"chooseTriggers","Choose trigger set...","chooseTriggersFile","*.mct","Default Triggers File");
     Widget colours=mapField(box,"defaultColoursFile","Default colours file",defaultColoursFile);
     defaultFile(colours,"chooseColours","Choose colour set...","chooseColoursFile","*.mcc","Default Colours File");
-    Widget pluginFolder=mapField(box,"pluginsDirectory","Plugins folder",App.m_strPluginsDirectory.str());
-    Widget stateFolder=mapField(box,"stateFilesDirectory","Plugin state folder",App.m_strDefaultStateFilesDirectory.str());
+    mapButton(box,"fileLocations","File Locations...",[&]{
+        Widget folders=mapDialog(dialog,"fileLocationsDialog","File Locations");
+        Widget rows=XtVaCreateManagedWidget("folders",xmRowColumnWidgetClass,folders,NULL);
+        Widget worlds=mapField(rows,"worldsDirectory","Worlds folder",worldFolder.str());
+        Widget logs=mapField(rows,"logsDirectory","Logs folder",logFolder.str());
+        Widget plugins=mapField(rows,"pluginsDirectory","Plugins folder",pluginFolder.str());
+        Widget state=mapField(rows,"stateFilesDirectory","Plugin state folder",stateFolder.str());
+        styleDialog(folders,"File Locations");
+        if(dialogAccepted(folders)){
+            worldFolder=directoryPreference(mapValue(worlds));
+            logFolder=directoryPreference(mapValue(logs));
+            pluginFolder=directoryPreference(mapValue(plugins));
+            stateFolder=directoryPreference(mapValue(state));
+        }
+        XtDestroyWidget(folders);
+    });
     string inputFontPreference=defaultInputFont,outputFontPreference=defaultOutputFont;
     mapButton(box,"defaultFonts","Default Fonts...",[&]{
         Widget fonts=mapDialog(dialog,"defaultFontsDialog","Default Fonts");
@@ -107,13 +123,14 @@ void startupListDialog(){
         string value;
         for(const string &path:paths){if(!value.empty())value+='*';value+=path;}
         string macroPath=mapValue(macros).str(),aliasPath=mapValue(aliases).str(),timerPath=mapValue(timers).str(),triggerPath=mapValue(triggers).str();
-        const CString pluginPath=directoryPreference(mapValue(pluginFolder));
-        const CString statePath=directoryPreference(mapValue(stateFolder));
         if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath},{"DefaultTimersFile",timerPath},{"DefaultTriggersFile",triggerPath},{"ParenMatchFlags",std::to_string(matching)},
-                             {"DefaultColoursFile",mapValue(colours).str()},{"PluginsDirectory",pluginPath.str()},{"StateFilesDirectory",statePath.str()},
+                             {"DefaultColoursFile",mapValue(colours).str()},{"PluginsDirectory",pluginFolder.str()},{"StateFilesDirectory",stateFolder.str()},
+                             {"DefaultWorldFileDirectory",worldFolder.str()},{"DefaultLogFileDirectory",logFolder.str()},
                              {"DefaultInputFont",inputFontPreference},{"DefaultOutputFont",outputFontPreference}}))continue;
-        App.m_strPluginsDirectory=pluginPath;
-        App.m_strDefaultStateFilesDirectory=statePath;
+        App.m_strPluginsDirectory=pluginFolder;
+        App.m_strDefaultStateFilesDirectory=stateFolder;
+        App.m_strDefaultWorldFileDirectory=worldFolder;
+        App.m_strDefaultLogFileDirectory=logFolder;
         parenMatchFlags=matching;
         defaultColoursFile=mapValue(colours).str();
         defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;defaultTimersFile=timerPath;defaultTriggersFile=triggerPath;

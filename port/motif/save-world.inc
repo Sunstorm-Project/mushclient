@@ -101,19 +101,19 @@ void saveWorldDialog(std::function<void(bool)> completion={}){
     Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("saveWorldAs"),NULL,0);
     struct SaveRequest {Client *client;std::function<void(bool)> done;};
     auto *request=new SaveRequest{this,std::move(completion)};
-    XmString pattern=label("*.mcl");
-    string suggested=worldPath;
+    string suggested=world->m_nativePathName.str();
     if(suggested.empty()){
         suggested=world->m_mush_name.str();
         suggested.erase(std::remove_if(suggested.begin(),suggested.end(),[](char c){
             return strchr("<>\"|?:#%;/\\",c)!=nullptr;
         }),suggested.end());
         if(suggested.empty())suggested="world";
-        suggested+=".mcl";
+        suggested=browsingDirectory(App.m_strDefaultWorldFileDirectory).str()+suggested+".mcl";
     }
-    XmString initial=label(Make_Absolute_Path(suggested.c_str()).str());
-    XtVaSetValues(dialog,XmNpattern,pattern,XmNdirSpec,initial,XmNautoUnmanage,False,XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,NULL);
-    XmStringFree(pattern);XmStringFree(initial);
+    configureWorldPicker(dialog,ExtractDirectory(suggested.c_str()));
+    XmString initial=label(suggested);
+    XtVaSetValues(dialog,XmNdirSpec,initial,XmNautoUnmanage,False,XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,NULL);
+    XmStringFree(initial);
     XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
     XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){
         auto *request=static_cast<SaveRequest*>(p);

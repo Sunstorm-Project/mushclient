@@ -1579,7 +1579,7 @@ public:
     #include "copy-html.inc"
     #include "text-attributes.inc"
     #include "plugins.inc"
-    void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);XmString pattern=label("*.mcl");XtVaSetValues(dialog,XmNpattern,pattern,NULL);XmStringFree(pattern);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+    void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);configureWorldPicker(dialog,App.m_strDefaultWorldFileDirectory);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
         XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){char *name=nullptr;auto *c=static_cast<XmFileSelectionBoxCallbackStruct*>(data);if(XmStringGetLtoR(c->value,XmFONTLIST_DEFAULT_TAG,&name)){string path=name;XtFree(name);auto *client=static_cast<Client*>(p);XtDestroyWidget(w);if(client->windows)client->windows->openWorld(*client,path);else client->open(path);}},this);
         XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);styleDialog(dialog,"Open World");XtManageChild(dialog);
     }

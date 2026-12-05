@@ -79,7 +79,11 @@ void logSession() {
     Widget picker=XmCreateFileSelectionDialog(shell,const_cast<char*>("logFile"),NULL,0);
     XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
     Widget filename=XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT);
-    setText(filename,doc.SuggestedLogName().str());
+    const CString suggestion=doc.SuggestedLogName();
+    XmString directory=label(browsingDirectory(ExtractDirectory(suggestion)).str());
+    XtVaSetValues(picker,XmNdirectory,directory,NULL);
+    XmStringFree(directory);
+    setText(filename,suggestion.str());
     styleDialog(picker,"Log file name");
     string path;
     while(true){
