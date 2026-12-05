@@ -404,6 +404,11 @@ the Sunstorm OpenSSL package and verifies the certificate chain and destination
 name or IP address. OpenSSL uses its default trust paths and also loads
 `/opt/sst/etc/ssl/certs/ca-bundle.crt` when present.
 
+Game > Configure > Notes edits the multiline notes stored in the world file.
+The MXP / Pueblo page controls when MXP starts, Pueblo detection, and
+hyperlink underline and colour handling. The Telnet adapter applies changes
+to the current world without a reconnect.
+
 Typed commands now enter the original `Execute`, `EvaluateCommand` and
 `ProcessOneAliasSequence` routines. The original `SendTo` dispatcher routes
 actions to the sender, output, variables, status, queue and native UI services.

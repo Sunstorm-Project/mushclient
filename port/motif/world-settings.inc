@@ -104,3 +104,49 @@ void worldSettings(bool creating,bool quick){
     }
     XtDestroyWidget(dialog);
 }
+
+void worldNotes(){
+    if(!world)return;
+    Widget dialog=mapDialog(shell,"worldNotes","World Notes");
+    Widget box=XtVaCreateManagedWidget("notesPage",xmRowColumnWidgetClass,dialog,NULL);
+    CString original=world->m_notes;
+    original.Replace("\r\n","\n");
+    Widget field=mapField(box,"notes","Notes",original.str(),12);
+    styleDialog(dialog,"World Notes");
+    if(dialogAccepted(dialog)){
+        CString edited=mapValue(field);
+        if(edited!=original){
+            edited.Replace("\n","\r\n");
+            world->m_notes=edited;
+            world->SetModifiedFlag();
+        }
+    }
+    XtDestroyWidget(dialog);
+}
+
+void mxpSettings(){
+    if(!world)return;
+    Widget dialog=mapDialog(shell,"mxpSettings","MXP / Pueblo");
+    Widget box=XtVaCreateManagedWidget("mxpPage",xmRowColumnWidgetClass,dialog,NULL);
+    Widget modes=XmCreateRadioBox(box,const_cast<char*>("mxpMode"),nullptr,0);
+    Widget choices[4];
+    choices[eOnCommandMXP]=mapToggle(modes,"onCommand","Enable MXP on subnegotiation",world->m_iUseMXP==eOnCommandMXP);
+    choices[eQueryMXP]=mapToggle(modes,"query","Enable MXP on Telnet negotiation",world->m_iUseMXP==eQueryMXP);
+    choices[eUseMXP]=mapToggle(modes,"always","Always enable MXP",world->m_iUseMXP==eUseMXP);
+    choices[eNoMXP]=mapToggle(modes,"never","Never enable MXP",world->m_iUseMXP==eNoMXP);
+    XtManageChild(modes);
+    Widget pueblo=mapToggle(box,"pueblo","Detect Pueblo",world->m_bPueblo);
+    Widget underline=mapToggle(box,"underline","Underline hyperlinks",world->m_bUnderlineHyperlinks);
+    Widget linkColour=mapToggle(box,"linkColour","Use custom hyperlink colour",world->m_bUseCustomLinkColour);
+    Widget ignore=mapToggle(box,"ignoreColours","Ignore MXP colour changes",world->m_bIgnoreMXPcolourChanges);
+    styleDialog(dialog,"MXP / Pueblo");
+    if(dialogAccepted(dialog)){
+        for(int mode=eOnCommandMXP;mode<=eNoMXP;++mode)
+            if(XmToggleButtonGetState(choices[mode]))world->SetOption("use_mxp",mode);
+        world->SetOption("detect_pueblo",XmToggleButtonGetState(pueblo));
+        world->SetOption("underline_hyperlinks",XmToggleButtonGetState(underline));
+        world->SetOption("use_custom_link_colour",XmToggleButtonGetState(linkColour));
+        world->SetOption("ignore_mxp_colour_changes",XmToggleButtonGetState(ignore));
+    }
+    XtDestroyWidget(dialog);
+}
