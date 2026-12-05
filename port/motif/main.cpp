@@ -856,9 +856,9 @@ public:
             acceleratorKeys::chord(acceleratorModifiers(modifiers),dynamicAcceleratorKey(key)));
     }
     static unsigned acceleratorModifiers(unsigned state){
-        return (state&ShiftMask?acceleratorKeys::FSHIFT:0) |
-               (state&ControlMask?acceleratorKeys::FCONTROL:0) |
-               (state&Mod1Mask?acceleratorKeys::FALT:0);
+        return (state&ShiftMask?acceleratorKeys::shift:0) |
+               (state&ControlMask?acceleratorKeys::control:0) |
+               (state&Mod1Mask?acceleratorKeys::alt:0);
     }
     static void scroll(Widget,XtPointer p,XtPointer data){auto *a=static_cast<Client*>(p);a->top=static_cast<XmScrollBarCallbackStruct*>(data)->value;a->redraw();}
     int total()const{return int(lines.size())+(!pending.empty());}

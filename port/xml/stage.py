@@ -391,9 +391,9 @@ virtual_keys=between('accelerators.cpp','tVirtualKeyMapping VirtualKeys [] = {',
 key_ids=list(dict.fromkeys(re.findall(r'\bVK_\w+',virtual_keys)))
 key_header=(
     '#pragma once\nnamespace acceleratorKeys {\n'
-    'enum Modifier {FVIRTKEY=1,FNOINVERT=2,FSHIFT=4,FCONTROL=8,FALT=16};\n'
+    'enum Modifier {virtualKey=1,noInvert=2,shift=4,control=8,alt=16};\n'
     'enum NamedKey {'+', '.join(key_ids[:1])+'=256, '+', '.join(key_ids[1:])+'};\n'
-    'inline long chord(unsigned modifiers,unsigned key){return (long(modifiers|FVIRTKEY|FNOINVERT)<<16)|key;}\n}\n')
+    'inline long chord(unsigned modifiers,unsigned key){return (long(modifiers|virtualKey|noInvert)<<16)|key;}\n}\n')
 (out/'accelerator_key_ids.h').write_text(key_header)
 key_conversion=between('Utilities.cpp','CString KeyCodeToString (','// does a proper shutdown of a socket')
 key_conversion=('\nnamespace {\nusing namespace acceleratorKeys;\n'
@@ -421,7 +421,12 @@ WorldOptions::AcceleratorResult WorldOptions::DispatchAccelerator(unsigned modif
     return AcceleratorResult::dispatched;
 }
 '''
-command_methods+=key_conversion+'\nusing namespace acceleratorKeys;\n'+accelerators
+# Solaris sys/param.h also defines FSHIFT. Keep platform macro spellings
+# out of the generated C++ while preserving the original modifier bits.
+modifier_names={'FVIRTKEY':'virtualKey','FNOINVERT':'noInvert','FSHIFT':'shift','FCONTROL':'control','FALT':'alt'}
+accelerator_source=key_conversion+'\nusing namespace acceleratorKeys;\n'+accelerators
+command_methods+=re.sub(r'\b(?:'+'|'.join(modifier_names)+r')\b',
+                        lambda item: modifier_names[item.group(0)],accelerator_source)
 accelerator_action=between('sendvw.cpp','void CSendView::OnAcceleratorCommand (','BOOL CSendView::OnMacroCommand(')
 accelerator_action=accelerator_action.replace('value_equals<long, WORD>(nID)', '[nID](const auto &entry){return entry.second==nID;}')
 view_methods+='\n'+accelerator_action
