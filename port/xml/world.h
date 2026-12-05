@@ -242,6 +242,13 @@ public:
     bool m_bDoingSimulate=false;
     void Simulate(LPCTSTR);
     NativeStringVariant GetInfo(long);
+    long ChangeDir(LPCTSTR path);
+    std::function<void(int)> onSetCursor;
+    long SetCursor(long cursor){
+        if(cursor < -1 || cursor > 12)return eBadParameter;
+        if(onSetCursor)onSetCursor(int(cursor));
+        return eOK;
+    }
     std::function<NativeStringVariant(long)> onLiveInfo;
     std::function<bool(LPCTSTR,CString &)> onGlobalOption;
     NativeStringVariant GetGlobalOption(LPCTSTR);

@@ -302,6 +302,7 @@ public:
         standaloneSound(group?nullptr:new FrameSound),frameSound(group?group->sound:*standaloneSound){}
     MiniPointer miniPointer;
     int hotspotCursor=-1;
+    std::optional<int> scriptCursor;
     Widget hotspotTip=nullptr;
     XtIntervalId tipWatch=0;
     string tipText;
@@ -782,6 +783,8 @@ public:
                     *dispatch=False;
                     return;
                 }
+                if(event->type==MotionNotify || event->type==LeaveNotify)
+                    client->scriptCursor.reset();
                 bool handled=client->world && client->miniPointer.event(*client->world,*event,XtGetMultiClickTime(client->display));
                 if(event->type==MotionNotify){
                     client->linkPointerInside=true;
@@ -1422,6 +1425,15 @@ public:
         if(hotspotTip){XtDestroyWidget(hotspotTip);hotspotTip=nullptr;}
         tipText.clear();
     }
+    Cursor blankOutputCursor(){
+        const char bitmap[]={0};
+        const auto window=XtWindow(draw);
+        Pixmap bits=XCreateBitmapFromData(display,window,bitmap,1,1);
+        XColor black{};
+        Cursor blank=XCreatePixmapCursor(display,bits,bits,&black,&black,0,0);
+        XFreePixmap(display,bits);
+        return blank;
+    }
     void updateHotspotFeedback(){
         const auto *spot=world?miniPointer.hover(*world):nullptr;
         static const unsigned shapes[]={XC_left_ptr,XC_hand2,XC_xterm,XC_crosshair,XC_watch,XC_center_ptr,
@@ -1429,10 +1441,12 @@ public:
             XC_fleur,XC_pirate,XC_question_arrow};
         auto link=!spot && linkPointerInside?outputLinkAt(linkPointerX,linkPointerY):std::optional<OutputLink>{};
         int cursor=spot && spot->m_Cursor>=0 && spot->m_Cursor<13?int(spot->m_Cursor):link?1:-1;
+        // A script's blank cursor differs from inheritance of the native cursor.
+        if(scriptCursor)cursor=*scriptCursor<0?-2:*scriptCursor;
         if(cursor!=hotspotCursor && XtIsRealized(draw)){
-            if(cursor<0) XUndefineCursor(display,XtWindow(draw));
+            if(cursor==-1) XUndefineCursor(display,XtWindow(draw));
             else {
-                Cursor shape=XCreateFontCursor(display,shapes[cursor]);
+                Cursor shape=cursor==-2?blankOutputCursor():XCreateFontCursor(display,shapes[cursor]);
                 XDefineCursor(display,XtWindow(draw),shape);
                 XFreeCursor(display,shape);
             }
@@ -1510,7 +1524,7 @@ public:
         lineHeight=baseLineHeight+d.m_iLineSpacing;
         resize();
         syncActiveView(shell ? XmGetFocusWidget(shell) : nullptr);
-        miniPointer=MiniPointer{};linkPointerInside=false;updateHotspotFeedback();
+        miniPointer=MiniPointer{};linkPointerInside=false;scriptCursor.reset();updateHotspotFeedback();
         d.onHotspotAdded=[this](mushworld::CMiniWindow &mw,const char *id){miniPointer.added(*world,mw,id);};
         bindSound(d);bindProtocol();
         mushworld::BindLuaCallbacks(d);
@@ -1601,6 +1615,7 @@ public:
         d.onFlushOutstandingNotes=[this]{prepareOutput();syncNoteState();telnet->OutputOutstandingLines();};
         d.onPacket=[this](const string &s){wire(s.data(),s.size());};
         d.onResetMxp=[this]{telnet->MXP_Off();};
+        d.onSetCursor=[this](int cursor){scriptCursor=cursor;updateHotspotFeedback();};
         d.onGlobalOption=[this](LPCTSTR name,CString &value){return globalPreferenceValue(name,value);};
         d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};
         d.onSimulate=[this](string bytes){displaySimulatedInput(std::move(bytes));};
@@ -3015,7 +3030,7 @@ public:
         if(toolbar>=0){toggleToolbar(toolbar);return;}
         if(const char *address=helpAddress(id)){openOutputUrl(address);return;}
         switch(id){case ID_EDIT_NOTESWORKAREA:openWorldNotepad(true);break;case ID_EDIT_FLIPTONOTEPAD:openWorldNotepad(false);break;case ID_GAME_SENDTOALLWORLDS:if(windows)windows->sendToWorlds(*this);break;case ID_FILE_IMPORT:importWorldDialog();break;case ID_GAME_CONFIGURE_COMMANDS:commandSettings();break;case ID_GAME_CONFIGURE_OUTPUT:outputSettings();break;case ID_GAME_CONFIGURE_COLOURS:colourSettings(false);break;case ID_GAME_CONFIGURE_CUSTOM_COLOURS:colourSettings(true);break;case ID_DEBUG_WORLD_INPUT:testTrigger();break;case ID_GAME_CONFIGURE_SENDFILE:transferSettings(true);break;case ID_GAME_CONFIGURE_PASTETOWORLD:transferSettings(false);break;case ID_GAME_CONFIGURE_LOGGING:loggingSettings();break;case ID_GAME_CONFIGURE_SCRIPTING:scriptSettings();break;case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:loginSettings();break;case ID_GAME_CONFIGURE_NOTES:worldNotes();break;case ID_GAME_CONFIGURE_MXPPUEBLO:mxpSettings();break;case ID_GAME_CONFIGURE_TRIGGERS:triggerSettings();break;case ID_GAME_CONFIGURE_TIMERS:timerSettings();break;case ID_GAME_CONFIGURE_ALIASES:aliasSettings();break;case ID_GAME_CONFIGURE_VARIABLES:variableSettings();break;case ID_FILE_RELOADDEFAULTS:if(usesDefaultFonts()){updateInputFont();updateOutputFont();}if(usesDefaultColours())loadDefaultColours(shell,true);if(usesDefaultTriggers())loadItemSet(shell,XML_TRIGGERS,defaultTriggersFile,true,true);if(usesDefaultTimers())loadItemSet(shell,XML_TIMERS,defaultTimersFile,true,true);if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,true);if(usesDefaultMacros()&&loadMacroSet(shell,defaultMacrosFile))world->SetModifiedFlag();break;case ID_GAME_CONFIGURE_MACROS:macroSettings();break;case ID_GAME_CONFIGURE_AUTOSAY:autoSaySettings();break;case ID_GAME_CONFIGURE_KEYPAD:keypadSettings();break;case ID_FILE_NEW:worldSettings(true,false);break;case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:worldSettings(false,false);break;case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_PLUGINWIZARD:pluginWizard();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows)windows->exit();else closeWindow();break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
-        case ID_FILE_CLOSE:if(hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();world.reset();++notepadWorldInstance;updateInputFont();updateInputColours();updateInputWrap();scheduleInputResize();updateOutputFont();lastTestInput.clear();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();updateWorldTitle();refreshMenus();});break;
+        case ID_FILE_CLOSE:if(hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();world.reset();++notepadWorldInstance;updateInputFont();updateInputColours();updateInputWrap();scheduleInputResize();updateOutputFont();lastTestInput.clear();scriptCursor.reset();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();updateWorldTitle();refreshMenus();});break;
         case ID_EDIT_DEBUGINCOMINGPACKETS:
             if(world)world->m_bDebugIncomingPackets=!world->m_bDebugIncomingPackets;
             break;

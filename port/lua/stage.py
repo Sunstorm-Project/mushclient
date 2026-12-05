@@ -77,7 +77,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'ShowInfoBar','InfoClear','InfoBackground','InfoColour','InfoFont','Info',
          'GetNotepadWindowPosition','MoveNotepadWindow',
          'GetMainWindowPosition','GetWorldWindowPosition','MoveMainWindow','MoveWorldWindow','SetWorldWindowStatus','NotepadSaveMethod','NotepadColour','NotepadFont',
-         'Simulate', 'GetInfo', 'GetGlobalOption', 'GetGlobalOptionList', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
+         'ChangeDir', 'SetCursor', 'Simulate', 'GetInfo', 'GetGlobalOption', 'GetGlobalOptionList', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
          'NoteStyle', 'GetNoteStyle', 'AnsiNote', 'NoteHr',
          'GetNoteColour', 'SetNoteColour', 'GetNoteColourFore', 'SetNoteColourFore', 'GetNoteColourBack', 'SetNoteColourBack', 'ChatNote', 'GetPluginID', 'GetPluginName',
          'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',

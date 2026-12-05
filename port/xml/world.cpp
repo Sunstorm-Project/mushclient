@@ -94,6 +94,25 @@ CString GenerateCharacterName(){
     return name;
 }
 
+long WorldOptions::ChangeDir(LPCTSTR path){
+    CString directory(path);
+    directory.Replace("\\","/");
+    const int previous=open(".",O_RDONLY);
+    if(previous<0)return false;
+    char resolved[PATH_MAX];
+    bool changed=false;
+    if(chdir(directory)==0){
+        if(getcwd(resolved,sizeof resolved))changed=true;
+        else fchdir(previous);
+    }
+    close(previous);
+    if(changed){
+        App.m_strWorkingDirectory=resolved;
+        if(App.m_strWorkingDirectory.Right(1)!="/")App.m_strWorkingDirectory+="/";
+    }
+    return changed;
+}
+
 long WorldOptions::ReadNamesFile(LPCTSTR path){
     if(!path || !*path)return eNoNameSpecified;
     try{LoadNameParts(path);}
