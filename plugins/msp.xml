@@ -15,7 +15,7 @@
    save_state="y"
    date_written="2002-08-09 12:58:11"
    requires="3.24"
-   version="1.1"
+   version="1.2"
    >
 <description trim="y">
 <![CDATA[
@@ -31,7 +31,7 @@ eg.
 
   set_msp_path /opt/sst/share/mushclient/msp
 
-You may need to enable MSP manually, as this plugin does not do telnet negotiation. eg. On Dawn Of Time MUDs, type:
+The plugin accepts a server offer to enable MSP. If your MUD needs manual activation, type its MSP command, for example:
 
 msp on
 
@@ -78,6 +78,11 @@ msp on
 
 <script>
 <![CDATA[
+-- The server sends WILL MSP (Telnet option 90).
+function OnPluginTelnetRequest(option, request)
+  return option == 90 and request == "WILL"
+end
+
 -- Use the world sound device for both sound effects and music.
 function OnSound(name, line, wildcards)
   local filename = wildcards[2]
