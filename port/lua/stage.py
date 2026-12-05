@@ -340,7 +340,7 @@ bindings = [
       return 1;
     }
 
-    static int inputbox(lua_State *L){
+    static int scriptInput(lua_State *L,bool multiline){
       const char *message=luaL_checkstring(L,1);
       const char *title=luaL_optstring(L,2,"MUSHclient");
       const char *initial=luaL_optstring(L,3,"");
@@ -361,7 +361,7 @@ bindings = [
       const auto flag=[&](const char *name){
         if(!options)return false;
         lua_getfield(L,6,name);
-        const bool value=lua_toboolean(L,-1);
+        const bool value=optboolean(L,-1,0);
         lua_pop(L,1);
         return value;
       };
@@ -385,7 +385,7 @@ bindings = [
       }
       ScriptInputBox box{message,title,initial,font,ok,cancel,fontSize,width,height,
         promptWidth,promptHeight,replyWidth,replyHeight,maxLength,okWidth,cancelWidth,
-        readOnly,noDefault,{}};
+        readOnly,noDefault,multiline,{}};
       if(validator>=0)box.validate=[&](const string &reply){
         lua_rawgeti(L,LUA_REGISTRYINDEX,validator);
         lua_pushlstring(L,reply.data(),reply.size());
@@ -403,8 +403,11 @@ bindings = [
       if(result)lua_pushlstring(L,result->data(),result->size());
       else lua_pushnil(L);
       return 1;
-    }""",
-    r"""static int selectListItems(lua_State *L,bool multiple){
+    }
+    static int inputbox(lua_State *L){return scriptInput(L,false);}
+    static int editbox(lua_State *L){return scriptInput(L,true);}""",
+    r"""static int selectListItems(lua_State *L,ScriptSelectionMode mode){
+      const bool multiple=mode==ScriptSelectionMode::multiple;
       const char *message=luaL_checkstring(L,1);
       const char *title=luaL_optstring(L,2,"MUSHclient");
       luaL_argcheck(L,strlen(message)<=1000,1,"message too long");
@@ -461,7 +464,7 @@ bindings = [
         if(lua_toboolean(L,-1))initial.push_back(i);
         lua_pop(L,1);
       }
-      const auto selected=world->onScriptListBox(message,title,labels,initial,multiple);
+      const auto selected=world->onScriptListBox(message,title,labels,initial,mode);
       if(!selected || (!multiple && selected->empty()))lua_pushnil(L);
       else if(!multiple)lua_rawgeti(L,keys,selected->front());
       else{
@@ -474,8 +477,9 @@ bindings = [
       }
       return 1;
     }
-    static int listbox(lua_State *L){return selectListItems(L,false);}
-    static int multilistbox(lua_State *L){return selectListItems(L,true);}""",
+    static int choose(lua_State *L){return selectListItems(L,ScriptSelectionMode::dropdown);}
+    static int listbox(lua_State *L){return selectListItems(L,ScriptSelectionMode::single);}
+    static int multilistbox(lua_State *L){return selectListItems(L,ScriptSelectionMode::multiple);}""",
     r"""static int filepicker(lua_State *L){
       const char *title=luaL_optstring(L,1,"");
       const char *name=luaL_optstring(L,2,"");
@@ -550,7 +554,7 @@ register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclien
 register += r"""
   static const luaL_Reg desktopUtilities[]={
     {"getfontfamilies",getfontfamilies},{"timer",timer},
-    {"inputbox",inputbox},{"msgbox",msgbox},{"listbox",listbox},
+    {"inputbox",inputbox},{"editbox",editbox},{"msgbox",msgbox},{"choose",choose},{"listbox",listbox},
     {"multilistbox",multilistbox},{"fontpicker",fontpicker},{"filepicker",filepicker},{nullptr,nullptr}
   };
   luaL_register(L,"utils",desktopUtilities);

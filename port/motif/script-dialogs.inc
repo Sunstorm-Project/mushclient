@@ -4,15 +4,31 @@ std::optional<string> scriptInputBox(const mushworld::ScriptInputBox &options) {
     Widget promptLabel=XmSelectionBoxGetChild(dialog,XmDIALOG_SELECTION_LABEL);
     Widget ok=XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON);
     Widget cancel=XmSelectionBoxGetChild(dialog,XmDIALOG_CANCEL_BUTTON);
-    XmString text=label(options.message);
-    XtVaSetValues(dialog,XmNselectionLabelString,text,NULL);
-    XmStringFree(text);
+    if(options.multiline){
+        XtUnmanageChild(reply);
+        XtUnmanageChild(promptLabel);
+        Widget box=XtVaCreateManagedWidget("editor",xmRowColumnWidgetClass,dialog,NULL);
+        promptLabel=XtVaCreateManagedWidget("prompt",xmLabelWidgetClass,box,
+            XmNalignment,XmALIGNMENT_BEGINNING,NULL);
+        setLabel(promptLabel,options.message);
+        Arg args[4];
+        XtSetArg(args[0],XmNeditMode,XmMULTI_LINE_EDIT);
+        XtSetArg(args[1],XmNrows,8);
+        XtSetArg(args[2],XmNcolumns,55);
+        XtSetArg(args[3],XmNwordWrap,True);
+        reply=XmCreateScrolledText(box,const_cast<char*>("reply"),args,XtNumber(args));
+        XtManageChild(reply);
+    }else{
+        XmString text=label(options.message);
+        XtVaSetValues(dialog,XmNselectionLabelString,text,NULL);
+        XmStringFree(text);
+    }
     const auto size=[](Widget widget,int width,int height){
         if(width)XtVaSetValues(widget,XmNwidth,static_cast<Dimension>(width),NULL);
         if(height)XtVaSetValues(widget,XmNheight,static_cast<Dimension>(height),NULL);
     };
     size(promptLabel,options.promptWidth,options.promptHeight);
-    size(reply,options.replyWidth,options.replyHeight);
+    size(options.multiline?XtParent(reply):reply,options.replyWidth,options.replyHeight);
     size(ok,options.okWidth,0);
     size(cancel,options.cancelWidth,0);
     size(dialog,options.width,options.height);
@@ -251,6 +267,46 @@ std::optional<mushworld::ScriptFontChoice> scriptFontPicker(const string &prefer
     XtDestroyWidget(dialog);
     if(preview)XFreeFontSet(display,preview);
     return result;
+}
+
+std::optional<vector<int>> scriptDropDown(const string &message,const string &title,
+                                          const vector<string> &labels,const vector<int> &initial) {
+    Widget dialog=mapDialog(shell,"scriptChoice",title.c_str());
+    Widget box=XtVaCreateManagedWidget("fields",xmRowColumnWidgetClass,dialog,NULL);
+    setLabel(XtVaCreateManagedWidget("prompt",xmLabelWidgetClass,box,
+        XmNalignment,XmALIGNMENT_BEGINNING,NULL),message);
+    Arg args[2];
+    XtSetArg(args[0],XmNpositionMode,XmONE_BASED);
+    XtSetArg(args[1],XmNvisibleItemCount,std::max(1,std::min(10,static_cast<int>(labels.size()))));
+    Widget choices=XmCreateDropDownList(box,const_cast<char*>("choices"),args,XtNumber(args));
+    const auto add=[&](const string &caption){
+        XmString item=label(caption);
+        XmComboBoxAddItem(choices,item,0,False);
+        XmStringFree(item);
+    };
+    // A drop-down list always displays an item. The blank entry represents
+    // the original unselected state when no default key was supplied.
+    const int offset=initial.empty()?1:0;
+    if(offset)add("");
+    for(const auto &caption:labels)add(caption);
+    XtVaSetValues(choices,XmNselectedPosition,offset?1:initial.front(),NULL);
+    XtManageChild(choices);
+    styleDialog(dialog,title);
+    Widget list=nullptr;
+    XtVaGetValues(choices,XmNlist,&list,NULL);
+    if(list)inheritFont(list);
+
+    std::optional<vector<int>> selected;
+    if(dialogAccepted(dialog,choices,XtIMXEvent)){
+        selected.emplace();
+        int position=0;
+        XtVaGetValues(choices,XmNselectedPosition,&position,NULL);
+        position-=offset;
+        if(position>0 && static_cast<size_t>(position)<=labels.size())selected->push_back(position);
+    }
+    XtUnmanageChild(dialog);
+    XtDestroyWidget(dialog);
+    return selected;
 }
 
 std::optional<vector<int>> scriptListBox(const string &message,const string &title,

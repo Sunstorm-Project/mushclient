@@ -185,9 +185,11 @@ struct ScriptInputBox {
     string message, title, initial, font, ok, cancel;
     int fontSize=9, width=0, height=0, promptWidth=0, promptHeight=0;
     int replyWidth=0, replyHeight=0, maxLength=0, okWidth=0, cancelWidth=0;
-    bool readOnly=false, noDefault=false;
+    bool readOnly=false, noDefault=false, multiline=false;
     std::function<bool(const string &)> validate;
 };
+
+enum class ScriptSelectionMode { dropdown, single, multiple };
 
 class WorldOptions {
 public:
@@ -269,7 +271,7 @@ public:
     std::function<std::optional<ScriptFontChoice>(const string &,int,long)> onScriptFontPicker;
     std::function<std::optional<string>(const ScriptInputBox &)> onScriptInputBox;
     std::function<std::optional<vector<int>>(const string &,const string &,const vector<string> &,
-                                              const vector<int> &,bool)> onScriptListBox;
+                                              const vector<int> &,ScriptSelectionMode)> onScriptListBox;
     std::function<string(const string &,const string &,const vector<string> &,char,int)> onScriptMessageBox;
     std::function<void()> onFlashIcon,onResetStatusTime;
     void FlashIcon(){if(onFlashIcon)onFlashIcon();}

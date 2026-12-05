@@ -17,6 +17,7 @@
 #include <Xm/Label.h>
 #include <Xm/LabelG.h>
 #include <Xm/List.h>
+#include <Xm/ComboBox.h>
 #include <Xm/Frame.h>
 #include <Xm/MessageB.h>
 #include <Xm/SelectioB.h>
@@ -1552,8 +1553,10 @@ public:
         };
         d.onScriptInputBox=[this](const mushworld::ScriptInputBox &box){return scriptInputBox(box);};
         d.onScriptListBox=[this](const string &message,const string &title,const vector<string> &labels,
-                                 const vector<int> &initial,bool multiple){
-            return scriptListBox(message,title,labels,initial,multiple);
+                                 const vector<int> &initial,mushworld::ScriptSelectionMode mode){
+            if(mode==mushworld::ScriptSelectionMode::dropdown)
+                return scriptDropDown(message,title,labels,initial);
+            return scriptListBox(message,title,labels,initial,mode==mushworld::ScriptSelectionMode::multiple);
         };
         d.onScriptMessageBox=[this](const string &text,const string &title,const vector<string> &buttons,
                                    char icon,int defaultButton){
