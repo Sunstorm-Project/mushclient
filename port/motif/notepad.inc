@@ -184,6 +184,7 @@ Notepad *note(const string &title,const string &text,bool replace,bool fresh,boo
         },pad);
         mapButton(actions,"saveNotepad","Save",[this,pad]{saveNamedNotepad(*pad,"",true);});
         mapButton(actions,"saveNotepadAs","Save As...",[this,pad]{saveNotepad(*pad);});
+        mapButton(actions,"spellCheckNotepad","Spell Check",[this,pad]{spellCheckNotepad(*pad);});
         if(related){
             mapButton(actions,"flipToWorld","Return to World",[this,pad]{focusWorldFromNotepad(*pad);});
             mapButton(actions,"sendToCommand","Copy Selection to Command Line",[this,pad]{
@@ -202,6 +203,12 @@ Notepad *note(const string &title,const string &text,bool replace,bool fresh,boo
             const auto &key=event->xkey;
             const auto modifiers=key.state&(ControlMask|Mod1Mask|ShiftMask);
             const auto symbol=XLookupKeysym(&event->xkey,0);
+            if(symbol==XK_j && modifiers==ControlMask){
+                auto *pad=static_cast<Notepad*>(data);
+                pad->app->spellCheckNotepad(*pad);
+                *dispatch=False;
+                return;
+            }
             if(symbol==XK_e && (modifiers==ControlMask || modifiers==(ControlMask|ShiftMask))){
                 auto *pad=static_cast<Notepad*>(data);
                 pad->app->matchBrace(pad->editor,modifiers&ShiftMask);

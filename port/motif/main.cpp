@@ -1283,6 +1283,7 @@ public:
     }
     void bindGraphics(mushworld::WorldOptions &d){
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
+        bindSpellCheck(d);
         d.onProgressDialog=[this](LPCTSTR title){
             return std::make_unique<MotifProgressDialog>(shell,context,progressDialogs,title);
         };
@@ -1573,6 +1574,7 @@ public:
     #include "command-history.inc"
     #include "input-tools.inc"
     #include "edit-tools.inc"
+    #include "spell-check.inc"
     #include "help-menu.inc"
     #include "chat-dialogs.inc"
     #include "world-info.inc"
@@ -2102,7 +2104,18 @@ public:
         if(tls && tlsRetry==TlsRetry::none && !output.empty())flush();
     }
     void sendInput(){string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
-        try{auto &d=document();d.lastPlayerActivity=activitySeconds();d.m_bNoEcho=telnet->m_bNoEcho;d.commandView.SendCommand(command.c_str(),FALSE,TRUE);}
+        try{
+            auto &d=document();
+            const bool script=d.m_bEnableScripts && !d.m_strScriptPrefix.IsEmpty() &&
+                command.compare(0,d.m_strScriptPrefix.GetLength(),d.m_strScriptPrefix.str())==0;
+            if(d.m_bSpellCheckOnSend && !script && !command.empty() && !d.spellAssetsDirectory.IsEmpty()){
+                if(d.SpellCheckCommand(-1,-1)<=0)return;
+                command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
+            }
+            d.lastPlayerActivity=activitySeconds();
+            d.m_bNoEcho=telnet->m_bNoEcho;
+            d.commandView.SendCommand(command.c_str(),FALSE,TRUE);
+        }
         catch(CException *e){message(shell,e->what());e->Delete();}catch(const std::exception &e){message(shell,e.what());}
         XmProcessTraversal(input,XmTRAVERSE_CURRENT);refreshMenus();}
     bool canSendToWorld() const{
@@ -2135,6 +2148,7 @@ public:
             case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
                 enabled=windows?windows->canCloseNotepads():!notepads.empty();break;
             case ID_EDIT_UNDO:enabled=world&&world->commandView.editor.CanUndo();break;
+            case ID_EDIT_SPELLCHECK:enabled=world && !world->spellAssetsDirectory.IsEmpty() && !getText(input).empty();break;
             case ID_EDIT_GENERATECHARACTERNAME:case ID_EDIT_RELOADNAMESFILE:
             case ID_EDIT_COLOURPICKER:case ID_EDIT_GENERATEUNIQUEID:case ID_INPUT_KEYNAME:enabled=true;break;
             case ID_EDIT_CONVERTCLIPBOARDFORUMCODES:enabled=canPaste();break;
@@ -2572,6 +2586,7 @@ public:
             else closeAllNotepads();
             break;
         case ID_EDIT_UNDO:if(world)world->commandView.editor.Undo();break;
+        case ID_EDIT_SPELLCHECK:if(world && !hasModalTool() && !getText(input).empty())world->SpellCheckCommand(-1,-1);break;
         case ID_EDIT_GENERATECHARACTERNAME:characterNameDialog();break;
         case ID_EDIT_RELOADNAMESFILE:chooseNamesFile(shell);break;
         case ID_GAME_FUNCTIONSLIST:scriptFunctions();break;

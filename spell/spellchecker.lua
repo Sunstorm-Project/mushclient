@@ -21,7 +21,8 @@ local IGNORE_IMBEDDED_NUMBERS = false -- ignore words with numbers in them? true
 local pattern = "%a+'?[%a%d]+" -- regexp to give us a word with a possible single imbedded quote
 
 -- path to the spell check dictionaries
-local directory = utils.info ().app_directory .. "spell\\"
+local directory = mushclient_spell_assets or (utils.info ().app_directory .. "spell\\")
+local state_directory = mushclient_spell_state or directory
 -- file name of the user dictionary, in the above path
 local userdict = "userdict.txt"
 
@@ -67,6 +68,11 @@ local function trim (s)
   return (string.gsub (s, "^%s*(.-)%s*$", "%1"))
 end -- trim
 
+local function execute (sql)
+  local result = db:execute (sql)
+  assert (result == sqlite3.OK, db:errmsg ())
+end
+
 -- insert a word into our metaphone table - called by reading dictionaries
 -- and also by adding a word during the spellcheck
 local function insert_word (word, user)
@@ -80,13 +86,13 @@ local function insert_word (word, user)
   local m1, m2 = utils.metaphone (word, METAPHONE_LENGTH)
   local fixed_word = string.gsub (word, "'", "''")  -- convert ' to ''
   
-  assert (db:execute (string.format ("INSERT INTO words VALUES (NULL, '%s', '%s', %i)",
-            fixed_word, m1, user)));
+  execute (string.format ("INSERT INTO words VALUES (NULL, '%s', '%s', %i)",
+            fixed_word, m1, user))
     
   -- do 2nd metaphone, if any
    if m2 then
-    assert (db:execute (string.format ("INSERT INTO words VALUES (NULL, '%s', '%s', %i)",
-              fixed_word, m2, user)));
+    execute (string.format ("INSERT INTO words VALUES (NULL, '%s', '%s', %i)",
+              fixed_word, m2, user))
    end -- having alternative      
   
 end -- insert_word
@@ -295,8 +301,9 @@ local function read_dict (dlg, name)
    end -- if cancelled
  end -- if SHOW_PROGRESS_BAR
 
-  for line in io.lines (directory .. name) do
-    insert_word (line, 0)
+  local path = (name == userdict and state_directory or directory) .. name
+  for line in io.lines (path) do
+    insert_word ((line:gsub ("\r$", "")), 0)
   end 
 end -- read_dict
   
@@ -310,16 +317,18 @@ local function init ()
   end -- case-sensitivity test
   
   -- if no user dictionary, create it
-  local f = io.open (directory .. userdict, "r")
+  local f = io.open (state_directory .. userdict, "r")
   if not f then
-    f = io.output (directory .. userdict)
+    f = io.output (state_directory .. userdict)
     f:close ()
   else
     f:close ()
   end -- checking for user dictionary
  
   -- open database on disk
-  db = assert (sqlite3.open( directory .. "spell.sqlite"))
+  db = assert (sqlite3.open( state_directory .. "spell.sqlite"))
+  db:busy_timeout (5000)
+  execute "BEGIN IMMEDIATE"
   local words_table = false
   local count = 0
   
@@ -333,7 +342,7 @@ local function init ()
   -- if no words table, make one
   if not words_table then
       -- create a table to hold the words
-    assert (db:execute[[
+    execute [[
       DROP TABLE IF EXISTS words;
       CREATE TABLE words(
         word_id INTEGER NOT NULL PRIMARY KEY autoincrement,
@@ -343,7 +352,7 @@ local function init ()
       );
       CREATE INDEX metaphone_index ON words (metaphone);
       CREATE INDEX name_index ON words (name);
-    ]])
+    ]]
   end -- if 
     
   -- check if table empty
@@ -363,7 +372,6 @@ local function init ()
       dlg:setstep (1)
     end -- if SHOW_PROGRESS_BAR
      
-    assert (db:execute "BEGIN TRANSACTION");
     
     for k, v in ipairs (files) do
       ok, result = pcall (function () 
@@ -381,9 +389,10 @@ local function init ()
       dlg:close ()
     end -- if SHOW_PROGRESS_BAR
     
-    assert (db:execute "COMMIT");
     
   end -- if nothing in database
+
+  execute "COMMIT"
   
   
 end -- init

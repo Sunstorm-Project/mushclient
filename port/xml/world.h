@@ -533,6 +533,12 @@ public:
     long ShiftTabCompleteItem(LPCTSTR);
     long EditDistance(LPCTSTR,LPCTSTR);
     CString Metaphone(LPCTSTR,short);
+    NativeStringVariant SpellCheck(LPCTSTR);
+    NativeStringVariant SpellCheckDlg(LPCTSTR);
+    long SpellCheckCommand(long,long);
+    long AddSpellCheckWord(LPCTSTR,LPCTSTR,LPCTSTR);
+    CString spellAssetsDirectory,spellStateDirectory;
+    std::function<std::optional<std::pair<string,string>>(const string &,const vector<string> &)> onSpellCheckDialog;
     long Accelerator(LPCTSTR,LPCTSTR);
     long AcceleratorTo(LPCTSTR,LPCTSTR,short);
     NativeStringVariant AcceleratorList();

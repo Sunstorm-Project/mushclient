@@ -754,6 +754,7 @@ void commandSettings(){
     struct Toggle { const char *key,*label; Widget parent,field; };
     Toggle toggles[]={
         {"enable_spam_prevention","Enable spam prevention",send,nullptr},
+        {"spell_check_on_send","Spell-check commands before sending",send,nullptr},
         {"display_my_input","Echo commands",send,nullptr},
         {"translate_german","Translate German characters",send,nullptr},
         {"translate_backslash_sequences","Translate backslash sequences",send,nullptr},

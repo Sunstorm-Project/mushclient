@@ -44,6 +44,18 @@ int DisableDLLs(lua_State *);
 void InitializeLuaEnvironment(CScriptEngine &);
 int luaopen_progress_dialog(lua_State *);
 int RegisterSpellUtilities(lua_State *);
+int NativeSpellPrompt(lua_State *);
+class SpellInvocation {
+public:
+    explicit SpellInvocation(WorldOptions &);
+    ~SpellInvocation();
+    void Reset();
+    lua_State *state=nullptr;
+    SpellInvocation(const SpellInvocation &)=delete;
+    SpellInvocation &operator=(const SpellInvocation &)=delete;
+private:
+    bool acquired=false;
+};
 void InitializeLuaCompletion(lua_State *);
 CString GetSelectedFunction(CString &,int &,int &);
 extern set<string> LuaFunctionsSet,LuaTablesSet;

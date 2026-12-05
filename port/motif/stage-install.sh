@@ -18,7 +18,10 @@ for directory in lua plugins names docs; do
     fi
 done
 
-install -d "$prefix/bin" "$data"
+install -d "$prefix/bin" "$data" "$data/spell"
+for file in "$source_dir"/spell/*.[0-9][0-9] "$source_dir/spell/spellchecker.lua"; do
+    install -m 0644 "$file" "$data/spell/"
+done
 install -m 0755 "$1" "$prefix/bin/mushclient"
 install -m 0644 "$source_dir/names.txt" "$data/names.txt"
 for directory in lua plugins names docs; do

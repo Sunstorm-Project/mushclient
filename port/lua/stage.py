@@ -62,6 +62,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'DeleteLastMapItem','DeleteAllMapItems','EnableMapping','GetMapping','SetMapping',
          'Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
     'Accelerator', 'AcceleratorTo', 'AcceleratorList', 'EditDistance', 'Metaphone',
+    'AddSpellCheckWord', 'SpellCheck', 'SpellCheckCommand', 'SpellCheckDlg',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
          'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',
@@ -124,6 +125,7 @@ for name in names:
     end = '} // end of L_' + name
     if name=='SetUnseenLines': end='\n//----------------------------------------'
     if name=='WindowTextWidth': end='} // end of WindowTextWidth'
+    if name=='SpellCheckCommand': end='} // end of SpellCheckCommand'
     if name=='GetNotepadWindowPosition':
         # Motif supplies geometry without exposing the editor or its shell.
         wrapper = start + """ {
@@ -322,11 +324,35 @@ spell_utils=span('scripting/lua_utils.cpp','static int metaphone (','  }  // end
 spell_utils+=span('scripting/lua_utils.cpp','static int edit_distance (','}   // end of edit_distance',encoding='latin-1')+'}\n'
 spell_utils+='''
 int RegisterSpellUtilities(lua_State *L){
-    static const luaL_Reg methods[]={{"edit_distance",edit_distance},{"metaphone",metaphone},{nullptr,nullptr}};
+    static const luaL_Reg methods[]={
+        {"edit_distance",edit_distance},{"metaphone",metaphone},
+        {"spellcheckdialog",NativeSpellPrompt},{nullptr,nullptr}
+    };
     luaL_register(L,"utils",methods);
     return 1;
 }
 '''
+spell_workflow=span('scripting/methods/methods_spellchecker.cpp','VARIANT CMUSHclientDoc::SpellCheck(',
+                    'BSTR CMUSHclientDoc::Metaphone(')
+find_input=spell_workflow[spell_workflow.index('  CEdit * pEdit'):spell_workflow.index('  int nStartChar,')]
+spell_workflow=spell_workflow.replace(find_input,'  auto *pEdit = &commandView.editor;\n\n')
+spell_workflow=spell_workflow.replace('    bool bAll = GetSelection (pEdit, strText);',
+    '    int first,last; pEdit->GetSel(first,last);\n'
+    '    pEdit->GetWindowText(strText);\n'
+    '    const bool bAll = first==last;\n'
+    '    if(!bAll)strText=strText.Mid(first,last-first);')
+spell_workflow=spell_workflow.replace('LuaError (App.m_SpellChecker_Lua, "Run-time error", SPELLCHECKFUNCTION, "Command-line spell-check");',
+    'LuaError (spellState, "Run-time error", "spellcheck", "Command-line spell-check", "", this);')
+reset_spell=re.compile(r'lua_close \(App.m_SpellChecker_Lua\);\s*App.m_SpellChecker_Lua = NULL;\s*App.m_bSpellCheckOK = false;')
+spell_workflow,count=reset_spell.subn('spell.Reset();',spell_workflow)
+assert count==1
+spell_workflow=spell_workflow.replace('App.m_SpellChecker_Lua','spellState').replace('App.m_bSpellCheckOK','spellState')
+spell_workflow=spell_workflow.replace('SPELLCHECKFUNCTION','"spellcheck"')
+spell_workflow,n=re.subn(r'(CMUSHclientDoc::(?:SpellCheck|SpellCheckDlg|SpellCheckCommand|AddSpellCheckWord)\([^\n]+\)\s*{)',
+                         r'\1\n  SpellInvocation spell(*this);\n  lua_State *spellState=spell.state;',spell_workflow)
+assert n==4
+spell_workflow=spell_workflow.replace('VARIANT','NativeStringVariant').replace('VT_NativeStringVariant','VT_VARIANT')
+spell_workflow=spell_workflow.replace('COleSafeArray','NativeValueArray').replace('COleVariant v (it->c_str ());','NativeStringVariant v{CString(it->c_str())};')
 (out / 'lua_lifecycle_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n#define CMUSHclientDoc WorldOptions\n' + create + reload +
     span('doc.cpp', 'void CMUSHclientDoc::OnGameReloadScriptFile()', 'void CMUSHclientDoc::OnUpdateGameReloadScriptFile(') +
@@ -335,4 +361,4 @@ int RegisterSpellUtilities(lua_State *L){
     'lua_State *L=engine.L;WorldOptions *m_pDoc=engine.m_pDoc;\n'
     'auto ParseLua=[&](const CString &code,const CString &what){return engine.ParseLua(code,what);};\n' +
     sandbox + '\n}\n' + completion_word + completion_catalogue + progress +
-    phonetic + '\n' + distance + spell_methods + spell_utils + '}\n')
+    phonetic + '\n' + distance + spell_methods + spell_utils + spell_workflow + '}\n')

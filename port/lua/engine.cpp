@@ -1,4 +1,6 @@
 #include "engine.h"
+#include <sys/stat.h>
+#include <cerrno>
 extern "C" {
 int luaopen_rex(lua_State *);
 int luaopen_bits(lua_State *);
@@ -37,6 +39,119 @@ bool CScriptEngine::CreateScriptEngine() {
     return false;
 }
 CScriptEngine::~CScriptEngine() { CloseLua(); }
+
+namespace {
+std::unique_ptr<lua_State,decltype(&lua_close)> spellLua(nullptr,lua_close);
+CString spellAssets,spellStorage;
+bool spellBusy=false;
+
+void setSpellDocument(lua_State *L,WorldOptions *doc){
+    if(doc)lua_pushlightuserdata(L,doc);
+    else lua_pushnil(L);
+    lua_setfield(L,LUA_REGISTRYINDEX,"mushclient.document");
+}
+}
+
+SpellInvocation::SpellInvocation(WorldOptions &doc){
+    if(spellBusy || doc.spellAssetsDirectory.IsEmpty() || doc.spellStateDirectory.IsEmpty())return;
+    spellBusy=acquired=true;
+    if(spellAssets!=doc.spellAssetsDirectory || spellStorage!=doc.spellStateDirectory)spellLua.reset();
+    if(spellLua){
+        state=spellLua.get();
+        setSpellDocument(state,&doc);
+        return;
+    }
+    const CString directory=RemoveFinalSlash(doc.spellStateDirectory);
+    if(::mkdir(directory,0700)!=0 && errno!=EEXIST){
+        if(doc.onScriptError)doc.onScriptError("Cannot create user spelling directory: "+directory);
+        return;
+    }
+    struct stat storage{};
+    if(::stat(directory,&storage)!=0 || !S_ISDIR(storage.st_mode)){
+        if(doc.onScriptError)doc.onScriptError("Cannot open user spelling directory: "+directory);
+        return;
+    }
+    spellLua.reset(luaL_newstate());
+    if(!spellLua)return;
+    lua_State *L=spellLua.get();
+    luaL_openlibs(L);
+    setSpellDocument(L,&doc);
+    CallLuaCFunction(L,RegisterSpellUtilities);
+    CallLuaCFunction(L,luaopen_lsqlite3);
+    CallLuaCFunction(L,luaopen_progress_dialog);
+    CallLuaCFunction(L,DisableDLLs);
+    lua_pushstring(L,doc.spellAssetsDirectory);
+    lua_setglobal(L,"mushclient_spell_assets");
+    lua_pushstring(L,doc.spellStateDirectory);
+    lua_setglobal(L,"mushclient_spell_state");
+    lua_settop(L,0);
+    const CString source=doc.spellAssetsDirectory+"spellchecker.lua";
+    if(luaL_loadfile(L,source) || CallLuaWithTraceBack(L,0,0)){
+        LuaError(L,"Spell checker error","spellchecker.lua","initialization","", &doc);
+        spellLua.reset();
+        return;
+    }
+    lua_getglobal(L,"spellcheck");
+    const bool hasChecker=lua_isfunction(L,-1);
+    lua_pop(L,1);
+    if(!hasChecker){
+        if(doc.onScriptError)doc.onScriptError("spellchecker.lua did not define spellcheck");
+        spellLua.reset();
+        return;
+    }
+    spellAssets=doc.spellAssetsDirectory;
+    spellStorage=doc.spellStateDirectory;
+    state=L;
+}
+
+SpellInvocation::~SpellInvocation(){
+    if(!acquired)return;
+    if(state){
+        lua_settop(state,0);
+        setSpellDocument(state,nullptr);
+    }
+    spellBusy=false;
+}
+
+void SpellInvocation::Reset(){
+    spellLua.reset();
+    state=nullptr;
+}
+
+int NativeSpellPrompt(lua_State *L){
+    const char *word=luaL_checkstring(L,1);
+    const bool suggestions=lua_gettop(L)>=2 && !lua_isnil(L,2);
+    if(suggestions)luaL_checktype(L,2,LUA_TTABLE);
+    int count=0;
+    if(suggestions){
+        for(;;){
+            lua_rawgeti(L,2,count+1);
+            if(lua_isnil(L,-1)){lua_pop(L,1);break;}
+            luaL_checkstring(L,-1);
+            lua_pop(L,1);
+            ++count;
+        }
+    }
+    lua_getfield(L,LUA_REGISTRYINDEX,"mushclient.document");
+    auto *doc=static_cast<WorldOptions*>(lua_touserdata(L,-1));
+    lua_pop(L,1);
+    if(doc && doc->onSpellCheckDialog){
+        vector<string> candidates;
+        candidates.reserve(count);
+        for(int i=1;i<=count;++i){
+            lua_rawgeti(L,2,i);
+            candidates.emplace_back(lua_tostring(L,-1));
+            lua_pop(L,1);
+        }
+        if(const auto choice=doc->onSpellCheckDialog(word,candidates)){
+            lua_pushstring(L,choice->first.c_str());
+            lua_pushstring(L,choice->second.c_str());
+            return 2;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
 void BindLuaCallbacks(WorldOptions &doc) {
     doc.onPluginClosing=CloseNativePlugin;
     doc.onAliasScript=[&doc](CAlias *alias,const CString &text){return doc.InvokeLuaAlias(alias,text);};
