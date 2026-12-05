@@ -409,6 +409,10 @@ The MXP / Pueblo page controls when MXP starts, Pueblo detection, and
 hyperlink underline and colour handling. The Telnet adapter applies changes
 to the current world without a reconnect.
 
+Game > Configure > Scripting configures the world Lua file, command prefix,
+reload policy, and world and MXP callback names. Applying a new script file
+loads it through the existing Lua engine and updates file monitoring.
+
 Typed commands now enter the original `Execute`, `EvaluateCommand` and
 `ProcessOneAliasSequence` routines. The original `SendTo` dispatcher routes
 actions to the sender, output, variables, status, queue and native UI services.

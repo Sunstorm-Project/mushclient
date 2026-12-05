@@ -150,3 +150,71 @@ void mxpSettings(){
     }
     XtDestroyWidget(dialog);
 }
+
+void scriptSettings(){
+    if(!world)return;
+    auto &doc=*world;
+    Widget dialog=mapDialog(shell,"scriptSettings","World Scripting");
+    Widget columns=XtVaCreateManagedWidget("scriptPage",xmRowColumnWidgetClass,dialog,
+        XmNorientation,XmHORIZONTAL,XmNspacing,16,NULL);
+    Widget general=XtVaCreateManagedWidget("general",xmRowColumnWidgetClass,columns,NULL);
+    Widget events=XtVaCreateManagedWidget("worldEvents",xmRowColumnWidgetClass,columns,NULL);
+    Widget mxp=XtVaCreateManagedWidget("mxpEvents",xmRowColumnWidgetClass,columns,NULL);
+
+    Widget enable=mapToggle(general,"enableScripts","Enable world scripting",doc.m_bEnableScripts);
+    Widget reload=XmCreateRadioBox(general,const_cast<char*>("scriptReload"),nullptr,0);
+    Widget modes[3];
+    modes[mushworld::eReloadConfirm]=mapToggle(reload,"confirmReload","Ask before reloading",doc.m_nReloadOption==mushworld::eReloadConfirm);
+    modes[mushworld::eReloadAlways]=mapToggle(reload,"alwaysReload","Always reload",doc.m_nReloadOption==mushworld::eReloadAlways);
+    modes[mushworld::eReloadNever]=mapToggle(reload,"neverReload","Never reload",doc.m_nReloadOption==mushworld::eReloadNever);
+    XtManageChild(reload);
+
+    struct Field { const char *key; const char *label; Widget parent; Widget widget; };
+    Field fields[]={
+        {"script_filename","Lua script file",general,nullptr},
+        {"script_prefix","Script command prefix",general,nullptr},
+        {"on_world_open","World open",events,nullptr},
+        {"on_world_save","World save",events,nullptr},
+        {"on_world_close","World close",events,nullptr},
+        {"on_world_connect","World connect",events,nullptr},
+        {"on_world_disconnect","World disconnect",events,nullptr},
+        {"on_world_get_focus","World gains focus",events,nullptr},
+        {"on_world_lose_focus","World loses focus",events,nullptr},
+        {"on_mxp_start","MXP starts",mxp,nullptr},
+        {"on_mxp_stop","MXP stops",mxp,nullptr},
+        {"on_mxp_open_tag","MXP opens a tag",mxp,nullptr},
+        {"on_mxp_close_tag","MXP closes a tag",mxp,nullptr},
+        {"on_mxp_set_variable","MXP sets a variable",mxp,nullptr},
+        {"on_mxp_error","MXP error",mxp,nullptr},
+    };
+    for(auto &field:fields){
+        field.widget=mapField(field.parent,field.key,field.label,
+            doc.GetAlphaOptionItem(doc.GetAlphaOptionIndex(field.key)).str());
+        XtVaSetValues(field.widget,XmNcolumns,24,NULL);
+    }
+
+    styleDialog(dialog,"World Scripting");
+    if(dialogAccepted(dialog)){
+        const CString previousFile=doc.m_strScriptFilename;
+        const bool wasEnabled=doc.m_bEnableScripts;
+        const bool enabled=XmToggleButtonGetState(enable);
+        bool handlersChanged=false;
+        for(const auto &field:fields){
+            CString value=mapValue(field.widget);
+            const int option=doc.GetAlphaOptionIndex(field.key);
+            if(doc.GetAlphaOptionItem(option)==value)continue;
+            doc.SetAlphaOption(field.key,value);
+            if(field.parent!=general)handlersChanged=true;
+        }
+        for(int mode=mushworld::eReloadConfirm;mode<=mushworld::eReloadNever;++mode)
+            if(XmToggleButtonGetState(modes[mode]))doc.SetOption("script_reload_option",mode);
+        doc.SetOption("enable_scripts",enabled);
+        const bool fileChanged=previousFile!=doc.m_strScriptFilename;
+        if(!enabled || fileChanged)doc.DisableScripting();
+        if(!enabled)doc.m_bSyntaxErrorOnly=false;
+        else if(!wasEnabled || fileChanged)doc.CreateScriptEngine();
+        else if(handlersChanged && doc.m_ScriptEngine)doc.FindAllEntryPoints();
+    }
+    XtDestroyWidget(dialog);
+    refreshMenus();
+}
