@@ -290,6 +290,7 @@ CString FixupEscapeSequences(const CString &);
 
 int PortMessageBox(LPCTSTR,UINT=0,UINT=0);
 CString Make_Absolute_Path(CString);
+CString ResolveExecutablePath(const char *);
 CString ExtractDirectory(CString);
 CString RemoveFinalSlash(CString);
 void RemoveTrailingBackslash(CString &);

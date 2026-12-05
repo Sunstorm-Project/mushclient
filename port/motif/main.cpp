@@ -262,7 +262,7 @@ public:
         outputColours.reset();
         if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
     void initialize(int &argc,char **argv) {
-        App.m_strMUSHclientFileName=Make_Absolute_Path(argv[0]);
+        App.m_strMUSHclientFileName=ResolveExecutablePath(argv[0]);
         XtSetLanguageProc(NULL,NULL,NULL);
         shell=XtVaAppInitialize(&context,const_cast<char*>("MUSHclient"),NULL,0,&argc,argv,NULL,
             XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,360,NULL);

@@ -298,7 +298,7 @@ retro=between('doc.cpp','// no preamble or other crap for a raw log file','} // 
 session+='void WorldOptions::WriteSessionHeader(CLineList &m_LineList,int iLines,bool bAppendToLogFile,bool bWriteWorldName,CString strPreamble) {\n'+retro+'}\n'
 # Preserve the upstream case numbers and value types for native world state.
 info=between('scripting/methods/methods_info.cpp','VARIANT CMUSHclientDoc::GetInfo(', '}  // CMUSHclientDoc::GetInfo')
-info_cases=set(range(1,52))|{53,65,68,72,73,101,106,107,108,110,111,112,
+info_cases=set(range(1,52))|{53,54,56,57,58,60,65,66,67,68,72,73,85,101,106,107,108,110,111,112,
     118,119,123,124,203,218,219,220,221,222,223,224,226,227,230}
 cases=re.findall(r'^    case +([0-9]+):.*?\bbreak;',info,re.M|re.S)
 assert info_cases<=set(map(int,cases))
@@ -310,6 +310,16 @@ for case,next_case in zip(case_start,case_start[1:]):
         selected.append(body[:body.index('break;')+len('break;')])
 body='\n'.join(selected).replace('working_dir','App.m_strWorkingDirectory').replace('IsModified ()','modified')
 body=body.replace('m_LineList.GetCount ()','GetLinesInBufferCount ()')
+for directory in ('m_strDefaultWorldFileDirectory','m_strDefaultLogFileDirectory',
+                  'm_strPluginsDirectory','m_strDefaultStateFilesDirectory'):
+    body=body.replace('App.'+directory, 'Make_Absolute_Path(App.'+directory+')')
+body=body.replace('ExtractDirectory (GetPathName ())',
+    'GetPathName().IsEmpty()?CString():ExtractDirectory(GetPathName())')
+body += '''
+    case 59: SetUpVariantString(vaResult,RemoveFinalSlash(ExtractDirectory(App.m_strMUSHclientFileName))); break;
+    case 64: SetUpVariantString(vaResult,Make_Absolute_Path("")); break;
+    case 74: SetUpVariantString(vaResult,ExtractDirectory(App.m_strMUSHclientFileName)+"sounds/"); break;
+'''
 chunks.append('NativeStringVariant WorldOptions::GetInfo(long InfoType){\n'
     '    NativeStringVariant vaResult;\n    switch(InfoType){\n'+body+
     '\n    default:vaResult.vt=VT_NULL;break;\n    }\n    return vaResult;\n}\n')

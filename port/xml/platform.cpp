@@ -16,6 +16,24 @@ CString Make_Absolute_Path(CString path){
     if(path.Left(2)=="./")path=path.Mid(2);
     return CString(directory)+"/"+path;
 }
+CString ResolveExecutablePath(const char *argument){
+    const std::string name=argument;
+    if(name.find('/')!=std::string::npos)return Make_Absolute_Path(argument);
+    if(const char *environment=std::getenv("PATH")){
+        const std::string path=environment;
+        for(std::size_t begin=0;begin<=path.size();){
+            const auto end=path.find(':',begin);
+            const std::string directory=path.substr(begin,end-begin);
+            const CString candidate=Make_Absolute_Path((directory.empty()?name:directory+"/"+name).c_str());
+            struct stat info{};
+            if(stat(candidate,&info)==0 && S_ISREG(info.st_mode) && access(candidate,X_OK)==0)
+                return candidate;
+            if(end==std::string::npos)break;
+            begin=end+1;
+        }
+    }
+    return Make_Absolute_Path(argument);
+}
 CString ExtractDirectory(CString path){path.Replace("\\","/");int slash=path.ReverseFind('/');return slash<0?CString("./"):path.Left(slash+1);}
 CString RemoveFinalSlash(CString path){while(path.GetLength()>1&&(path.Right(1)=="/"||path.Right(1)=="\\"))path=path.Left(path.GetLength()-1);return path;}
 void RemoveTrailingBackslash(CString &path){path=RemoveFinalSlash(path);}

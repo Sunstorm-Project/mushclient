@@ -433,6 +433,9 @@ Lua `Simulate()` uses the same input path. `GetInfo(123)` reports when a
 callback is handling simulated input, including nested calls. The port
 also returns original `GetInfo` values for connected document properties,
 script state and collection counts. Unported information IDs return nil.
+Resource-path queries use Solaris separators. The executable and its
+asset directories follow the actual launcher path when invoked through PATH.
+The current-directory query tracks directory changes after launch.
 
 Typed commands now enter the original `Execute`, `EvaluateCommand` and
 `ProcessOneAliasSequence` routines. The original `SendTo` dispatcher routes
