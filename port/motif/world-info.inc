@@ -1,3 +1,29 @@
+void socketInfo(){
+    if(inputToolOpen)return;
+    char hostname[256]{};
+    const bool named=gethostname(hostname,sizeof hostname-1)==0 && *hostname;
+    const auto addresses=named?mushworld::WorldOptions::GetHostAddress(hostname):mushworld::NativeStringVariant{};
+    string joined;
+    if(addresses.array){
+        for(const auto &entry:*addresses.array){
+            if(!joined.empty())joined+=", ";
+            joined+=entry.bstrVal.str();
+        }
+    }
+    Widget dialog=mapDialog(shell,"socketInfo","Network Socket Information");
+    Widget panel=XtVaCreateManagedWidget("network",xmRowColumnWidgetClass,dialog,NULL);
+    mapField(panel,"hostname","Host name",named?hostname:"(unknown)",1,false);
+    mapField(panel,"addresses","IPv4 addresses",joined.empty()?"(none resolved)":joined,1,false);
+    const long limit=sysconf(_SC_OPEN_MAX);
+    mapField(panel,"descriptorLimit","Open descriptor limit",limit<0?"(unknown)":std::to_string(limit),1,false);
+    setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Close");
+    XtUnmanageChild(XmSelectionBoxGetChild(dialog,XmDIALOG_CANCEL_BUTTON));
+    styleDialog(dialog,"Network Socket Information");
+    inputToolOpen=true;
+    dialogAccepted(dialog);
+    XtDestroyWidget(dialog);
+    inputToolOpen=false;
+}
 void worldInfo(){
     if(inputToolOpen || !world)return;
     auto &doc=*world;

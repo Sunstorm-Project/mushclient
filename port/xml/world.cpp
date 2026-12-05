@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <netdb.h>
 extern "C" int getentropy(void *,std::size_t);
 // Native replacement for the Windows GUID service; retain its 24-hex-digit ID contract.
 CString GetUniqueID() {
@@ -18,6 +19,30 @@ CString GetUniqueID() {
 extern UINT iLineLastItemFound;
 namespace mushworld {
 extern UINT iErrorCount;
+NativeStringVariant WorldOptions::GetHostAddress(LPCTSTR name){
+    if(!*name)return {};
+    const hostent *host=gethostbyname(name);
+    if(!host || host->h_addrtype!=AF_INET || host->h_length!=sizeof(in_addr))return {};
+    long count=0;
+    while(host->h_addr_list[count])++count;
+    if(!count)return {};
+    NativeValueArray addresses;
+    addresses.CreateOneDim(VT_VARIANT,count);
+    for(long i=0;i<count;++i){
+        in_addr address{};
+        std::memcpy(&address,host->h_addr_list[i],sizeof address);
+        const NativeStringVariant value{CString(inet_ntoa(address))};
+        addresses.PutElement(&i,&value);
+    }
+    return addresses.Detach();
+}
+CString WorldOptions::GetHostName(LPCTSTR ip){
+    in_addr address{};
+    address.s_addr=inet_addr(ip);
+    if(address.s_addr==INADDR_NONE)return {};
+    const hostent *host=gethostbyaddr(reinterpret_cast<const char*>(&address),sizeof address,AF_INET);
+    return host?CString(host->h_name):CString();
+}
 #include "udp_methods.inc"
 #include "find_matching_brace.inc"
 

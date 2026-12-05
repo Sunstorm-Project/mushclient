@@ -29,6 +29,8 @@ for popup,label,item,value,block in tokens:
         if value=='SEPARATOR':entries.append((stack[-1],'Separator','""','0'));continue
         m=re.fullmatch(r'("(?:[^"\\]|\\.)*")\s*,\s*(\w+)(?:\s*,\s*GRAYED)?',value)
         caption,command=m.groups()
+        if command=='ID_FILE_WINSOCK':
+            caption='"Network Socket Information..."'
         if command not in commands:commands.append(command)
         kind='Toggle' if command in {'ID_CONNECTION_AUTOCONNECT','ID_CONNECTION_RECONNECTONDISCONNECT','ID_GAME_MAPPER','ID_GAME_AUTOSAY','ID_GAME_TRACE','ID_EDIT_DEBUGINCOMINGPACKETS','ID_GAME_WRAPLINES','ID_DISPLAY_FREEZEOUTPUT','ID_FILE_LOGSESSION','ID_VIEW_STATUS_BAR','ID_VIEW_TOOLBAR','ID_VIEW_GAME_TOOLBAR','ID_VIEW_ACTIVITYTOOLBAR','ID_VIEW_INFOBAR','ID_VIEW_FULLSCREENMODE','ID_DISPLAY_NOCOMMANDECHO'} else 'Command'
         entries.append((stack[-1],kind,caption,command))

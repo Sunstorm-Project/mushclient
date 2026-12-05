@@ -632,6 +632,8 @@ public:
     long SendNoEcho(LPCTSTR);
     long LogSend(LPCTSTR);
     long Execute(LPCTSTR);
+    static NativeStringVariant GetHostAddress(LPCTSTR);
+    static CString GetHostName(LPCTSTR);
     std::function<long(LPCTSTR)> onDoCommand;
     std::function<NativeStringVariant()> onInternalCommands;
     long DoCommand(LPCTSTR name){return onDoCommand?onDoCommand(name):eNoSuchCommand;}
