@@ -709,6 +709,10 @@ public:
     static CString GetHostName(LPCTSTR);
     std::function<long(LPCTSTR)> onDoCommand;
     std::function<NativeStringVariant()> onInternalCommands;
+    std::function<CString(LPCTSTR,LPCTSTR)> onCommandMenu;
+    CString Menu(LPCTSTR items,LPCTSTR initial){
+        return onCommandMenu?onCommandMenu(items,initial):CString();
+    }
     long DoCommand(LPCTSTR name){return onDoCommand?onDoCommand(name):eNoSuchCommand;}
     NativeStringVariant GetInternalCommandsList(){return onInternalCommands?onInternalCommands():NativeStringVariant{};}
     void SendTo(unsigned short,CString,bool,bool,CString,CString,CString &);

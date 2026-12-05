@@ -1829,6 +1829,7 @@ public:
         d.onOpenBrowser=[this](LPCTSTR url){return openBrowserUrl(url,true);};
         d.onHelp=[this](LPCTSTR topic){scriptHelp(topic);};
         d.onDoCommand=[this](LPCTSTR name){return postScriptCommand(name);};
+        d.onCommandMenu=[this](LPCTSTR items,LPCTSTR initial){return commandMenu(items,initial);};
         d.onInternalCommands=[]{
             mushworld::NativeValueArray names;
             names.CreateOneDim(mushworld::VT_VARIANT,sizeof internalCommands/sizeof *internalCommands);

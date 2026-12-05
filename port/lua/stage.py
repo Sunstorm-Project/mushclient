@@ -71,7 +71,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetUniqueID', 'GetUniqueNumber', 'CreateGUID', 'GetScriptTime', 'Hash', 'ErrorDesc', 'OpenBrowser', 'Help', 'Hyperlink', 'SetInputFont', 'SetOutputFont',
          'GetLogInput', 'SetLogInput', 'GetLogNotes', 'SetLogNotes', 'GetLogOutput', 'SetLogOutput', 'LogSend',
          'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
-         'SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',
+         'Menu','SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',
          'GetNotepadList','ActivateNotepad','SaveNotepad','CloseNotepad','NotepadReadOnly',
          'GetTrace','SetTrace','TraceOut','SetUnseenLines','GenerateName','ReadNamesFile',
          'ShowInfoBar','InfoClear','InfoBackground','InfoColour','InfoFont','Info',

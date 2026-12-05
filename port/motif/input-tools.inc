@@ -1,5 +1,59 @@
 bool inputToolOpen=false;
 
+CString commandMenu(LPCTSTR items,LPCTSTR initial){
+    if(inputToolOpen || !input || !XtIsRealized(input))return {};
+    std::vector<string> tokens;
+    mushworld::StringToVector(items,tokens,"|",true);
+    if(tokens.empty())return {};
+    // The original chooser uses a set of choices and selects the first
+    // case-insensitive prefix match for the optional default.
+    const std::set<string> unique(tokens.begin(),tokens.end());
+    const std::vector<string> choices(unique.begin(),unique.end());
+    Widget dialog=mapDialog(shell,"commandMenu","Choose an Item");
+    Widget list=XmCreateScrolledList(dialog,const_cast<char*>("choices"),nullptr,0);
+    XtVaSetValues(list,XmNselectionPolicy,XmBROWSE_SELECT,
+                  XmNvisibleItemCount,int(std::min<size_t>(choices.size(),10)),XmNwidth,220,NULL);
+    int position=1,selected=0;
+    for(const auto &choice:choices){
+        XmString text=label(encoding(choice,"UTF-8",nl_langinfo(CODESET)));
+        XmListAddItemUnselected(list,text,0);
+        XmStringFree(text);
+        if(!selected && *initial && strncasecmp(choice.c_str(),initial,strlen(initial))==0)
+            selected=position;
+        ++position;
+    }
+    XtManageChild(list);
+    if(selected){
+        XmListSelectPos(list,selected,False);
+        XmListSetPos(list,selected);
+    }
+    XtAddCallback(list,XmNdefaultActionCallback,[](Widget,XtPointer data,XtPointer){
+        XtCallCallbacks(static_cast<Widget>(data),XmNokCallback,nullptr);
+    },dialog);
+    XmTextPosition first=0,last=0;
+    if(!XmTextGetSelectionPosition(input,&first,&last))last=XmTextGetInsertionPosition(input);
+    Position x=0,y=0;
+    if(last>0)XmTextPosToXY(input,last-1,&x,&y);
+    XtTranslateCoords(input,x,y,&x,&y);
+    XtVaSetValues(dialog,XmNdefaultPosition,False,XmNx,x,XmNy,y,NULL);
+    styleDialog(dialog,"Choose an Item");
+
+    CString result;
+    inputToolOpen=true;
+    if(dialogAccepted(dialog,list)){
+        int *positions=nullptr,count=0;
+        if(XmListGetSelectedPos(list,&positions,&count)){
+            if(count>0 && positions[0]>0 && size_t(positions[0])<=choices.size() &&
+               choices[positions[0]-1]!="(no matches)")
+                result=CString(choices[positions[0]-1]);
+            XtFree(reinterpret_cast<char*>(positions));
+        }
+    }
+    XtDestroyWidget(dialog);
+    inputToolOpen=false;
+    return result;
+}
+
 void globalChange(){
     if(inputToolOpen || !world || !XmTextGetLastPosition(input))return;
     auto &view=world->commandView;
