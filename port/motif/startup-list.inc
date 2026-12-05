@@ -85,6 +85,21 @@ void startupListDialog(){
     defaultFile(colours,"chooseColours","Choose colour set...","chooseColoursFile","*.mcc","Default Colours File");
     Widget pluginFolder=mapField(box,"pluginsDirectory","Plugins folder",App.m_strPluginsDirectory.str());
     Widget stateFolder=mapField(box,"stateFilesDirectory","Plugin state folder",App.m_strDefaultStateFilesDirectory.str());
+    string inputFontPreference=defaultInputFont,outputFontPreference=defaultOutputFont;
+    mapButton(box,"defaultFonts","Default Fonts...",[&]{
+        Widget fonts=mapDialog(dialog,"defaultFontsDialog","Default Fonts");
+        Widget rows=XtVaCreateManagedWidget("fontOptions",xmRowColumnWidgetClass,fonts,NULL);
+        Widget inputField=mapField(rows,"inputFont","Input font",inputFontPreference);
+        mapButton(rows,"chooseInputFont","Choose Input Font...",[&]{chooseFont(fonts,inputField,"Choose Input Font");});
+        Widget outputField=mapField(rows,"outputFont","Output font",outputFontPreference);
+        mapButton(rows,"chooseOutputFont","Choose Output Font...",[&]{chooseFont(fonts,outputField,"Choose Output Font");});
+        styleDialog(fonts,"Default Fonts");
+        if(dialogAccepted(fonts)){
+            inputFontPreference=mapValue(inputField).str();
+            outputFontPreference=mapValue(outputField).str();
+        }
+        XtDestroyWidget(fonts);
+    });
     unsigned matching=parenMatchFlags;
     mapButton(box,"braceMatching","Brace Matching...",[&]{braceMatchingOptions(dialog,matching);});
     styleDialog(dialog,"Global Preferences");
@@ -95,14 +110,24 @@ void startupListDialog(){
         const CString pluginPath=directoryPreference(mapValue(pluginFolder));
         const CString statePath=directoryPreference(mapValue(stateFolder));
         if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath},{"DefaultTimersFile",timerPath},{"DefaultTriggersFile",triggerPath},{"ParenMatchFlags",std::to_string(matching)},
-                             {"DefaultColoursFile",mapValue(colours).str()},{"PluginsDirectory",pluginPath.str()},{"StateFilesDirectory",statePath.str()}}))continue;
+                             {"DefaultColoursFile",mapValue(colours).str()},{"PluginsDirectory",pluginPath.str()},{"StateFilesDirectory",statePath.str()},
+                             {"DefaultInputFont",inputFontPreference},{"DefaultOutputFont",outputFontPreference}}))continue;
         App.m_strPluginsDirectory=pluginPath;
         App.m_strDefaultStateFilesDirectory=statePath;
         parenMatchFlags=matching;
         defaultColoursFile=mapValue(colours).str();
         defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;defaultTimersFile=timerPath;defaultTriggersFile=triggerPath;
         startupWorlds=value;
-        if(windows)for(auto &client:windows->clients)client->startupWorlds=value;
+        defaultInputFont=inputFontPreference;
+        defaultOutputFont=outputFontPreference;
+        updateInputFont();
+        updateOutputFont();
+        if(windows)for(auto &client:windows->clients){
+            client->startupWorlds=value;
+            if(client.get()==this)continue;
+            client->updateInputFont();
+            client->updateOutputFont();
+        }
         break;
     }
     XtDestroyWidget(dialog);

@@ -566,8 +566,8 @@ void colourSettings(bool custom){
     XtDestroyWidget(dialog);
 }
 
-bool chooseOutputFont(Widget parent,Widget target){
-    Widget dialog=mapDialog(parent,"outputFontChooser","Choose Output Font");
+bool chooseFont(Widget parent,Widget target,const char *title){
+    Widget dialog=mapDialog(parent,"fontChooser",title);
     Widget box=XtVaCreateManagedWidget("fonts",xmRowColumnWidgetClass,dialog,NULL);
     Widget field=mapField(box,"fontPattern","X11 font name",mapValue(target).str());
     XtVaSetValues(field,XmNcolumns,70,NULL);
@@ -595,11 +595,11 @@ bool chooseOutputFont(Widget parent,Widget target){
         }
     },field);
     XtManageChild(list);
-    styleDialog(dialog,"Choose Output Font");
+    styleDialog(dialog,title);
     bool accepted=false;
     while(dialogAccepted(dialog)){
         const string name=getText(field);
-        if(!installedOutputFont(name)){message(dialog,"Choose an installed X11 font.");continue;}
+        if(!installedFont(name)){message(dialog,"Choose an installed X11 font.");continue;}
         XFontSet test=loadFont(name.c_str());
         if(!test){message(dialog,"Xsun could not load that font.");continue;}
         XFreeFontSet(display,test);
@@ -634,10 +634,10 @@ void outputSettings(){
     XtVaSetValues(terminal,XmNcolumns,20,XmNmaxLength,20,NULL);
     Widget font=mapField(protocol,"outputFont","Output font",doc.m_font_name.str(),1,false);
     XtVaSetValues(font,XmNcolumns,30,NULL);
-    Widget defaultFont=mapToggle(protocol,"defaultOutputFont","Use CDE default output font",
-        doc.m_bUseDefaultOutputFont || !installedOutputFont(doc.m_font_name.str()));
+    Widget defaultFont=mapToggle(protocol,"defaultOutputFont","Use default output font",
+        doc.m_bUseDefaultOutputFont);
     mapButton(protocol,"chooseOutputFont","Choose Font...",[this,dialog,font,defaultFont]{
-        if(chooseOutputFont(dialog,font))XmToggleButtonSetState(defaultFont,False,False);
+        if(chooseFont(dialog,font,"Choose Output Font"))XmToggleButtonSetState(defaultFont,False,False);
     });
     struct Toggle { const char *key; const char *label; Widget parent,field; };
     Toggle toggles[]={
@@ -678,8 +678,7 @@ void outputSettings(){
             doc.SetOption(toggle.key,XmToggleButtonGetState(toggle.field));
         doc.SetAlphaOption("terminal_identification",mapValue(terminal));
         if(mapValue(font)!=doc.m_font_name)doc.SetAlphaOption("output_font_name",mapValue(font));
-        if(installedOutputFont(doc.m_font_name.str()))
-            doc.SetOption("use_default_output_font",XmToggleButtonGetState(defaultFont));
+        doc.SetOption("use_default_output_font",XmToggleButtonGetState(defaultFont));
         break;
     }
     XtDestroyWidget(dialog);
@@ -715,6 +714,12 @@ void commandSettings(){
     completions.Replace("\r\n","\n");
     Widget words=mapField(typing,"completionDefaults","Tab completion defaults",completions.str(),4);
 
+    Widget font=mapField(typing,"inputFont","Input font",doc.m_input_font_name.str(),1,false);
+    XtVaSetValues(font,XmNcolumns,30,NULL);
+    Widget defaultFont=mapToggle(typing,"defaultInputFont","Use default input font",doc.m_bUseDefaultInputFont);
+    mapButton(typing,"chooseInputFont","Choose Font...",[this,dialog,font,defaultFont]{
+        if(chooseFont(dialog,font,"Choose Input Font"))XmToggleButtonSetState(defaultFont,False,False);
+    });
     Widget stacking=mapToggle(send,"enable_command_stack","Enable command stacking",doc.m_enable_command_stack);
     Widget speedwalk=mapToggle(send,"enable_speed_walk","Enable speedwalks",doc.m_enable_speed_walk);
     struct Toggle { const char *key,*label; Widget parent,field; };
@@ -767,6 +772,8 @@ void commandSettings(){
         doc.SetAlphaOption("speed_walk_prefix",walk);
         doc.SetAlphaOption("speed_walk_filler",mapValue(filler));
         doc.SetAlphaOption("spam_message",mapValue(spam));
+        if(mapValue(font)!=doc.m_input_font_name)doc.SetAlphaOption("input_font_name",mapValue(font));
+        doc.SetOption("use_default_input_font",XmToggleButtonGetState(defaultFont));
         CString edited=mapValue(words);
         if(edited!=completions){
             edited.Replace("\n","\r\n");

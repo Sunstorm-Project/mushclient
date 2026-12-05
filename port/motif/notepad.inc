@@ -136,7 +136,7 @@ XFontSet loadStyledFont(const string &name,short size,short style){
     };
     XFontSet font=nullptr;
     for(const auto &candidate:candidates){
-        if(installedOutputFont(candidate) && (font=loadFont(candidate.c_str())))break;
+        if(installedFont(candidate) && (font=loadFont(candidate.c_str())))break;
     }
     return font;
 }
@@ -145,13 +145,7 @@ void setNotepadFont(Notepad &pad,const string &name,short size,short style){
     if(!name.empty())pad.fontName=name;
     if(size>0)pad.fontSize=size;
     XFontSet font=loadStyledFont(pad.fontName,pad.fontSize,style);
-    if(font){
-        XmFontListEntry entry=XmFontListEntryCreate(XmFONTLIST_DEFAULT_TAG,XmFONT_IS_FONTSET,font);
-        XmFontList list=XmFontListAppendEntry(nullptr,entry);
-        XmFontListEntryFree(&entry);
-        XtVaSetValues(pad.editor,XmNfontList,list,NULL);
-        XmFontListFree(list);
-    }else inheritFont(pad.editor,true);
+    applyFontSet(pad.editor,font);
     if(pad.font)XFreeFontSet(display,pad.font);
     pad.font=font;
 }
