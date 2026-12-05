@@ -327,6 +327,14 @@ search path includes the installed modules and still searches the working
 directory first. Shared libraries are supplied by the Solaris and Sunstorm
 runtime packages.
 
+The private SVR4 preview passed `pkgadd`, `pkgchk` and `ldd -r` on
+Solaris 7 SPARC. The installed client opened an existing-format world in
+8-bit CDE and exercised its loopback Telnet connection, ANSI-styled trigger,
+alias and timer callbacks, installed Lua modules and Calculator plugin, and
+miniwindow drawing and pixel readback. This run used the GCC 15 runtime
+matching the build and libsolcompat's corrected ET_EXEC relocation bias,
+with no loader or Lua path overrides.
+
 ## Old QEMU runtime
 
 The tested guest has older compatibility/C++ runtime files. Its atomic helper

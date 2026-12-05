@@ -1,6 +1,7 @@
 #!/bin/sh
 # Stage the native payload under a Sunstorm package root.
 set -eu
+umask 022
 
 if [ "$#" -ne 2 ] || [ -z "$2" ] || [ "$2" = / ]; then
     echo "Usage: $0 native-binary staging-root" >&2
