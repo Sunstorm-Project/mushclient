@@ -243,6 +243,9 @@ public:
     void Simulate(LPCTSTR);
     NativeStringVariant GetInfo(long);
     long ChangeDir(LPCTSTR path);
+    std::function<void()> onFlashIcon,onResetStatusTime;
+    void FlashIcon(){if(onFlashIcon)onFlashIcon();}
+    void ResetStatusTime(){if(onResetStatusTime)onResetStatusTime();}
     std::function<void(int)> onSetCursor;
     long SetCursor(long cursor){
         if(cursor < -1 || cursor > 12)return eBadParameter;

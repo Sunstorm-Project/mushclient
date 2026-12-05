@@ -285,7 +285,7 @@ public:
     Dimension infoPaintWidth=0;
     InfoBarModel localInfoBar;
     std::map<std::tuple<string,short,short>,XFontSet> infoFonts;
-    Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr,italic=nullptr,boldItalic=nullptr;
+    Widget fields[5]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr,italic=nullptr,boldItalic=nullptr;
     XFontSet worldFonts[4]{};
     string inputFontName,outputFontName;
     std::optional<string> scriptInputFont,scriptOutputFont;
@@ -344,6 +344,7 @@ public:
     bool shellFocused=false;
     CTime connectedSince;
     long long connectedAt=0,connectionDuration=0;
+    long long statusClockStart=0,shownStatusSeconds=-1;
     static long long activitySeconds(){
         LARGE_INTEGER time;
         QueryPerformanceCounter(&time);
@@ -459,6 +460,7 @@ public:
             if(event->xfocus.detail==NotifyInferior || event->xfocus.mode!=NotifyNormal)return;
             auto *client=static_cast<Client*>(data);
             const bool focused=event->type==FocusIn;
+            if(focused)client->setWindowUrgency(false);
             if(client->shellFocused==focused)return;
             client->shellFocused=focused;
             client->syncActiveView(XmGetFocusWidget(client->shell));
@@ -722,8 +724,8 @@ public:
     void buildArea() {
         buildToolbars();
         status=XtVaCreateManagedWidget("status",xmFormWidgetClass,form,XmNbottomAttachment,XmATTACH_FORM,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,XmNfractionBase,100,NULL);
-        const int boundaries[]={0,65,78,90,100};
-        for(int i=0;i<4;++i){Widget frame=XtVaCreateManagedWidget("statusSegment",xmFrameWidgetClass,status,XmNshadowType,XmSHADOW_IN,XmNleftAttachment,XmATTACH_POSITION,XmNleftPosition,boundaries[i],XmNrightAttachment,XmATTACH_POSITION,XmNrightPosition,boundaries[i+1],XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
+        const int boundaries[]={0,53,63,74,88,100};
+        for(int i=0;i<5;++i){Widget frame=XtVaCreateManagedWidget("statusSegment",xmFrameWidgetClass,status,XmNshadowType,XmSHADOW_IN,XmNleftAttachment,XmATTACH_POSITION,XmNleftPosition,boundaries[i],XmNrightAttachment,XmATTACH_POSITION,XmNrightPosition,boundaries[i+1],XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
             fields[i]=XtVaCreateManagedWidget("statusText",xmLabelWidgetClass,frame,XmNalignment,XmALIGNMENT_BEGINNING,NULL);inheritFont(fields[i]);setLabel(fields[i],i==0?"Ready":"");}
         infoWidget=XtVaCreateWidget("infoBar",xmDrawingAreaWidgetClass,form,XmNheight,24,
             XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,
@@ -1201,6 +1203,41 @@ public:
         paintMiniwindows(world.get(),draw,form,gc,*outputColours,false);
         XFlush(display);
     }
+    void setWindowUrgency(bool urgent){
+        if(!shell || !XtIsRealized(shell))return;
+        const Window window=XtWindow(shell);
+        XWMHints *existing=XGetWMHints(display,window);
+        XWMHints hints{};
+        if(existing){
+            hints=*existing;
+            XFree(existing);
+        }
+        if(bool(hints.flags&XUrgencyHint)==urgent)return;
+        if(urgent)hints.flags|=XUrgencyHint;
+        else hints.flags&=~XUrgencyHint;
+        XSetWMHints(display,window,&hints);
+    }
+    void updateStatusClock(){
+        if(!fields[4])return;
+        const long long elapsed=connectedAt?std::max(0LL,activitySeconds()-statusClockStart):-1;
+        if(elapsed==shownStatusSeconds)return;
+        shownStatusSeconds=elapsed;
+        string text;
+        if(elapsed>=86400)
+            text=mushworld::CFormat("%lldd %02lldh %02lldm %02llds",
+                elapsed/86400,elapsed/3600%24,elapsed/60%60,elapsed%60).str();
+        else if(elapsed>=3600)
+            text=mushworld::CFormat("%02lldh %02lldm %02llds",elapsed/3600,elapsed/60%60,elapsed%60).str();
+        else if(elapsed>=60)
+            text=mushworld::CFormat("%02lldm %02llds",elapsed/60,elapsed%60).str();
+        else if(elapsed>=0)
+            text=mushworld::CFormat("%02llds",elapsed).str();
+        setLabel(fields[4],text);
+    }
+    void resetStatusClock(){
+        statusClockStart=activitySeconds();
+        updateStatusClock();
+    }
     void scheduleTimers(){timerWatch=XtAppAddTimeOut(context,App.m_nTimerInterval?App.m_nTimerInterval*1000:MIN_TIMER_INTERVAL,[](XtPointer pointer,XtIntervalId*){
         auto *client=static_cast<Client*>(pointer);client->timerWatch=0;client->frameSound.reap();
         for(int stream=0;stream<2;++stream){
@@ -1217,6 +1254,7 @@ public:
         try{if(client->world)client->world->CheckTimers();}
         catch(CException *error){message(client->shell,error->what());error->Delete();}
         catch(const std::exception &error){message(client->shell,error.what());}
+        client->updateStatusClock();
         if(client->running)client->scheduleTimers();
     },this);}
     void setQueueRate(int rate){if(queueWatch){XtRemoveTimeOut(queueWatch);queueWatch=0;}queueRate=rate;if(rate>0)queueWatch=XtAppAddTimeOut(context,rate,queueTick,this);}
@@ -1502,7 +1540,7 @@ public:
             udpWatches.erase(watch);
         }
     }
-    void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;scriptInputFont.reset();scriptOutputFont.reset();setOutputScrollbarVisible(true);bindGraphics(d);
+    void bind(){connectedAt=connectionDuration=0;resetStatusClock();auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;scriptInputFont.reset();scriptOutputFont.reset();setOutputScrollbarVisible(true);bindGraphics(d);
         d.onPickColour=[this](long suggested){return colourPicker(true,suggested);};
         auto chat=std::make_unique<ChatSessions>(context,d,[this](const string &name,const string &ip){
             return confirmQuestion(("Incoming chat call from "+name+" ("+ip+"). Accept it?").c_str(),true);
@@ -1615,6 +1653,8 @@ public:
         d.onFlushOutstandingNotes=[this]{prepareOutput();syncNoteState();telnet->OutputOutstandingLines();};
         d.onPacket=[this](const string &s){wire(s.data(),s.size());};
         d.onResetMxp=[this]{telnet->MXP_Off();};
+        d.onFlashIcon=[this]{setWindowUrgency(true);};
+        d.onResetStatusTime=[this]{resetStatusClock();};
         d.onSetCursor=[this](int cursor){scriptCursor=cursor;updateHotspotFeedback();};
         d.onGlobalOption=[this](LPCTSTR name,CString &value){return globalPreferenceValue(name,value);};
         d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};
@@ -2201,6 +2241,7 @@ public:
         proxyConnectRequest.clear();proxyResponse.clear();proxyAuth.clear();
         for(auto &download:mediaDownloads)download.cancel();
         if(connectedAt){connectionDuration+=activitySeconds()-connectedAt;connectedAt=0;}
+        updateStatusClock();
         tls.reset();tlsContext.reset();tlsHost.clear();tlsRetry=TlsRetry::none;tlsWriteLength=0;bool wasConnected=world&&(world->m_iConnectPhase==mushworld::eConnectConnectedToMud || (world->m_iConnectPhase==mushworld::eConnectDisconnecting && world->m_pSocket));++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
         if(status){setLabel(fields[0],"Ready");if(had&&world&&world->m_bShowConnectDisconnect)append("--- disconnected ---");refreshMenus();}if(wasConnected){refreshPeerToolbarActivity();if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
     void connectTo(const string &endpoint){cancelScriptConnection();auto &d=document();
@@ -2377,7 +2418,7 @@ public:
     bool atWorldAddress() const{
         return address==world->m_server.str()+":"+std::to_string(world->m_port);
     }
-    void connected(){connectedSince=CTime::GetCurrentTime();connectedAt=activitySeconds();document().lastPlayerActivity=connectedAt;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();if(world->m_bShowConnectDisconnect)append("--- connected ---");
+    void connected(){connectedSince=CTime::GetCurrentTime();connectedAt=activitySeconds();updateStatusClock();document().lastPlayerActivity=connectedAt;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();if(world->m_bShowConnectDisconnect)append("--- connected ---");
         auto epoch=generation;
         if(atWorldAddress()){
             CString password=world->m_password;
