@@ -17,3 +17,7 @@ the 82 bindings handled by the original macro/keypad routines to X11 key
 symbols and modifiers. Other accelerator actions remain separate integration
 work. Keypad navigation aliases preserve physical keypad identity with NumLock
 disabled; desktop/window-manager grabs remain controlled by the user's CDE setup.
+
+The same build step stages the MUSHclient function names and signatures from
+`scripting/functionlist.cpp`. Help > Functions List displays that table in Motif.
+Help Contents, Index and Using Help open the online manual on Solaris.
