@@ -397,6 +397,7 @@ public:
     bool m_bTrace=false;
     bool m_bDebugIncomingPackets=false,packetDebugActive=false;
     long long m_iInputPacketCount=0,m_iOutputPacketCount=0;
+    long long m_nBytesIn=0,m_nBytesOut=0;
     void Debug_Packets(LPCTSTR,LPCTSTR,int,long long);
     std::function<void(const CString &,const CString &)> onPacketDebugNotepad;
     CString m_strLastImmediateExpression;

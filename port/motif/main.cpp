@@ -1197,6 +1197,7 @@ public:
     #include "command-history.inc"
     #include "input-tools.inc"
     #include "edit-tools.inc"
+    #include "world-info.inc"
     void updateWorldTitleAndAddress(){
         address=world->m_server.IsEmpty()||world->m_server=="0.0.0.0"||world->m_port<=0?"":world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
     }
@@ -1630,6 +1631,7 @@ public:
                 world->Debug_Packets("Sent ",data,size,world->m_iOutputPacketCount);
         }
         if(epoch!=generation)return;
+        if(world)world->m_nBytesOut+=size;
         output.append(data,size);
         flush();
     }
@@ -1681,7 +1683,7 @@ public:
             if(count>0){
                 if(tlsRetry==TlsRetry::readOnWrite){tlsRetry=TlsRetry::none;stopWrite();}
                 if(world){world->m_iNoteStyle=NORMAL;telnet->m_bDisableCompression=world->m_bDisableCompression;}
-                if(world)++world->m_iInputPacketCount;
+                if(world){++world->m_iInputPacketCount;world->m_nBytesIn+=count;}
                 telnet->Receive(data,count);
                 if(epoch!=generation)return;
                 got=true;
@@ -1727,6 +1729,7 @@ public:
             case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_EDIT_GOTOMATCHINGBRACE:case ID_EDIT_SELECTTOMATCHINGBRACE:
                 enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_GAME_CONFIGURE_INFO:enabled=bool(world);break;
             case ID_DISPLAY_ACTIVITYLIST:enabled=windows!=nullptr;break;
             case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
                 enabled=windows?windows->canCloseNotepads():!notepads.empty();break;
@@ -2121,6 +2124,7 @@ public:
             break;
         case ID_EDIT_GOTOMATCHINGBRACE:case ID_EDIT_SELECTTOMATCHINGBRACE:
             matchBrace(input,id==ID_EDIT_SELECTTOMATCHINGBRACE);break;
+        case ID_GAME_CONFIGURE_INFO:worldInfo();break;
         case ID_DISPLAY_ACTIVITYLIST:if(windows)windows->showActivity(*this);break;
         case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
             if(windows)windows->closeAllNotepads();
