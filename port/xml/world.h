@@ -281,6 +281,11 @@ public:
         return eOK;
     }
     std::function<NativeStringVariant(long)> onLiveInfo;
+    enum class SystemQuery { deviceCaps, metrics, colour };
+    std::function<long(SystemQuery,long)> onSystemQuery;
+    long GetDeviceCaps(long index){return onSystemQuery?onSystemQuery(SystemQuery::deviceCaps,index):0;}
+    long GetSystemMetrics(long index){return onSystemQuery?onSystemQuery(SystemQuery::metrics,index):0;}
+    long GetSysColor(long index){return onSystemQuery?onSystemQuery(SystemQuery::colour,index):0;}
     std::function<bool(LPCTSTR,CString &)> onGlobalOption;
     NativeStringVariant GetGlobalOption(LPCTSTR);
     NativeStringVariant GetGlobalOptionList();

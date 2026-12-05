@@ -1535,6 +1535,15 @@ public:
     }
     void bindGraphics(mushworld::WorldOptions &d){
         d.onFontFamilies=[this]{return availableFontFamilies();};
+        d.onSystemQuery=[this](mushworld::WorldOptions::SystemQuery query,long index){
+            using Query=mushworld::WorldOptions::SystemQuery;
+            switch(query){
+            case Query::deviceCaps:return scriptDeviceCaps(index);
+            case Query::metrics:return scriptSystemMetric(index);
+            case Query::colour:return scriptSystemColour(index);
+            }
+            return 0L;
+        };
         d.onScriptFilePicker=[this](const mushworld::ScriptFilePicker &options){
             return scriptFilePicker(options);
         };
@@ -2029,6 +2038,7 @@ public:
     }
     #include "log-session.inc"
     #include "script-dialogs.inc"
+    #include "script-system-info.inc"
     #include "mapper.inc"
     #include "startup-list.inc"
     static string formatRgb(COLORREF colour){
