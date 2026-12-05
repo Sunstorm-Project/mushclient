@@ -1365,6 +1365,45 @@ function room_click (uid, flags)
                            
 end -- room_click
 
+local function mapper_database_exists (path)
+  local file, message, errno = io.open (path, "rb")
+  if file then
+    file:close ()
+    return true
+  end
+  assert (errno == 2, message)  -- ENOENT
+  return false
+end
+
+local function mapper_database_paths ()
+  local name = Trim (WorldAddress ()) .. "_" .. WorldPort ()
+  local installed = GetInfo (66) .. name
+  local prefix = installed
+  local rooms
+
+  -- Unix packages install the executable in a directory owned by the system.
+  local home = os.getenv ("HOME")
+  if package.config:sub (1, 1) == "/" and home and home:sub (1, 1) == "/" and
+     not mapper_database_exists (installed .. ".db") and
+     not mapper_database_exists (installed .. "_bookmarks.db") then
+    local personal = home .. "/.mushclient-mapper-" .. name
+    if mapper_database_exists (personal .. ".db") or
+       mapper_database_exists (personal .. "_bookmarks.db") then
+      prefix = personal
+    else
+      local code
+      rooms, code = sqlite3.open (installed .. ".db")
+      if not rooms and code == sqlite3.CANTOPEN then
+        prefix = personal
+      else
+        assert (rooms, code)
+      end
+    end
+  end
+
+  return rooms or assert (sqlite3.open (prefix .. ".db")), prefix .. "_bookmarks.db"
+end
+
 function OnPluginInstall ()
   
   config = {}  -- in case not found
@@ -1393,8 +1432,9 @@ function OnPluginInstall ()
   mapper.mapprint (string.format ("MUSHclient mapper installed, version %0.1f", mapper.VERSION))
   
   -- open databases on disk 
-  db    = assert (sqlite3.open(GetInfo (66) .. Trim (WorldAddress ()) .. "_" .. WorldPort () .. ".db"))
-  db_bm = assert (sqlite3.open(GetInfo (66) .. Trim (WorldAddress ()) .. "_" .. WorldPort () .. "_bookmarks.db"))
+  local bookmarks_path
+  db, bookmarks_path = mapper_database_paths ()
+  db_bm = assert (sqlite3.open (bookmarks_path))
   
   create_tables ()    -- create database structure if necessary
   
