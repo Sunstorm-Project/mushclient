@@ -180,6 +180,8 @@ void scriptSettings(){
     Widget mxp=XtVaCreateManagedWidget("mxpEvents",xmRowColumnWidgetClass,columns,NULL);
 
     Widget enable=mapToggle(general,"enableScripts","Enable world scripting",doc.m_bEnableScripts);
+    Widget useNotepad=mapToggle(general,"editScriptWithNotepad","Edit script with MUSHclient notepad",
+        doc.GetOption("edit_script_with_notepad")!=0);
     Widget reload=XmCreateRadioBox(general,const_cast<char*>("scriptReload"),nullptr,0);
     Widget modes[3];
     modes[mushworld::eReloadConfirm]=mapToggle(reload,"confirmReload","Ask before reloading",doc.m_nReloadOption==mushworld::eReloadConfirm);
@@ -226,6 +228,7 @@ void scriptSettings(){
         }
         for(int mode=mushworld::eReloadConfirm;mode<=mushworld::eReloadNever;++mode)
             if(XmToggleButtonGetState(modes[mode]))doc.SetOption("script_reload_option",mode);
+        doc.SetOption("edit_script_with_notepad",XmToggleButtonGetState(useNotepad));
         doc.SetOption("enable_scripts",enabled);
         const bool fileChanged=previousFile!=doc.m_strScriptFilename;
         if(!enabled || fileChanged)doc.DisableScripting();

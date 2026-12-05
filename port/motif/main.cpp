@@ -1801,6 +1801,7 @@ public:
                 enabled=selectedOutputRange().has_value();break;
             case ID_HELP_TIPOFTHEDAY:case ID_GAME_FUNCTIONSLIST:case ID_VIEW_INFOBAR:enabled=true;break;
             case ID_GAME_CONFIGURE_INFO:enabled=bool(world);break;
+            case ID_GAME_EDITSCRIPTFILE:enabled=world&&!world->m_strScriptFilename.IsEmpty();break;
             case ID_DISPLAY_ACTIVITYLIST:enabled=windows!=nullptr;break;
             case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
                 enabled=windows?windows->canCloseNotepads():!notepads.empty();break;
@@ -2240,6 +2241,7 @@ public:
         case ID_EDIT_RELOADNAMESFILE:chooseNamesFile(shell);break;
         case ID_GAME_FUNCTIONSLIST:scriptFunctions();break;
         case ID_HELP_TIPOFTHEDAY:showTip();break;
+        case ID_GAME_EDITSCRIPTFILE:editWorldScript();break;
         case ID_EDIT_COLOURPICKER:colourPicker();break;
         case ID_EDIT_GENERATEUNIQUEID:uniqueIdDialog();break;
         case ID_EDIT_CONVERTCLIPBOARDFORUMCODES:convertClipboardForumCodes();break;

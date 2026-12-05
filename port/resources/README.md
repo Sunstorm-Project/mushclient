@@ -25,3 +25,8 @@ Help Contents, Index and Using Help open the online manual on Solaris.
 Tip of the Day embeds the original `tips.txt`. The application preference
 database remembers the next tip and whether to show tips at startup. The
 `/noauto` launch option also suppresses the startup tip.
+
+Edit Script File uses the world's Edit script with MUSHclient notepad setting.
+The built-in editor saves to the original script path. In desktop-editor mode,
+Solaris passes the absolute path as one argument to the executable named by
+`EDITOR`, with CDE Text Editor as the default.

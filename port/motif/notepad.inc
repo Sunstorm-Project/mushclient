@@ -156,7 +156,7 @@ void setNotepadFont(Notepad &pad,const string &name,short size,short style){
     pad.font=font;
 }
 
-void note(const string &title,const string &text,bool replace,bool fresh,bool related=true,bool activate=false,
+Notepad *note(const string &title,const string &text,bool replace,bool fresh,bool related=true,bool activate=false,
           bool promptByDefault=true){
     const auto instance=related?notepadWorldInstance:0;
     Notepad *pad=!fresh && related?findNotepad(title):nullptr;
@@ -245,6 +245,7 @@ void note(const string &title,const string &text,bool replace,bool fresh,bool re
         XmTextInsert(editor,XmTextGetLastPosition(editor),local.data());
     }
     if(activate)focusNotepad(*pad);
+    return pad;
 }
 
 void openWorldNotepad(bool seedFromSelection){
@@ -259,4 +260,33 @@ void openWorldNotepad(bool seedFromSelection){
         }else text=selectedOutputText();
     }
     note(title,text,false,false,true,true);
+}
+
+void editWorldScript(){
+    if(!world || world->m_strScriptFilename.IsEmpty())return;
+    const string path=Make_Absolute_Path(world->m_strScriptFilename).str();
+    if(!world->GetOption("edit_script_with_notepad")){
+        const char *editor=getenv("EDITOR");
+        launchDesktopHandler(editor&&*editor?editor:"/usr/dt/bin/dtpad",path);
+        return;
+    }
+    for(auto *pad:notepads){
+        if(pad->worldInstance==notepadWorldInstance && pad->path==path){
+            focusNotepad(*pad);
+            return;
+        }
+    }
+    std::ifstream file(path,std::ios::binary);
+    if(!file){
+        message(shell,"Unable to edit the script file: "+path);
+        return;
+    }
+    const string script(std::istreambuf_iterator<char>(file),{});
+    if(file.bad() || script.find('\0')!=string::npos){
+        message(shell,"Unable to read the script as text: "+path);
+        return;
+    }
+    Notepad *pad=note(path,script,true,true,true,true);
+    pad->path=path;
+    pad->modified=false;
 }
