@@ -50,6 +50,7 @@
 #include <functional>
 #include <fstream>
 #include <map>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -1009,31 +1010,7 @@ public:
     },this);}
     void setQueueRate(int rate){if(queueWatch){XtRemoveTimeOut(queueWatch);queueWatch=0;}queueRate=rate;if(rate>0)queueWatch=XtAppAddTimeOut(context,rate,queueTick,this);}
     static void queueTick(XtPointer p,XtIntervalId*){auto *a=static_cast<Client*>(p);a->queueWatch=0;if(a->world)a->world->queueTimer.OnTimer(0);if(a->queueRate>0)a->queueWatch=XtAppAddTimeOut(a->context,a->queueRate,queueTick,a);}
-    bool clipboard(CString &text,bool utf8){Window window=XtWindow(shell);Time time=XtLastTimestampProcessed(display);
-        if(XmClipboardStartRetrieve(display,window,time)!=XmClipboardSuccess)return false;
-        const char *formats[]={utf8?"UTF8_STRING":"STRING","STRING"};bool ok=false;
-        for(const char *format:formats){unsigned long size=0,copied=0;long privateId=0;
-            if(XmClipboardInquireLength(display,window,const_cast<char*>(format),&size)!=XmClipboardSuccess)continue;
-            std::vector<char> bytes(size+1,0);
-            if(XmClipboardRetrieve(display,window,const_cast<char*>(format),bytes.data(),size,&copied,&privateId)==XmClipboardSuccess){
-                while(copied&&bytes[copied-1]==0)--copied;string value(bytes.data(),copied);
-                if(utf8&&strcmp(format,"UTF8_STRING"))value=encoding(value,nl_langinfo(CODESET),"UTF-8");text=value.c_str();ok=true;break;}}
-        XmClipboardEndRetrieve(display,window);return ok;
-    }
-    bool writeClipboard(const CString &text,bool utf8,bool html=false){
-        string local=utf8?encoding(text.str(),"UTF-8",nl_langinfo(CODESET)):text.str();
-        Window window=XtWindow(shell);XmString description=label("MUSHclient");long item=0,data=0;
-        int status=XmClipboardStartCopy(display,window,description,XtLastTimestampProcessed(display),shell,NULL,&item);XmStringFree(description);
-        if(status!=XmClipboardSuccess)return false;
-        status=XmClipboardCopy(display,window,item,const_cast<char*>("STRING"),const_cast<char*>(local.c_str()),local.size()+1,0,&data);
-        if(status!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}
-        if(html){
-            auto *format=const_cast<char*>("text/html");
-            if(XmClipboardRegisterFormat(display,format,8)==XmClipboardSuccess)
-                XmClipboardCopy(display,window,item,format,const_cast<char*>(text.str().data()),text.str().size(),0,&data);
-        }
-        if(XmClipboardEndCopy(display,window,item)!=XmClipboardSuccess){XmClipboardCancelCopy(display,window,item);return false;}return true;
-    }
+    #include "clipboard.inc"
     void displaySimulatedInput(string bytes){
         if(bytes.empty())return;
         prepareOutput();
@@ -2621,11 +2598,11 @@ public:
         case ID_FILE_PRINT_SETUP:printSetupDialog();break;case ID_GAME_CONFIGURE_PRINTING:printingSettings();break;case ID_FILE_PRINT_WORLD:printOutputDialog();break;
         case ID_FILE_SAVESELECTION:saveSelectionDialog();break;
         case ID_EDIT_COPYASHTML:copyOutputHtml();break;
-        case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:
+        case ID_EDIT_CUT:copyCommand(true);break;case ID_EDIT_COPY:
             if(canCopyOutput()){
                 if(!writeClipboard(selectedOutputText().c_str(),true))message(shell,"The clipboard is busy.");
-            }else XmTextCopy(input,time);
-            break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
+            }else copyCommand(false);
+            break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:pasteCommand();break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
         case ID_VIEW_INFOBAR:infoModel().visible=!infoModel().visible;notifyInfoBars();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
