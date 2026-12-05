@@ -25,7 +25,9 @@
 #include <X11/Shell.h>
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
+#define XK_KOREAN 1
 #include <X11/keysym.h>
+#undef XK_KOREAN
 #include <X11/cursorfont.h>
 #include <sys/socket.h>
 #include <sys/stat.h>

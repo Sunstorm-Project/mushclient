@@ -54,5 +54,5 @@ with Path(sys.argv[1]).open('a') as generated:
     symbols = {symbol: name for name, symbol in native_keys.items()}
     symbols.update(aliases)
     for symbol, name in symbols.items():
-        generated.write(f'    case XK_{symbol}: return acceleratorKeys::VK_{name};\n')
+        generated.write(f'#ifdef XK_{symbol}\n    case XK_{symbol}: return acceleratorKeys::VK_{name};\n#endif\n')
     generated.write('    default:return 0;\n    }\n}\n')
