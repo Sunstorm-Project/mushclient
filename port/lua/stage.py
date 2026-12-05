@@ -283,6 +283,28 @@ completion_catalogue=(
     '\nset<string> LuaFunctionsSet,LuaTablesSet;\n'+completion_lua+
     '\nvoid InitializeLuaCompletion(lua_State *L) {\n'
     'if(LuaFunctionsSet.empty()){BuildLuaFunctions(L);BuildLuaTables(L);}\n}\n')
+progress=(root/'scripting/lua_progressdlg.cpp').read_text()
+progress=progress[progress.index('const char progress_dlg_handle[]'):]
+progress=progress.replace('CProgressDlg','NativeProgressDialog')
+progress_start=progress.index('  NativeProgressDialog *pProgressDlg = new')
+progress_new=progress[progress_start:progress.index('  return 1;\n  }  // end of Lprogress_new',progress_start)]
+assert progress_new.count('pProgressDlg->Create ();')==1
+progress=progress.replace(progress_new,'''  const char *title=luaL_optstring(L,1,"Progress ...");
+  auto **ud=static_cast<NativeProgressDialog **>(lua_newuserdata(L,sizeof(NativeProgressDialog *)));
+  *ud=nullptr;
+  luaL_getmetatable(L,progress_dlg_handle);
+  lua_setmetatable(L,-2);
+  lua_getfield(L,LUA_REGISTRYINDEX,"mushclient.document");
+  auto *doc=static_cast<WorldOptions *>(lua_touserdata(L,-1));
+  lua_pop(L,1);
+  try {
+    if(doc && doc->onProgressDialog)*ud=doc->onProgressDialog(title).release();
+    else *ud=new NativeProgressDialog;
+  } catch(const std::exception &error) {
+    lua_pushstring(L,error.what());
+  }
+  if(!*ud)return lua_error(L);
+''')
 (out / 'lua_lifecycle_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n#define CMUSHclientDoc WorldOptions\n' + create + reload +
     span('doc.cpp', 'void CMUSHclientDoc::OnGameReloadScriptFile()', 'void CMUSHclientDoc::OnUpdateGameReloadScriptFile(') +
@@ -290,4 +312,4 @@ completion_catalogue=(
     '\nvoid InitializeLuaEnvironment(CScriptEngine &engine) {\n'
     'lua_State *L=engine.L;WorldOptions *m_pDoc=engine.m_pDoc;\n'
     'auto ParseLua=[&](const CString &code,const CString &what){return engine.ParseLua(code,what);};\n' +
-    sandbox + '\n}\n' + completion_word + completion_catalogue + '}\n')
+    sandbox + '\n}\n' + completion_word + completion_catalogue + progress + '}\n')

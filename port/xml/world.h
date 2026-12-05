@@ -3,6 +3,7 @@
 #include "platform.h"
 #include "../audio/buffers.h"
 #include "script_value.h"
+#include "../lua/progress.h"
 #include "../display/display_boundary.h"
 #include "output_pane.h"
 #include "../time/time_boundary.h"
@@ -540,6 +541,7 @@ public:
     map<WORD,short> m_CommandToSendToMap;
     map<long,bool> m_AcceleratorOverrides;
     unsigned m_nextAcceleratorCommand=0;
+    std::function<std::unique_ptr<NativeProgressDialog>(LPCTSTR)> onProgressDialog;
     std::function<long(short)> onCommandWindowHeight;
     long SetCommandWindowHeight(short height){
         return height<0 || !onCommandWindowHeight?eBadParameter:onCommandWindowHeight(height);

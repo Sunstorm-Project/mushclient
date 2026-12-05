@@ -42,6 +42,7 @@ void CloseNativePlugin(CPlugin &);
 bool GetNestedFunction(lua_State *,const char *,bool);
 int DisableDLLs(lua_State *);
 void InitializeLuaEnvironment(CScriptEngine &);
+int luaopen_progress_dialog(lua_State *);
 void InitializeLuaCompletion(lua_State *);
 CString GetSelectedFunction(CString &,int &,int &);
 extern set<string> LuaFunctionsSet,LuaTablesSet;

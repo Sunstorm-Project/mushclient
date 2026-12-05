@@ -25,9 +25,10 @@
 #include <X11/Shell.h>
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
-#define XK_KOREAN 1
+#ifndef XK_KOREAN
+#define XK_KOREAN
+#endif
 #include <X11/keysym.h>
-#undef XK_KOREAN
 #include <X11/cursorfont.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -266,8 +267,10 @@ struct Notepad {
     XFontSet font=nullptr;
     enum class SaveMethod { defaultPolicy, promptIfModified, discard } saveMethod=SaveMethod::defaultPolicy;
 };
+#include "progress.inc"
 class Client {
 public:
+    unsigned progressDialogs=0;
     XtAppContext context=nullptr;Widget shell=nullptr,form=nullptr,menuBar=nullptr,paned=nullptr,input=nullptr,draw=nullptr,bar=nullptr,status=nullptr;
     struct AcceleratorDispatch {
         XtEventDispatchProc previous=nullptr;
@@ -1280,6 +1283,9 @@ public:
     }
     void bindGraphics(mushworld::WorldOptions &d){
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
+        d.onProgressDialog=[this](LPCTSTR title){
+            return std::make_unique<MotifProgressDialog>(shell,context,progressDialogs,title);
+        };
     }
     std::map<int,XtInputId> udpWatches;
     void watchUdp(int descriptor,bool open){

@@ -28,6 +28,7 @@ bool CScriptEngine::CreateScriptEngine() {
     CallLuaCFunction(L,luaopen_bc);
     CallLuaCFunction(L,luaopen_lsqlite3);
     CallLuaCFunction(L,luaopen_lpeg);
+    CallLuaCFunction(L,luaopen_progress_dialog);
     lua_settop(L,0);
     InitializeLuaCompletion(L);
     CallLuaCFunction(L,DisableDLLs);
