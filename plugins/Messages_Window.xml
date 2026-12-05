@@ -272,7 +272,7 @@ WindowCreate (win, 0, 0, 1, 1, WINDOW_POSITION, 0, 0)  -- create window
 
 fonts = utils.getfontfamilies ()
 
-if not fonts.Dina then
+if not fonts.Dina and AddFont then
   AddFont (GetInfo (66) .. "\\Dina.fon")
 end -- if Dina not installed
      
