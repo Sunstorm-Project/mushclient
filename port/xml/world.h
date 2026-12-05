@@ -272,6 +272,15 @@ public:
         long startLine=0,endLine=0,startColumn=0,endColumn=0;
     };
     std::function<OutputSelection()> readOutputSelection;
+    std::function<void(long,long,long,long)> onSetSelection;
+    std::function<void(long,bool)> onSetScroll;
+    void SetSelection(long first,long last,long start,long end){
+        if(onSetSelection)onSetSelection(first,last,start,end);
+    }
+    long SetScroll(long position,BOOL visible){
+        if(onSetScroll)onSetScroll(position,visible!=0);
+        return eOK;
+    }
     OutputSelection selectedOutput() const {
         return readOutputSelection?readOutputSelection():OutputSelection{};
     }

@@ -1330,7 +1330,7 @@ public:
             udpWatches.erase(watch);
         }
     }
-    void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;bindGraphics(d);
+    void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;setOutputScrollbarVisible(true);bindGraphics(d);
         d.onPickColour=[this](long suggested){return colourPicker(true,suggested);};
         auto chat=std::make_unique<ChatSessions>(context,d,[this](const string &name,const string &ip){
             return confirmQuestion(("Incoming chat call from "+name+" ("+ip+"). Accept it?").c_str(),true);
@@ -1516,6 +1516,10 @@ public:
         d.commandView.editor.Write();
         scheduleInputResize();
         d.onStatus=[this](const CString &s){setLabel(fields[0],s.str());};
+        d.onSetSelection=[this](long first,long last,long start,long end){
+            setScriptOutputSelection(first,last,start,end);
+        };
+        d.onSetScroll=[this](long position,bool visible){setScriptOutputScroll(position,visible);};
         d.onPauseOutput=[this](bool paused){
             outputPaused=paused;
             refreshMenus();
@@ -2502,6 +2506,50 @@ public:
                 client->scrollBy(direction);
                 client->updateOutputDrag(client->outputDragX,client->outputDragY);
             },this);
+    }
+    void setScriptOutputSelection(long first,long last,long start,long end){
+        stopOutputDrag();
+        outputSelection.reset();
+        selectedOutputLine=-1;
+        highlightOutputLine=false;
+        const auto *firstLine=world->GetOutputLine(first);
+        const auto *lastLine=world->GetOutputLine(last);
+        if(firstLine && lastLine && start>0 && end>0){
+            OutputPosition a{int(first-1),size_t(std::min<long>(start-1,firstLine->len))};
+            OutputPosition b{int(last-1),size_t(std::min<long>(end-1,lastLine->len))};
+            if(std::tie(b.row,b.column)<std::tie(a.row,a.column))std::swap(a,b);
+            if(std::tie(a.row,a.column)!=std::tie(b.row,b.column)){
+                outputSelection=std::make_pair(a,b);
+                selectedOutputLine=a.row;
+                if(world->m_bAutoFreeze)outputPaused=true;
+            }
+        }
+        redraw();
+        refreshMenus();
+    }
+    void setOutputScrollbarVisible(bool visible){
+        if(visible!=bool(XtIsManaged(bar))){
+            if(visible){
+                XtManageChild(bar);
+                XtVaSetValues(draw,XmNrightAttachment,XmATTACH_WIDGET,XmNrightWidget,bar,NULL);
+            }else{
+                XtVaSetValues(draw,XmNrightAttachment,XmATTACH_FORM,NULL);
+                XtUnmanageChild(bar);
+            }
+        }
+    }
+    void setScriptOutputScroll(long position,bool visible){
+        setOutputScrollbarVisible(visible);
+        if(position!=-2){
+            const int bottom=std::max(0,total()-visibleRows);
+            const int row=position==-1?bottom:int(std::clamp<long>(position/std::max(1,lineHeight),0,bottom));
+            if(row!=top && world->m_bAutoFreeze)
+                outputPaused=row<bottom || (world->m_bKeepFreezeAtBottom && outputPaused);
+            top=row;
+        }
+        updateScroll();
+        redraw();
+        refreshMenus();
     }
     void extendOutputSelection(int x,int y){
         auto start=*outputDragAnchor,end=outputPosition(x,y);
