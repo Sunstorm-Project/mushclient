@@ -287,6 +287,7 @@ public:
     Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr,italic=nullptr,boldItalic=nullptr;
     XFontSet worldFonts[4]{};
     string inputFontName,outputFontName;
+    std::optional<string> scriptInputFont,scriptOutputFont;
     XFontSet inputFont=nullptr;
     std::map<int,std::vector<Widget>> menuItems;std::vector<std::unique_ptr<Binding>> bindings;
     std::vector<Notepad*> notepads;
@@ -501,9 +502,60 @@ public:
         XtVaSetValues(widget,XmNfontList,list,NULL);
         XmFontListFree(list);
     }
+    string resolveScriptFont(const string &name,short points,short weight,bool italic){
+        // XLFD sizes are expressed in decipoints. Let the X server choose the
+        // pixel dimensions for its display resolution.
+        const string wantedSize=std::to_string(10L*(points>0?points:10));
+        if(name.empty() || name.find(',')!=string::npos)return {};
+        string xlfd=name;
+        if(name.front()!='-'){
+            if(auto *font=XLoadQueryFont(display,name.c_str())){
+                unsigned long property;
+                if(XGetFontProperty(font,XA_FONT,&property)){
+                    if(char *expanded=XGetAtomName(display,property)){
+                        xlfd=expanded;
+                        XFree(expanded);
+                    }
+                }
+                XFreeFont(display,font);
+            }
+        }
+        std::vector<string> fields;
+        if(xlfd.front()=='-'){
+            std::istringstream parts(xlfd.substr(1));
+            for(string field;std::getline(parts,field,'-');)fields.push_back(field);
+        }
+        if(fields.size()!=14)fields={"*",name,"*","*","*","*","*","*","*","*","*","*","*","*"};
+        fields[2]=weight>=600?"bold":"medium";
+        fields[3]=italic?"i":"r";
+        fields[6]="*";
+        fields[7]=wantedSize;
+        fields[8]=fields[9]=fields[11]="*";
+        const auto pattern=[&]{
+            string value;
+            for(const auto &field:fields)value+="-"+field;
+            return value;
+        };
+        const auto loadable=[this](const string &candidate){
+            if(!installedFont(candidate))return false;
+            const auto font=loadFont(candidate.c_str());
+            if(!font)return false;
+            XFreeFontSet(display,font);
+            return true;
+        };
+        string candidate=pattern();
+        if(loadable(candidate))return candidate;
+        if(italic){
+            fields[3]="o";
+            candidate=pattern();
+            if(loadable(candidate))return candidate;
+        }
+        return loadable(name)?name:string();
+    }
     void updateInputFont(){
         string name;
         if(world)name=world->m_bUseDefaultInputFont?defaultInputFont:world->m_input_font_name.str();
+        if(scriptInputFont)name=*scriptInputFont;
         if(name==inputFontName)return;
         inputFontName=name;
         XFontSet font=installedFont(name)?loadFont(name.c_str()):nullptr;
@@ -604,6 +656,7 @@ public:
     void updateOutputFont(){
         string name;
         if(world)name=world->m_bUseDefaultOutputFont?defaultOutputFont:world->m_font_name.str();
+        if(scriptOutputFont)name=*scriptOutputFont;
         if(name==outputFontName)return;
         outputFontName=name;
         releaseWorldFonts();
@@ -1361,7 +1414,7 @@ public:
             udpWatches.erase(watch);
         }
     }
-    void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;setOutputScrollbarVisible(true);bindGraphics(d);
+    void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;scriptInputFont.reset();scriptOutputFont.reset();setOutputScrollbarVisible(true);bindGraphics(d);
         d.onPickColour=[this](long suggested){return colourPicker(true,suggested);};
         auto chat=std::make_unique<ChatSessions>(context,d,[this](const string &name,const string &ip){
             return confirmQuestion(("Incoming chat call from "+name+" ("+ip+"). Accept it?").c_str(),true);
@@ -1430,12 +1483,12 @@ public:
                            noEchoOption=d.GetOptionIndex("no_echo_off")](int option,bool alpha){
             if(alpha){
                 if(option==terminalOption)telnet->m_strTerminalIdentification=world->m_strTerminalIdentification;
-                if(option==fontNameOption)updateOutputFont();
-                if(option==inputFontOption)updateInputFont();
+                if(option==fontNameOption){scriptOutputFont.reset();updateOutputFont();}
+                if(option==inputFontOption){scriptInputFont.reset();updateInputFont();}
                 return;
             }
-            if(option==defaultFontOption)updateOutputFont();
-            if(option==defaultInputOption)updateInputFont();
+            if(option==defaultFontOption){scriptOutputFont.reset();updateOutputFont();}
+            if(option==defaultInputOption){scriptInputFont.reset();updateInputFont();}
             if(option==inputTextOption || option==inputBackgroundOption)updateInputColours();
             if(option==wrapInputOption || option==wrapColumnOption || option==pixelOffsetOption){
                 updateInputWrap();
@@ -1556,6 +1609,14 @@ public:
             setScriptOutputSelection(first,last,start,end);
         };
         d.onSetScroll=[this](long position,bool visible){setScriptOutputScroll(position,visible);};
+        d.onScriptInputFont=[this](LPCTSTR name,short points,short weight,bool italic){
+            scriptInputFont=resolveScriptFont(name,points,weight,italic);
+            updateInputFont();
+        };
+        d.onScriptOutputFont=[this](LPCTSTR name,short points){
+            scriptOutputFont=resolveScriptFont(name,points,400,false);
+            updateOutputFont();
+        };
         d.onPauseOutput=[this](bool paused){
             outputPaused=paused;
             refreshMenus();

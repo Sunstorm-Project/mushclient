@@ -662,6 +662,14 @@ public:
     long SendNoEcho(LPCTSTR);
     long LogSend(LPCTSTR);
     long Execute(LPCTSTR);
+    std::function<void(LPCTSTR,short,short,bool)> onScriptInputFont;
+    std::function<void(LPCTSTR,short)> onScriptOutputFont;
+    void SetInputFont(LPCTSTR name,short points,short weight,BOOL italic){
+        if(onScriptInputFont)onScriptInputFont(name,points,weight,italic!=0);
+    }
+    void SetOutputFont(LPCTSTR name,short points){
+        if(onScriptOutputFont)onScriptOutputFont(name,points);
+    }
     std::function<long(LPCTSTR)> onOpenBrowser;
     std::function<void(LPCTSTR)> onHelp;
     long OpenBrowser(LPCTSTR url){return onOpenBrowser?onOpenBrowser(url):eCouldNotOpenFile;}
