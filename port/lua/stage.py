@@ -122,7 +122,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'EvaluateSpeedwalk', 'ReverseSpeedwalk', 'RemoveBacktracks', 'GetRemoveMapReverses', 'SetRemoveMapReverses',
          'Queue', 'GetQueue', 'DiscardQueue', 'GetSpeedWalkDelay', 'SetSpeedWalkDelay',
          'GetNotes', 'SetNotes', 'GetWorldID', 'WorldName', 'WorldAddress', 'WorldPort', 'Version', 'IsConnected',
-         'GetReceivedBytes', 'GetSentBytes',
+         'GetReceivedBytes', 'GetSentBytes', 'Connect', 'Disconnect', 'GetConnectDuration', 'GetEchoInput', 'SetEchoInput',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
          'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'ShiftTabCompleteItem', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
 wrappers = []

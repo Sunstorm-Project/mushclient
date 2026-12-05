@@ -332,6 +332,13 @@ public:
     long WorldPort();
     CString Version();
     BOOL IsConnected();
+    BOOL GetEchoInput();
+    void SetEchoInput(BOOL);
+    std::function<long(bool)> onConnectionRequest;
+    std::function<long()> onConnectionDuration;
+    long Connect(){return onConnectionRequest?onConnectionRequest(true):eWorldClosed;}
+    long Disconnect(){return onConnectionRequest?onConnectionRequest(false):eWorldClosed;}
+    long GetConnectDuration(){return IsConnected() && onConnectionDuration?onConnectionDuration():0;}
     void SendMsg(CString,bool,bool,bool);
     void DoSendMsg(const CString &,bool,bool);
     std::list<CPlugin*> m_PluginList;

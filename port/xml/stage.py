@@ -374,6 +374,7 @@ chunks += ['#define BSTR CString\n#define COleSafeArray NativeValueArray\n#defin
 status=read('sendvw.h');status=status[status.index('enum  {'):status.index('class CSendView')]
 (out/'command_status.h').write_text('// Original sendvw.h history status.\n'+status)
 command_methods=between('scripting/methods/methods_commands.cpp','VARIANT CMUSHclientDoc::GetCommandList(', 'long CMUSHclientDoc::Execute(')
+command_methods+=between('scripting/methods/methods_commands.cpp','BOOL CMUSHclientDoc::GetEchoInput()', '// world.GetQueue')
 command_methods+=between('scripting/methods/methods_commands.cpp','VARIANT CMUSHclientDoc::GetQueue()', '}   // end of CMUSHclientDoc::GetQueue')+'}\n'
 command_methods+=between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::SetCommandSelection(', '}  // end of CMUSHclientDoc::SetCommandSelection')+'}  // end of CMUSHclientDoc::SetCommandSelection\n'
 command_methods+=between('scripting/methods/methods_sending.cpp','void CMUSHclientDoc::AddToCommandHistory (','long CMUSHclientDoc::LogSend(')
