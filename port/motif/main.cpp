@@ -1147,6 +1147,7 @@ public:
     #include "output-navigation.inc"
     #include "script-immediate.inc"
     #include "command-history.inc"
+    #include "input-tools.inc"
     void updateWorldTitleAndAddress(){
         address=world->m_server.IsEmpty()||world->m_server=="0.0.0.0"||world->m_port<=0?"":world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
     }
@@ -1661,6 +1662,8 @@ public:
             case ID_FILE_IMPORT:case ID_GAME_CONFIGURE_COMMANDS:case ID_GAME_CONFIGURE_OUTPUT:case ID_GAME_CONFIGURE_COLOURS:case ID_GAME_CONFIGURE_CUSTOM_COLOURS:case ID_DEBUG_WORLD_INPUT:case ID_GAME_CONFIGURE_SENDFILE:case ID_GAME_CONFIGURE_PASTETOWORLD:case ID_GAME_CONFIGURE_LOGGING:case ID_GAME_CONFIGURE_SCRIPTING:case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:case ID_GAME_CONFIGURE_NOTES:case ID_GAME_CONFIGURE_MXPPUEBLO:case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
             case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_INPUT_KEYNAME:enabled=true;break;
+            case ID_INPUT_GLOBALCHANGE:enabled=world&&input&&XmTextGetLastPosition(input)>0;break;
             case ID_DISPLAY_MULTILINETRIGGER:case ID_GAME_TRACE:enabled=bool(world);break;
             case ID_GAME_IMMEDIATE:enabled=world && world->m_ScriptEngine && !immediateOpen;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
@@ -2042,6 +2045,8 @@ public:
         case ID_DISPLAY_FREEZEOUTPUT:
             if(world){outputPaused=!outputPaused;if(!outputPaused){top=std::max(0,total()-visibleRows);updateScroll();redraw();}}
             break;
+        case ID_INPUT_GLOBALCHANGE:globalChange();break;
+        case ID_INPUT_KEYNAME:keyNameDialog();break;
         case ID_GAME_COMMANDHISTORY:commandHistory();break;
         case ID_REPEAT_LAST_COMMAND:if(world)world->commandView.OnRepeatLastCommand();break;
         case ID_DISPLAY_CLEAR_COMMAND_HISTORY:

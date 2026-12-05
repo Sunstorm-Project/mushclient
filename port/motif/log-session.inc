@@ -1,5 +1,5 @@
 // Native controls for CLogDlg and the save-file picker in OnFileLogsession.
-bool dialogAccepted(Widget dialog) {
+bool dialogAccepted(Widget dialog,Widget initialFocus=nullptr) {
     int result=0;
     auto ok=[](Widget,XtPointer data,XtPointer){*static_cast<int*>(data)=1;};
     auto cancel=[](Widget,XtPointer data,XtPointer){*static_cast<int*>(data)=-1;};
@@ -9,6 +9,7 @@ bool dialogAccepted(Widget dialog) {
     XtAddCallback(dialog,XmNcancelCallback,cancel,&result);
     XtAddCallback(dialog,XmNunmapCallback,cancel,&result);
     XtManageChild(dialog);
+    if(initialFocus)XmProcessTraversal(initialFocus,XmTRAVERSE_CURRENT);
     while(!result && running){
         XtAppProcessEvent(context,XtIMAll);
         if(updateMapper)updateMapper();

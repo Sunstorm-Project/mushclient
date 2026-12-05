@@ -3,7 +3,7 @@ CString historyQuery;
 bool historyMatchCase=false,historyRegexp=false,historyBackwards=false;
 
 bool hasModalTool() const {
-    return recallInProgress || immediateOpen || historyOpen;
+    return recallInProgress || immediateOpen || historyOpen || inputToolOpen;
 }
 
 void commandHistory(){

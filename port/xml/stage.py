@@ -289,6 +289,21 @@ completion_methods=completion_methods.replace('  for (POSITION pos = pDoc->m_Lin
 completion_methods+=between('sendvw.cpp','void CSendView::OnRepeatLastWord()', 'void CSendView::OnLButtonDown(')
 view_methods+='\n'+completion_methods
 
+# The global change dialog is native; keep upstream escape handling and replacement.
+global_change=between('sendvw.cpp','void CSendView::OnInputGlobalchange()',
+    'void CSendView::OnUpdateInputGlobalchange')
+global_change=global_change[global_change.index('  // if they are replacing a selection'):]
+i=global_change.index('  if (strNew == strCurrent)')
+j=global_change.index('  strNew.Replace',i)
+global_change=global_change[:i]+'  if (strNew == strCurrent) return false;\n\n'+global_change[j:]
+global_change=global_change.replace('dlg.m_strChangeFrom','from').replace('dlg.m_strChangeTo','to')
+view_methods+=(
+    '\nbool CSendView::GlobalChange(CString from,CString to){\n'
+    '  if (from.IsEmpty()) return false;\n'
+    '  GetEditCtrl().Read();\n'
+    '  CString strCurrent=GetEditCtrl().text;\n'
+    '  const int nStartChar=GetEditCtrl().first,nEndChar=GetEditCtrl().last;\n'+global_change.replace(
+        'GetEditCtrl().ReplaceSel (strNew, TRUE);','GetEditCtrl().ReplaceSel (strNew, TRUE);\n  return true;'))
 view_methods=view_methods.replace('CSendView::','NativeCommandView::').replace('ASSERT_VALID(pDoc);','assert(pDoc);')
 world_lists=between('scripting/methods/methods_worlds.cpp','VARIANT CMUSHclientDoc::GetWorldList()', 'LPDISPATCH CMUSHclientDoc::GetWorldById(')
 chunks += ['#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+world_lists+'\n#undef COleVariant\n#undef COleSafeArray\n']
