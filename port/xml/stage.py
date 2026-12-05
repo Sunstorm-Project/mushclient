@@ -39,6 +39,15 @@ helpers=[
     '      } while (pos);  // end of looping through each line').replace(
         'regexec (regexp, strSearchLine)', 'mushregexp::regexec (regexp.get(), strSearchLine)'))
 
+# Retain the trigger initialization from the original Display command.
+multiline_trigger=between('mushview.cpp','void CMUSHView::OnDisplayMultilinetrigger()',
+    '} // end of CMUSHView::OnDisplayMultilinetrigger')
+multiline_trigger=multiline_trigger[multiline_trigger.index('CString strTriggerName;'):]
+multiline_trigger=multiline_trigger.replace('pDoc->','').replace('!dlg.m_bMatchCase','!matchCase')
+multiline_trigger=multiline_trigger.replace('trigger_item->regexp           = regexp;',
+    'trigger_item->regexp           = regexp.release();')
+(out/'multiline_trigger.inc').write_text(multiline_trigger)
+
 # The option schema, field declarations, defaults and value rules come from upstream.
 import re
 options=between('scriptingoptions.cpp','#define O(arg)','long CMUSHclientDoc::GetOptionIndex')

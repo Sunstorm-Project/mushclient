@@ -72,6 +72,34 @@ void editTriggerAppearance(Widget owner,TriggerAppearance &value){
     XtDestroyWidget(dialog);
 }
 
+void multiLineTrigger(){
+    if(!world)return;
+    CString selection=selectedOutputText().c_str();
+    selection=selection.Left(10000);
+    selection.Replace("\r","");
+    CString shown=mushworld::ConvertToRegularExpression(selection,false,false);
+    shown.Replace("\\n","\n");
+
+    Widget dialog=mapDialog(shell,"multiLineTrigger","Multi-Line Trigger");
+    Widget box=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,dialog,NULL);
+    Widget expression=mapField(box,"expression","Trigger text",shown.str(),10);
+    Widget matchCase=mapToggle(box,"matchCase","Match case",true);
+    XmTextSetInsertionPosition(expression,XmTextGetLastPosition(expression));
+    styleDialog(dialog,"Multi-Line Trigger");
+    while(dialogAccepted(dialog)){
+        try{
+            world->CreateMultiLineTrigger(mapValue(expression),XmToggleButtonGetState(matchCase));
+            break;
+        }catch(CException *error){
+            message(dialog,error->what());
+            error->Delete();
+        }catch(const std::invalid_argument &error){
+            message(dialog,error.what());
+        }
+    }
+    XtDestroyWidget(dialog);
+}
+
 string editTrigger(Widget owner,const string &key){
     using namespace mushworld;
     CTrigger defaults;defaults.colour=SAMECOLOUR;

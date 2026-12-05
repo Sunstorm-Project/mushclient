@@ -51,6 +51,20 @@ CString WorldOptions::RecallText(const CString &query, bool bMatchCase, bool bRe
     }
     return strMessage;
 }
+void WorldOptions::CreateMultiLineTrigger(CString strText, bool matchCase){
+    strText.Replace("\r\n","\n");
+    const int iCount=1+std::count(strText.str().begin(),strText.str().end(),'\n');
+    if(iCount<2 || iCount>MAX_RECENT_LINES || strText.IsEmpty())
+        throw std::invalid_argument("Multi-line triggers must match between 2 and "+
+            std::to_string(MAX_RECENT_LINES)+" lines.");
+    strText.Replace("\n","\\n");
+    strText+="\\Z";
+    // Match the flags also used when this trigger is edited or loaded from XML.
+    const int options=PCRE_MULTILINE|(matchCase?0:PCRE_CASELESS)|(m_bUTF_8?PCRE_UTF8:0);
+    std::unique_ptr<t_regexp> regexp(mushregexp::regcomp(strText,options));
+#include "multiline_trigger.inc"
+}
+
 CLineList &NativeCommandView::CompletionLines(){return onCompletionLines?*onCompletionLines():document->m_LineList;}
 
 void WorldOptions::LoadError(const char *type,const char *message,UINT line) {
