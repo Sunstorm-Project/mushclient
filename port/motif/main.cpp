@@ -1068,6 +1068,7 @@ public:
     }
     void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;bindGraphics(d);
         d.onUdpWatch=[this](int fd,bool open){watchUdp(fd,open);};
+        d.onUdpMessage=[&d](const CString &plugin,const CString &script,const char *text){d.CallPlugin(plugin,script,text);};
         updateOutputFont();
         lineHeight=baseLineHeight+d.m_iLineSpacing;
         resize();

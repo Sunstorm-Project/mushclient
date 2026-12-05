@@ -299,6 +299,7 @@ public:
     struct UdpListener {int fd;CString plugin,script;};
     std::map<int,UdpListener> udpListeners;
     std::function<void(int,bool)> onUdpWatch;
+    std::function<void(const CString &,const CString &,const char *)> onUdpMessage;
     void CloseUdpListeners();
     void ReceiveUdp(int fd);
     long UdpListen(LPCTSTR,int,LPCTSTR);

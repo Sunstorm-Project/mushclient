@@ -56,7 +56,7 @@ void WorldOptions::ReceiveUdp(int fd){
         if(count<0 || size_t(count)>=sizeof text)return;
         text[count]='\0';
         const auto listener=entry.second;
-        CallPlugin(listener.plugin,listener.script,text);
+        if(onUdpMessage)onUdpMessage(listener.plugin,listener.script,text);
         return;
     }
 }

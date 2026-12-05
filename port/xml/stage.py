@@ -11,6 +11,7 @@ subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/"core/sta
 subprocess.run([sys.executable,str(Path(__file__).resolve().parent/"stage-plugins.py"),sys.argv[1]],check=True)
 root=Path(__file__).resolve().parents[2]
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+subprocess.run([sys.executable,str(root/'port/core/stage-chat.py'),str(out)],check=True)
 def read(name):return (root/name).read_text()
 def between(name,start,end):
     s=read(name)

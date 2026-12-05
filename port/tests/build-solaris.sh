@@ -16,8 +16,9 @@ cp "$root/port/telnet/doc.h" "$stage/"
 flags=(--sysroot="$SYSROOT" -std=c++17 -DNDEBUG -DSPARC_SOLARIS7_PORT -Wno-write-strings -Wno-invalid-offsetof
        -I"$root/port" -I"$root/port/display" -I"$root/port/time" -I"$root/port/telnet" -I"$root/port/xml" -I"$stage" -I"$root" -I"$SYSROOT/opt/sst/include")
 CC="$CC" AR="$AR" CFLAGS="$COMMON_CFLAGS" sh "$root/port/core/build-sqlite.sh" /opt/output/sqlite
-libs=(/opt/output/sqlite/libmush-sqlite.a -lpthread -ldl -lm -L"$SYSROOT/opt/sst/lib" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lz)
+libs=(/opt/output/sqlite/libmush-sqlite.a -lpthread -ldl -lm -L"$SYSROOT/opt/sst/lib" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lz -lsocket -lnsl)
 startup="$root/port/solaris/startup.cpp"
+"$CXX" "${flags[@]}" "$root/port/tests/chat-wire.cpp" "$startup" "${libs[@]}" -o "$bin/chat-wire-test"
 "$CC" --sysroot="$SYSROOT" "$root/port/tests/lua-fixture-server.c" -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/lib -lsocket -lnsl -o "$bin/lua-fixture-server"
 "$CXX" "${flags[@]}" "$root/port/tests/tcx-colours.cpp" -L"$SYSROOT/usr/openwin/lib" -Wl,--disable-new-dtags,-rpath,/usr/openwin/lib -lX11 -o "$bin/tcx-colours"
 "$CC" $COMMON_CFLAGS -std=gnu99 "$root/port/tests/xkey.c" -L"$SYSROOT/usr/openwin/lib" -Wl,--disable-new-dtags,-rpath,/usr/openwin/lib -lX11 -o "$bin/xkey"
