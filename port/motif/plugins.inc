@@ -4,6 +4,34 @@ enum PluginAction {Description,Enable,Disable,Reload,Remove,Edit,PluginActionCou
 Widget pluginButtons[PluginActionCount]{};
 std::vector<string> pluginRows;
 
+enum PluginColumn {PluginName,PluginPurpose,PluginAuthor,PluginLanguage,PluginFile,
+                   PluginEnabled,PluginVersion,PluginColumnCount};
+inline static constexpr const char *pluginColumnNames[PluginColumnCount]={
+    "Name","Purpose","Author","Language","File","Enabled","Version"
+};
+
+static int comparePlugins(const mushworld::CPlugin &a,const mushworld::CPlugin &b,int column){
+    const auto byName=[&]{return a.m_strName.CompareNoCase(b.m_strName);};
+    const auto byText=[&](const CString &left,const CString &right){
+        const int comparison=left.CompareNoCase(right);
+        return comparison?comparison:byName();
+    };
+    switch(column){
+    case PluginPurpose:return a.m_strPurpose.CompareNoCase(b.m_strPurpose);
+    case PluginAuthor:return byText(a.m_strAuthor,b.m_strAuthor);
+    case PluginLanguage:return byText(a.m_strLanguage,b.m_strLanguage);
+    case PluginFile:return a.m_strSource.CompareNoCase(b.m_strSource);
+    case PluginEnabled:
+        if(bool(a.m_bEnabled)!=bool(b.m_bEnabled))return a.m_bEnabled?1:-1;
+        return byName();
+    case PluginVersion:
+        if(a.m_dVersion<b.m_dVersion)return -1;
+        if(a.m_dVersion>b.m_dVersion)return 1;
+        return byName();
+    default:return byName();
+    }
+}
+
 std::vector<string> selectedPlugins(){
     std::vector<string> ids;
     int *positions=nullptr,count=0;
@@ -46,13 +74,23 @@ void refreshPluginList(){
     pluginRows.clear();XmListDeleteAllItems(pluginList);
     std::vector<mushworld::CPlugin*> plugins(world->m_PluginList.begin(),world->m_PluginList.end());
     std::stable_sort(plugins.begin(),plugins.end(),[](auto *a,auto *b){
-        return a->m_strName.CompareNoCase(b->m_strName)<0;
+        const int comparison=comparePlugins(*a,*b,pluginSortColumn);
+        return pluginSortReverse?comparison>0:comparison<0;
     });
     for(auto *p:plugins){
         string id=p->m_strID.str();
         pluginRows.push_back(id);
         string row=p->m_strName.str()+(p->m_bEnabled?"  (enabled)":"  (disabled)");
-        if(!p->m_strPurpose.IsEmpty())row+="   "+p->m_strPurpose.str();
+        string detail;
+        switch(pluginSortColumn){
+        case PluginAuthor:detail=p->m_strAuthor.str();break;
+        case PluginLanguage:detail=p->m_strLanguage.str();break;
+        case PluginFile:detail=p->m_strSource.str();break;
+        case PluginVersion:detail=mushworld::CFormat("%.2f",p->m_dVersion).str();break;
+        case PluginEnabled:break;
+        default:detail=p->m_strPurpose.str();break;
+        }
+        if(!detail.empty())row+="   "+detail;
         XmString item=label(row);XmListAddItemUnselected(pluginList,item,0);XmStringFree(item);
         if(std::find(selected.begin(),selected.end(),id)!=selected.end())
             XmListSelectPos(pluginList,static_cast<int>(pluginRows.size()),False);
@@ -138,6 +176,39 @@ void addPluginsDialog(){
     styleDialog(chooser,"Add Plugin");XtManageChild(chooser);
 }
 
+void pluginSortControls(Widget panel){
+    if(pluginSortColumn<0 || pluginSortColumn>=PluginColumnCount)pluginSortColumn=PluginName;
+    Widget row=XtVaCreateManagedWidget("sortControls",xmRowColumnWidgetClass,panel,
+        XmNorientation,XmHORIZONTAL,NULL);
+    Widget menu=XmCreatePulldownMenu(row,const_cast<char*>("sortFields"),nullptr,0);
+    Widget choice=XmCreateOptionMenu(row,const_cast<char*>("sortBy"),nullptr,0);
+    Widget current=nullptr;
+    Widget reverse=mapToggle(row,"reversePluginSort","Descending",pluginSortReverse);
+    for(int column=0;column<PluginColumnCount;++column){
+        Widget field=mapButton(menu,pluginColumnNames[column],pluginColumnNames[column],[this,column,reverse]{
+            if(pluginSortColumn==column)pluginSortReverse=!pluginSortReverse;
+            else{
+                pluginSortColumn=column;
+                pluginSortReverse=false;
+            }
+            XmToggleButtonSetState(reverse,pluginSortReverse,False);
+            refreshPluginList();
+            savePreferences({{"Plugins List Sort Sequence",std::to_string(pluginSortColumn)},
+                             {"Plugins List Sort Reverse",pluginSortReverse?"1":"0"}});
+        });
+        if(column==pluginSortColumn)current=field;
+    }
+    XtVaSetValues(choice,XmNsubMenuId,menu,XmNmenuHistory,current,NULL);
+    setLabel(XmOptionLabelGadget(choice),"Sort by");
+    XtManageChild(choice);
+    XtAddCallback(reverse,XmNvalueChangedCallback,[](Widget widget,XtPointer data,XtPointer){
+        auto &client=*static_cast<Client*>(data);
+        pluginSortReverse=XmToggleButtonGetState(widget);
+        client.refreshPluginList();
+        client.savePreference("Plugins List Sort Reverse",pluginSortReverse?"1":"0");
+    },this);
+}
+
 void pluginsDialog(){
     if(pluginBox){XtManageChild(pluginBox);refreshPluginList();return;}
     pluginBox=XmCreateFormDialog(shell,const_cast<char*>("plugins"),NULL,0);
@@ -146,6 +217,7 @@ void pluginsDialog(){
     Widget panel=XtVaCreateManagedWidget("controls",xmRowColumnWidgetClass,pluginBox,
         XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,
         XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
+    pluginSortControls(panel);
     Arg args[2];XtSetArg(args[0],XmNselectionPolicy,XmEXTENDED_SELECT);XtSetArg(args[1],XmNvisibleItemCount,10);
     pluginList=XmCreateScrolledList(panel,const_cast<char*>("pluginList"),args,2);XtManageChild(pluginList);
     pluginDetails=XtVaCreateManagedWidget("details",xmLabelWidgetClass,panel,XmNalignment,XmALIGNMENT_BEGINNING,NULL);
