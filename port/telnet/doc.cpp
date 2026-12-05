@@ -254,6 +254,13 @@ void CMUSHclientDoc::DefineMxpElement(CString name,CString text){
     const CString strArgument=GetArgument(arguments,"",1,false);
 #include "mxp_custom_definition.inc"
     if(BuildArgumentList(element->attributes,GetArgument(arguments,"att",2,false)))return;
+    // Upstream retains TAG as metadata. Its CSI z handler controls security modes.
+    const CString tagText=GetArgument(arguments,"tag",3,true);
+    const auto &digits=tagText.str();
+    if(!digits.empty() && digits.find_first_not_of("0123456789")==std::string::npos){
+        const long number=std::strtol(digits.c_str(),nullptr,10);
+        if(number>=20 && number<=99)element->tagNumber=number;
+    }
     CString flag=GetArgument(arguments,"flag",4,true);
     if(flag.Left(4)=="set ")flag=flag.Mid(4);
     flag.TrimLeft();flag.TrimRight();flag.Replace(" ","_");
@@ -270,7 +277,8 @@ void CMUSHclientDoc::ExtendMxpAttributes(CString name,CString text){
     name.MakeLower();
     auto found=mxpElements.find(name.str());
     if(found==mxpElements.end()){
-        MXP_error(DBG_ERROR,errMXP_UnknownElement,name);
+        MXP_error(DBG_ERROR,errMXP_UnknownElementInAttlist,
+            TFormat("Cannot add attributes to undefined MXP element: <%s>",(LPCTSTR)name));
         return;
     }
     MxpArguments additions;
@@ -343,7 +351,13 @@ static bool handlesMxpAction(int action){
 }
 
 void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
-    CString name;GetWord(name,text);name.MakeLower();
+    CString name;GetWord(name,text);
+    ++mxpTags;
+    if(!IsValidName(name)){
+        MXP_error(DBG_ERROR,errMXP_InvalidElementName,TFormat("Invalid MXP element name '%s' supplied.",(LPCTSTR)name));
+        return;
+    }
+    name.MakeLower();
     const auto *tag=findMxpTag(name);
     const auto found=mxpElements.find(name.str());
     const auto element=found==mxpElements.end()?nullptr:found->second;
@@ -374,6 +388,11 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
         if(priorAction)priorAction->AddRef();
         active=saved.get();
         m_ActiveTagList.AddTail(saved.get());saved.release();
+        const long count=m_ActiveTagList.GetCount();
+        if(count%100==0 && count!=mxpLastTagWarning){
+            mxpLastTagWarning=count;
+            MXP_error(DBG_WARNING,wrnMXP_ManyOutstandingTags,TFormat("Now have %ld outstanding MXP tags",count));
+        }
     }
     CStyle *pStyle=AddStyle(flags,fore,back,0,priorAction);
     if(onMxpOpenTag && name!="afk"){
@@ -481,7 +500,7 @@ void CMUSHclientDoc::MXP_On(bool pueblo,bool manual){
     if(m_bMXP)return;
     if(onMxpWorldEvent)onMxpWorldEvent(true);
     SendToAllPluginCallbacks("OnPluginMXPstart");
-    m_bMXP=true;m_iMXPentities=0;m_bPuebloActive=pueblo;
+    m_bMXP=true;m_iMXPentities=0;mxpErrors=mxpTags=mxpLastTagWarning=0;m_bPuebloActive=pueblo;
     m_bInParagraph=false;m_bPreMode=false;m_iListMode=eNoList;m_iListCount=0;
     if(!manual){MXP_mode_change(eMXP_open);customEntities->RemoveAll();mxpElements.clear();}
 }

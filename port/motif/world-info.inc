@@ -46,6 +46,8 @@ void worldInfo(){
     show(right,"Aliases / matches",matched(doc.m_AliasMap,static_cast<mushworld::CAlias*>(nullptr)));
     show(right,"Timers / firings",matched(doc.m_TimerMap,static_cast<mushworld::CTimer*>(nullptr)));
     show(right,"MXP",telnet->m_bMXP?"Active":"Inactive");
+    show(right,"MXP custom elements",std::to_string(telnet->mxpElements.size()));
+    show(right,"MXP tags received",std::to_string(telnet->mxpTags));
     show(right,"MXP custom entities",std::to_string(doc.m_CustomEntityMap.GetCount()));
     show(right,"MXP entities received",std::to_string(telnet->m_iMXPentities));
     show(right,"MXP errors",std::to_string(telnet->mxpErrors));

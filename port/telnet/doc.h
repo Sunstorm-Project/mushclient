@@ -339,7 +339,7 @@ public:
     std::function<CString()> listMxpOptions;
     std::function<long(const CString &)> getMxpOption;
     std::function<MxpRecommendation(const CString &,const CString &)> onMxpRecommendation;
-    long mxpErrors=0;
+    long mxpErrors=0,mxpTags=0,mxpLastTagWarning=0;
     COLORREF m_iHyperlinkColour=RGB(0,128,255);
     void RestoreMxpStyle(const CActiveTag &);
     bool BuildArgumentList(CArgumentList &,CString);
@@ -347,6 +347,7 @@ public:
     struct MxpAtom {CString name;MxpArguments arguments;};
     struct MxpElement {
         bool open=false,command=false;
+        int tagNumber=0;
         CString variable;
         MxpArguments attributes;
         std::vector<std::unique_ptr<MxpAtom>> atoms;

@@ -1094,7 +1094,10 @@ public:
             case 206: world->SetUpVariantLong(value,long(telnet->m_nTotalUncompressed));break;
             case 207: world->SetUpVariantLong(value,long(telnet->m_nTotalCompressed));break;
             case 208: world->SetUpVariantLong(value,telnet->m_iMCCP_type);break;
+            case 209: world->SetUpVariantLong(value,telnet->mxpErrors);break;
+            case 210: world->SetUpVariantLong(value,telnet->mxpTags);break;
             case 211: world->SetUpVariantLong(value,long(telnet->m_iMXPentities));break;
+            case 225: world->SetUpVariantLong(value,long(telnet->mxpElements.size()));break;
             default: value.vt=mushworld::VT_NULL;break;
             }
             return value;
