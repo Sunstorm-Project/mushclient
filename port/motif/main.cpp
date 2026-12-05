@@ -73,6 +73,7 @@ namespace mapperFlags {
 #include <optional>
 #include "output_colours.h"
 #include "world_menu.h"
+#include "internal_commands.inc"
 #include "input_keys.h"
 
 void CMUSHclientDoc::SendPacket(const char *data,int size) {
@@ -373,6 +374,7 @@ public:
     }return *world;}
     ~Client(){if(inputResizeWatch)XtRemoveTimeOut(inputResizeWatch);stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         cancelScriptConnection();
+        if(scriptCommandWatch)XtRemoveTimeOut(scriptCommandWatch);
         world.reset();
         releaseWorldFonts();
         for(const auto &entry:infoFonts)if(entry.second)XFreeFontSet(display,entry.second);
@@ -1605,6 +1607,18 @@ public:
             return false;
         };
         d.onActivateWorld=[this]{activateWorldWindow();};
+        d.onDoCommand=[this](LPCTSTR name){return postScriptCommand(name);};
+        d.onInternalCommands=[]{
+            mushworld::NativeValueArray names;
+            names.CreateOneDim(mushworld::VT_VARIANT,sizeof internalCommands/sizeof *internalCommands);
+            long index=0;
+            for(const auto &entry:internalCommands){
+                const mushworld::NativeStringVariant value{CString(entry.name)};
+                names.PutElement(&index,&value);
+                ++index;
+            }
+            return names.Detach();
+        };
         d.onWindowTitleChanged=[this]{updateWorldTitle();};
         d.onSaveWorld=[this](LPCTSTR name,bool copy){return saveWorldFromScript(name,copy);};
         d.onConnectionRequest=[this](bool open){return requestScriptConnection(open);};
@@ -1877,6 +1891,30 @@ public:
     // trigger. Start it after the current event so that parser stays alive.
     enum class ScriptConnection { none,connect,disconnect,reconnect };
     ScriptConnection scriptConnection=ScriptConnection::none;
+    XtIntervalId scriptCommandWatch=0;
+    std::deque<std::pair<unsigned long,int>> scriptCommands;
+    void scheduleScriptCommand(){
+        if(scriptCommandWatch || !running || scriptCommands.empty())return;
+        scriptCommandWatch=XtAppAddTimeOut(context,0,[](XtPointer data,XtIntervalId*){
+            auto &client=*static_cast<Client*>(data);
+            client.scriptCommandWatch=0;
+            const auto pending=client.scriptCommands.front();
+            client.scriptCommands.pop_front();
+            if(client.running && client.world && client.notepadWorldInstance==pending.first)
+                client.command(pending.second);
+            client.scheduleScriptCommand();
+        },this);
+    }
+    long postScriptCommand(const CString &name){
+        for(const auto &entry:internalCommands){
+            if(name.CompareNoCase(entry.name)!=0)continue;
+            if(!entry.id || !running)break;
+            scriptCommands.emplace_back(notepadWorldInstance,entry.id);
+            scheduleScriptCommand();
+            return mushworld::eOK;
+        }
+        return mushworld::eNoSuchCommand;
+    }
     XtIntervalId scriptConnectionWatch=0;
     void cancelScriptConnection(){
         if(scriptConnectionWatch)XtRemoveTimeOut(scriptConnectionWatch);

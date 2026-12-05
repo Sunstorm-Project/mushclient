@@ -632,6 +632,10 @@ public:
     long SendNoEcho(LPCTSTR);
     long LogSend(LPCTSTR);
     long Execute(LPCTSTR);
+    std::function<long(LPCTSTR)> onDoCommand;
+    std::function<NativeStringVariant()> onInternalCommands;
+    long DoCommand(LPCTSTR name){return onDoCommand?onDoCommand(name):eNoSuchCommand;}
+    NativeStringVariant GetInternalCommandsList(){return onInternalCommands?onInternalCommands():NativeStringVariant{};}
     void SendTo(unsigned short,CString,bool,bool,CString,CString,CString &);
     CMapStringToString m_CustomEntityMap;
     long ImportXML(LPCTSTR);

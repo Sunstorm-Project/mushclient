@@ -37,7 +37,23 @@ out=Path(sys.argv[1]);out.parent.mkdir(parents=True,exist_ok=True)
 out.write_text('// Generated from original world-menu.rc; toolkit-independent data.\n#pragma once\nnamespace mushmenu {\nenum CommandId {\n    '+',\n    '.join(c+' = '+str(1000+i) for i,c in enumerate(commands))+',\n    First = '+commands[0]+', Last = '+commands[-1]+'\n};\nenum Kind {Popup,Separator,Command,Toggle};\nstruct Entry {int parent;Kind kind;const char *caption;int command;};\ninline const Entry entries[]={\n'+',\n'.join('    {'+str(parent)+','+kind+','+caption+','+command+'}' for parent,kind,caption,command in entries)+'\n};\n}\n')
 print('Staged original world menu:',sum(e[1]=='Popup' for e in entries),'menus,',len(commands),'commands')
 
-upstream=Path(__file__).resolve().parents[2]/'scripting/functionlist.cpp'
+root=Path(__file__).resolve().parents[2]
+command_table=(root/'accelerators.cpp').read_text(encoding='latin1')
+command_table=command_table.split('CommandIDs [] = {',1)[1].split('{ 0, 0 }',1)[0]
+command_rows=[]
+for line in command_table.splitlines():
+    if not line.strip() or line.lstrip().startswith('//'):
+        continue
+    match=re.fullmatch(r'\s*\{\s*(\w+)\s*,\s*("[^"]+")\s*\},\s*',line)
+    if not match:
+        raise ValueError(f'Unrecognized internal command: {line}')
+    symbol,name=match.groups()
+    command_rows.append('    {'+name+','+('mushmenu::'+symbol if symbol in commands else '0')+'},')
+(out.parent/'internal_commands.inc').write_text(
+    'static constexpr struct {const char *name; int id;} internalCommands[] = {\n'
+    +'\n'.join(command_rows)+'\n};\n')
+
+upstream=root/'scripting/functionlist.cpp'
 source=upstream.read_text(encoding='latin1')
 table=source.split('InternalFunctionsTable [] = {',1)[1].split('{  "", "" }',1)[0]
 (out.parent/'script_functions.inc').write_text(table)
