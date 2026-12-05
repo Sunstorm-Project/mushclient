@@ -207,6 +207,36 @@ close=('void CMUSHclientDoc::MXP_CloseOpenTags'+close).replace('MXP_CloseTag (st
 (out/'mxp_expand_arguments.inc').write_text(expand)
 (out/'mxp_format_effects.inc').write_text(effects)
 
+# Keep upstream's scanner and custom attribute substitution.
+definition=between('mxp/mxpDefs.cpp','  CString strAtom;','// end of add atomic items')
+definition=definition.replace('CAtomicElement * element_item;', '')
+definition=definition.replace('!App.m_ElementMap.Lookup (strAtomName, element_item)','!findMxpTag(strAtomName)')
+start=definition.index('    CElementItem * pElementItem')
+end=definition.index('    p++; // skip >',start)
+definition=definition[:start]+'''    auto atom=std::make_unique<MxpAtom>();
+    if(BuildArgumentList(atom->arguments,strAtom))return;
+    atom->name=strAtomName;
+    element->atoms.push_back(std::move(atom));
+
+'''+definition[end:]
+(out/'mxp_custom_definition.inc').write_text(definition)
+application=between('mxp/mxpStart.cpp','// must be a user-defined element','    MXP_OpenAtomicTag (pElementItem->pAtomicElement')
+start=application.index('    /* we need to build')
+application='''    for(const auto &atom:element->atoms){
+        if(active && !m_ActiveTagList.Find(active))return;
+        const auto code=findMxpTag(atom->name)->iAction;
+        if(!secure && (code==MXP_ACTION_USER || code==MXP_ACTION_PASSWORD)){
+            MXP_error(DBG_ERROR,errMXP_ElementWhenNotSecure,atom->name);
+            continue;
+        }
+        MxpArguments BuiltArgumentList;
+'''+application[start:]
+application=application.replace('pElementItem->ArgumentList','atom->arguments').replace('atompos =','POSITION atompos =')
+application=application.replace('pElement->AttributeList','element->attributes')
+application=application.replace('(LPCTSTR) strName','(LPCTSTR) name')
+application+='    ApplyMxpAtom(atom->name,BuiltArgumentList,active);\n    }\n'
+(out/'mxp_custom_apply.inc').write_text(application)
+
 callback_args=between('mxp/mxpOpenAtomic.cpp','    CArgument * pArgument;', '    bool bNotWanted')
 (out/'mxp_callback_arguments.inc').write_text(callback_args.replace('CFormat (','TFormat ('))
 

@@ -213,6 +213,14 @@ void CMUSHclientDoc::MXP_collected_element(){
     if(m_strMXPstring.Left(1)=="!"){
         CString text=m_strMXPstring.Mid(1),kind,name;
         GetWord(kind,text);kind.MakeLower();
+        if(kind=="el" || kind=="element" || kind=="at" || kind=="attlist"){
+            if(!secure){MXP_error(DBG_ERROR,errMXP_DefinitionWhenNotSecure,"Element definition outside secure mode");return;}
+            GetWord(name,text);
+            if(!IsValidName(name)){MXP_error(DBG_ERROR,errMXP_InvalidElementName,name);return;}
+            if(kind=="el" || kind=="element")DefineMxpElement(name,text);
+            else ExtendMxpAttributes(name,text);
+            return;
+        }
         if(kind=="en" || kind=="entity"){
             if(!secure){MXP_error(DBG_ERROR,errMXP_DefinitionWhenNotSecure,"Entity definition outside secure mode");return;}
             GetWord(name,text);
@@ -229,6 +237,45 @@ static const tMXP_element *findMxpTag(const CString &name){
     const auto *tag=std::find_if(std::cbegin(MXP_elements),end,
                                  [&](const tMXP_element &entry){return name==entry.pName;});
     return tag==end?nullptr:tag;
+}
+
+void CMUSHclientDoc::DefineMxpElement(CString name,CString text){
+    name.MakeLower();
+    if(findMxpTag(name)){
+        MXP_error(DBG_ERROR,errMXP_CannotRedefineElement,name);
+        return;
+    }
+    MxpArguments arguments;
+    if(BuildArgumentList(arguments,text))return;
+    if(GetKeyword(arguments,"delete")){mxpElements.erase(name.str());return;}
+    auto element=std::make_shared<MxpElement>();
+    element->open=GetKeyword(arguments,"open");
+    element->command=GetKeyword(arguments,"empty");
+    const CString strArgument=GetArgument(arguments,"",1,false);
+#include "mxp_custom_definition.inc"
+    if(BuildArgumentList(element->attributes,GetArgument(arguments,"att",2,false)))return;
+    CString flag=GetArgument(arguments,"flag",4,true);
+    if(flag.Left(4)=="set ")flag=flag.Mid(4);
+    flag.TrimLeft();flag.TrimRight();flag.Replace(" ","_");
+    if(!flag.IsEmpty() && !IsValidName(flag)){
+        MXP_error(DBG_ERROR,errMXP_BadVariableName,flag);
+        return;
+    }
+    element->variable=flag;
+    if(mxpElements.count(name.str()))MXP_error(DBG_WARNING,wrnMXP_ReplacingElement,name);
+    mxpElements[name.str()]=std::move(element);
+}
+
+void CMUSHclientDoc::ExtendMxpAttributes(CString name,CString text){
+    name.MakeLower();
+    auto found=mxpElements.find(name.str());
+    if(found==mxpElements.end()){
+        MXP_error(DBG_ERROR,errMXP_UnknownElement,name);
+        return;
+    }
+    MxpArguments additions;
+    if(BuildArgumentList(additions,text))return;
+    while(!additions.IsEmpty())found->second->attributes.AddTail(additions.RemoveHead());
 }
 
 void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
@@ -298,11 +345,15 @@ static bool handlesMxpAction(int action){
 void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
     CString name;GetWord(name,text);name.MakeLower();
     const auto *tag=findMxpTag(name);
-    if(!tag){MXP_error(DBG_ERROR,errMXP_UnknownElement,TFormat("Unknown MXP element: <%s>",(LPCTSTR)name));return;}
-    if(!(tag->iFlags&TAG_OPEN) && !secure){MXP_error(DBG_ERROR,errMXP_ElementWhenNotSecure,TFormat("Secure MXP tag ignored when not in secure mode: <%s>",(LPCTSTR)name));return;}
-    struct Arguments : CArgumentList {~Arguments(){DELETE_LIST((*this));}} ArgumentList;
+    const auto found=mxpElements.find(name.str());
+    const auto element=found==mxpElements.end()?nullptr:found->second;
+    if(!tag && !element){MXP_error(DBG_ERROR,errMXP_UnknownElement,TFormat("Unknown MXP element: <%s>",(LPCTSTR)name));return;}
+    if(!(tag?bool(tag->iFlags&TAG_OPEN):element->open) && !secure){MXP_error(DBG_ERROR,errMXP_ElementWhenNotSecure,TFormat("Secure MXP tag ignored when not in secure mode: <%s>",(LPCTSTR)name));return;}
+    MxpArguments ArgumentList;
     if(BuildArgumentList(ArgumentList,text))return;
+    if(tag){
 #include "mxp_expand_arguments.inc"
+    }
     CStyle *prior=m_pCurrentLine->styleList.GetTail();
     const auto flags=prior->iFlags&STYLE_BITS;
     const COLORREF fore=prior->iForeColour,back=prior->iBackColour;
@@ -311,12 +362,13 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
     auto releaseAction=[](CAction *action){action->Release();};
     std::unique_ptr<CAction,decltype(releaseAction)> keepPrior(priorAction,releaseAction);
     CActiveTag *active=nullptr;
-    if(!(tag->iFlags&TAG_COMMAND)){
+    if(!(tag?bool(tag->iFlags&TAG_COMMAND):element->command)){
         auto saved=std::make_unique<CActiveTag>();
-        saved->strName=name;saved->bSecure=secure;saved->bNoReset=(tag->iFlags&TAG_NO_RESET)!=0;
+        saved->strName=name;saved->bSecure=secure;saved->bNoReset=tag && (tag->iFlags&TAG_NO_RESET);
         saved->flags=prior->iFlags;saved->fore=prior->iForeColour;saved->back=prior->iBackColour;
         saved->firstLine=m_pCurrentLine->m_nLineNumber;
         saved->marker=new CAction(name);saved->marker->AddRef();
+        if(element)saved->marker->m_strVariable=element->variable;
         AddStyle(flags|START_TAG,fore,back,0,saved->marker);
         saved->priorAction=priorAction;
         if(priorAction)priorAction->AddRef();
@@ -332,6 +384,21 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
         pStyle->iFlags=flags;pStyle->iForeColour=fore;pStyle->iBackColour=back;
         if(veto){RememberStyle(pStyle);return;}
     }
+    if(tag)ApplyMxpAtom(name,ArgumentList,active);
+    else {
+#include "mxp_custom_apply.inc"
+    }
+}
+
+void CMUSHclientDoc::ApplyMxpAtom(const CString &name,CArgumentList &ArgumentList,CActiveTag *active){
+    const auto *tag=findMxpTag(name);
+    CStyle *pStyle=m_pCurrentLine->styleList.GetTail();
+    const auto flags=pStyle->iFlags&STYLE_BITS;
+    const COLORREF fore=pStyle->iForeColour,back=pStyle->iBackColour;
+    CAction *priorAction=pStyle->pAction;
+    if(priorAction)priorAction->AddRef();
+    auto release=[](CAction *action){action->Release();};
+    std::unique_ptr<CAction,decltype(release)> keepPrior(priorAction,release);
     if(!handlesMxpAction(tag->iAction)){MXP_error(DBG_WARNING,wrnMXP_TagNotImplemented,name);return;}
     COLORREF colour1,colour2;GetStyleRGB(pStyle,colour1,colour2);
     CString strArgument,strVariable,strAction,strHint;
@@ -386,14 +453,16 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
     }
 #include "mxp_format_effects.inc"
     }
+    if(active && !m_ActiveTagList.Find(active))active=nullptr;
     if(active && (tag->iAction==MXP_ACTION_SEND || tag->iAction==MXP_ACTION_HYPERLINK)){
         auto *action=new CAction(strAction);
         action->m_strHint=strHint;
+        if(active->link)active->link->Release();
         action->AddRef();active->link=action;
         if(pStyle->pAction)pStyle->pAction->Release();
         action->AddRef();pStyle->pAction=action;
     }
-    if(!strVariable.IsEmpty())m_ActiveTagList.GetTail()->marker->m_strVariable=strVariable;
+    if(active && !strVariable.IsEmpty())active->marker->m_strVariable=strVariable;
     RememberStyle(m_pCurrentLine->styleList.GetTail());
 }
 void CMUSHclientDoc::MXP_Off(bool completely){
@@ -414,7 +483,7 @@ void CMUSHclientDoc::MXP_On(bool pueblo,bool manual){
     SendToAllPluginCallbacks("OnPluginMXPstart");
     m_bMXP=true;m_iMXPentities=0;m_bPuebloActive=pueblo;
     m_bInParagraph=false;m_bPreMode=false;m_iListMode=eNoList;m_iListCount=0;
-    if(!manual){MXP_mode_change(eMXP_open);customEntities->RemoveAll();}
+    if(!manual){MXP_mode_change(eMXP_open);customEntities->RemoveAll();mxpElements.clear();}
 }
 
 // Display storage boundary. ANSI semantics, styles, palettes and line ownership

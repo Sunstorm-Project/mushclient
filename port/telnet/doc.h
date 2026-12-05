@@ -33,6 +33,7 @@
 #pragma once
 
 #include <string>
+#include <map>
 #include <zlib.h>
 #include <functional>
 #include "../display/display_boundary.h"
@@ -342,6 +343,18 @@ public:
     COLORREF m_iHyperlinkColour=RGB(0,128,255);
     void RestoreMxpStyle(const CActiveTag &);
     bool BuildArgumentList(CArgumentList &,CString);
+    struct MxpArguments : CArgumentList {~MxpArguments(){DELETE_LIST((*this));}};
+    struct MxpAtom {CString name;MxpArguments arguments;};
+    struct MxpElement {
+        bool open=false,command=false;
+        CString variable;
+        MxpArguments attributes;
+        std::vector<std::unique_ptr<MxpAtom>> atoms;
+    };
+    std::map<std::string,std::shared_ptr<MxpElement>> mxpElements;
+    void DefineMxpElement(CString,CString);
+    void ExtendMxpAttributes(CString,CString);
+    void ApplyMxpAtom(const CString &,CArgumentList &,CActiveTag *);
     void OpenMxpFormat(CString,bool);
     bool m_bIgnoreMXPcolourChanges=false;
     std::function<bool(const CString &,COLORREF &)> resolveMxpColour;
