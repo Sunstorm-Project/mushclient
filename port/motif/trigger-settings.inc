@@ -50,22 +50,16 @@ void editTriggerAppearance(Widget owner,TriggerAppearance &value){
         "Custom "+std::to_string(i+1):world->m_strCustomColourName[i].str());
     colours.push_back("Other");auto colour=choice(output,"colour","Output colour",colours,value.colour==SAMECOLOUR?0:value.colour+1);
     auto change=choice(output,"colourChange","Change",{"Text and background","Text only","Background only"},value.change);
-    auto hex=[](COLORREF c){char rgb[8];snprintf(rgb,sizeof rgb,"#%02x%02x%02x",unsigned(c&255),unsigned((c>>8)&255),unsigned((c>>16)&255));return string(rgb);};
-    Widget fore=mapField(output,"otherText","Other text colour (#RRGGBB)",hex(value.foreground));
-    Widget back=mapField(output,"otherBack","Other background colour (#RRGGBB)",hex(value.background));
+    Widget fore=mapField(output,"otherText","Other text colour (#RRGGBB)",formatRgb(value.foreground));
+    Widget back=mapField(output,"otherBack","Other background colour (#RRGGBB)",formatRgb(value.background));
     Widget bold=mapToggle(output,"bold","Make bold",value.style&HILITE);
     Widget italic=mapToggle(output,"italic","Make italic",value.style&BLINK);
     Widget underline=mapToggle(output,"underline","Make underline",value.style&UNDERLINE);
-    auto rgb=[&](Widget field,COLORREF &c){
-        string text=getText(field);
-        if(text.size()!=7||text[0]!='#'||text.find_first_not_of("0123456789abcdefABCDEF",1)!=string::npos)return false;
-        unsigned long n=strtoul(text.c_str()+1,nullptr,16);c=RGB(n>>16,(n>>8)&255,n&255);return true;
-    };
     styleDialog(dialog,"Trigger colours, styles and sound");
     while(dialogAccepted(dialog)){
         COLORREF foreground,background;CString arg=mapValue(clip);char *end=nullptr;long wildcard=strtol(arg,&end,10);
         if(arg.IsEmpty()||*end||wildcard<0||wildcard>10){message(dialog,"Choose a clipboard wildcard from 0 to 10.");continue;}
-        if(!rgb(fore,foreground)||!rgb(back,background)){message(dialog,"Enter the other colours as #RRGGBB.");continue;}
+        if(!parseRgb(fore,foreground)||!parseRgb(back,background)){message(dialog,"Enter the other colours as #RRGGBB.");continue;}
         value.clipboard=wildcard;value.foreground=foreground;value.background=background;
         value.sound=mapValue(sound);value.inactive=XmToggleButtonGetState(inactive);
         value.colour=colour()?colour()-1:SAMECOLOUR;value.change=change();

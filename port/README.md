@@ -429,6 +429,10 @@ trigger path while disconnected. It accepts the original backslash byte
 escapes and includes a picker for ANSI, MXP and Telnet byte sequences.
 The Unicode control inserts the UTF-8 bytes as hexadecimal escapes.
 
+Game > Configure > ANSI Colours and Custom Colours edit the original world
+palettes. Swatches use the output colormap allocator. The world retains
+exact RGB values even if the current display has a limited palette.
+
 Lua `Simulate()` uses the same input path. `GetInfo(123)` reports when a
 callback is handling simulated input, including nested calls. The port
 also returns original `GetInfo` values for connected document properties,

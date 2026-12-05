@@ -399,3 +399,102 @@ void testTrigger(){
 #include "test_trigger_input.inc"
     displaySimulatedInput(std::move(bytes));
 }
+
+void colourSettings(bool custom){
+    if(!world)return;
+    auto &doc=*world;
+    const char *title=custom?"Custom Colours":"ANSI Colours";
+    Widget dialog=mapDialog(shell,custom?"customColours":"ansiColours",title);
+    Widget page=XtVaCreateManagedWidget("palettePage",xmRowColumnWidgetClass,dialog,NULL);
+    Widget groups=XtVaCreateManagedWidget("paletteGroups",xmRowColumnWidgetClass,page,
+        XmNorientation,XmHORIZONTAL,XmNspacing,16,NULL);
+    const char *ansi[]={"Black","Red","Green","Yellow","Blue","Magenta","Cyan","White"};
+    const int count=custom?MAX_CUSTOM:8;
+    struct Row { Widget name=nullptr,first=nullptr,second=nullptr; };
+    Row rows[MAX_CUSTOM];
+    Widget group=nullptr;
+    auto entry=[&](Widget row,const string &name,const string &text,int columns){
+        Widget field=XtVaCreateManagedWidget(name.c_str(),xmTextWidgetClass,row,
+            XmNeditMode,XmSINGLE_LINE_EDIT,XmNcolumns,columns,NULL);
+        inheritFont(field,true);setText(field,text);
+        return field;
+    };
+    auto colourEntry=[&](Widget row,const string &name,COLORREF colour){
+        Widget field=entry(row,name,formatRgb(colour),8);
+        Widget swatch=XtVaCreateManagedWidget("swatch",xmLabelWidgetClass,row,
+            XmNrecomputeSize,False,XmNwidth,18,XmNheight,18,
+            XmNbackground,outputColours->pixel(colour),NULL);
+        setLabel(swatch,"");
+        XtAddCallback(field,XmNvalueChangedCallback,[](Widget field,XtPointer data,XtPointer){
+            auto swatch=static_cast<Widget>(data);
+            OutputColours *colours=nullptr;
+            XtVaGetValues(swatch,XmNuserData,&colours,NULL);
+            COLORREF value;
+            if(parseRgb(field,value))XtVaSetValues(swatch,XmNbackground,colours->pixel(value),NULL);
+        },swatch);
+        XtVaSetValues(swatch,XmNuserData,outputColours.get(),NULL);
+        return field;
+    };
+    for(int i=0;i<count;++i){
+        if(i%8==0){
+            group=XtVaCreateManagedWidget("palette",xmRowColumnWidgetClass,groups,NULL);
+            const char *caption=custom?"Name / Text / Background":"Colour / Normal / Bright";
+            setLabel(XtVaCreateManagedWidget("heading",xmLabelWidgetClass,group,NULL),caption);
+        }
+        Widget row=XtVaCreateManagedWidget("paletteRow",xmRowColumnWidgetClass,group,XmNorientation,XmHORIZONTAL,NULL);
+        const string slot=std::to_string(i+1);
+        if(custom)rows[i].name=entry(row,"name"+slot,
+            encoding(doc.m_strCustomColourName[i].str(),"UTF-8",nl_langinfo(CODESET)),12);
+        else{
+            Widget label=XtVaCreateManagedWidget("ansiName",xmLabelWidgetClass,row,
+                XmNalignment,XmALIGNMENT_BEGINNING,XmNwidth,65,XmNrecomputeSize,False,NULL);
+            setLabel(label,ansi[i]);
+        }
+        rows[i].first=colourEntry(row,"first"+slot,custom?doc.m_customtext[i]:doc.m_normalcolour[i]);
+        rows[i].second=colourEntry(row,"second"+slot,custom?doc.m_customback[i]:doc.m_boldcolour[i]);
+    }
+    Widget mode=custom?mapToggle(page,"paletteMode","Use Custom 16 as the default colour",doc.m_bCustom16isDefaultColour):
+        mapToggle(page,"paletteMode","Use alternative inverse colours",doc.m_bAlternativeInverse);
+    mapButton(page,"defaultPalette","Restore default colours",[&]{
+        COLORREF first[MAX_CUSTOM],second[MAX_CUSTOM];
+        if(custom)mushworld::SetDefaultCustomColours(first,second);
+        else mushworld::SetDefaultAnsiColours(first,second);
+        for(int i=0;i<count;++i){
+            setText(rows[i].first,formatRgb(first[i]));
+            setText(rows[i].second,formatRgb(second[i]));
+        }
+    });
+
+    styleDialog(dialog,title);
+    while(dialogAccepted(dialog)){
+        COLORREF first[MAX_CUSTOM],second[MAX_CUSTOM];
+        bool valid=true;
+        for(int i=0;i<count;++i){
+            if(!parseRgb(rows[i].first,first[i]) || !parseRgb(rows[i].second,second[i])){
+                message(dialog,("Enter both colours in row "+std::to_string(i+1)+" as #RRGGBB.").c_str());
+                valid=false;
+                break;
+            }
+        }
+        if(!valid)continue;
+        bool changedPalette=false;
+        for(int i=0;i<count;++i){
+            COLORREF &before=custom?doc.m_customtext[i]:doc.m_normalcolour[i];
+            COLORREF &after=custom?doc.m_customback[i]:doc.m_boldcolour[i];
+            changedPalette|=before!=first[i] || after!=second[i];
+            before=first[i];after=second[i];
+            if(custom){
+                CString name=mapValue(rows[i].name);
+                changedPalette|=name!=doc.m_strCustomColourName[i];
+                doc.m_strCustomColourName[i]=name;
+            }
+        }
+        doc.SetOption(custom?"custom_16_is_default_colour":"alternative_inverse",XmToggleButtonGetState(mode));
+        if(changedPalette)doc.SetModifiedFlag();
+        prepareOutput();
+        pending=spans(*telnet->m_pCurrentLine);
+        redraw();
+        break;
+    }
+    XtDestroyWidget(dialog);
+}

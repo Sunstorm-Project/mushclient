@@ -604,6 +604,8 @@ public:
 CString CFormat(const char *,...);
 CString TFormat(const char *,...);
 CString ColourToName(COLORREF);
+void SetDefaultAnsiColours(COLORREF *,COLORREF *);
+void SetDefaultCustomColours(COLORREF *,COLORREF *);
 CString FixHTMLString(CString);
 CString FixHTMLMultilineString(CString);
 using ::Replace;
