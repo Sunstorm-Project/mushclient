@@ -60,7 +60,9 @@ bool saveNamedNotepad(Notepad &pad,const string &path,bool remember){
 
 bool confirmNotepadClose(Notepad &pad){
     if(pad.closePromptOpen)return false;
-    if(pad.saveMethod!=Notepad::SaveMethod::discard && pad.modified && XmTextGetLastPosition(pad.editor)>0){
+    const bool query=pad.saveMethod==Notepad::SaveMethod::promptIfModified ||
+        (pad.saveMethod==Notepad::SaveMethod::defaultPolicy && pad.promptByDefault);
+    if(query && pad.modified && XmTextGetLastPosition(pad.editor)>0){
         pad.closePromptOpen=true;
         Widget dialog=mapDialog(pad.shell,"closeNotepad","Save Notepad?");
         setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Save");
@@ -141,7 +143,8 @@ void setNotepadFont(Notepad &pad,const string &name,short size,short style){
     pad.font=font;
 }
 
-void note(const string &title,const string &text,bool replace,bool fresh,bool related=true,bool activate=false){
+void note(const string &title,const string &text,bool replace,bool fresh,bool related=true,bool activate=false,
+          bool promptByDefault=true){
     const auto instance=related?notepadWorldInstance:0;
     Notepad *pad=!fresh && related?findNotepad(title):nullptr;
     if(!pad){
@@ -160,6 +163,7 @@ void note(const string &title,const string &text,bool replace,bool fresh,bool re
         inheritFont(editor,true);
         XtManageChild(editor);
         pad=new Notepad{this,title,editor,window,instance};
+        pad->promptByDefault=promptByDefault;
         notepads.push_back(pad);
         XtAddCallback(window,XmNdestroyCallback,[](Widget,XtPointer data,XtPointer){
             auto *pad=static_cast<Notepad*>(data);

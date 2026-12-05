@@ -216,6 +216,7 @@ struct Notepad {
     string path;
     bool modified=false;
     bool closePromptOpen=false;
+    bool promptByDefault=true;
     bool placed=false;
     std::optional<mushworld::WorldOptions::NotepadPosition> pendingGeometry;
     std::unique_ptr<OutputColours> colours;
@@ -1132,6 +1133,7 @@ public:
         d.OutputOutstandingLines();
     }
     #include "notepad.inc"
+    #include "output-navigation.inc"
     void updateWorldTitleAndAddress(){
         address=world->m_server.IsEmpty()||world->m_server=="0.0.0.0"||world->m_port<=0?"":world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
     }
@@ -1649,7 +1651,7 @@ public:
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
             case ID_REPEAT_LAST_COMMAND:case ID_DISPLAY_CLEAR_COMMAND_HISTORY:case ID_KEYS_NEXTCOMMAND:case ID_KEYS_PREVCOMMAND:enabled=world&&!world->commandView.m_msgList.IsEmpty();break;
             case ID_GAME_RESETALLTIMERS:enabled=world&&!world->m_TimerMap.IsEmpty();break;
-            case ID_INPUT_DISCARDQUEUEDCOMMANDS:enabled=world&&!world->m_QueuedCommandsList.IsEmpty();break;case ID_DISPLAY_FIND:enabled=bool(world);break;case ID_DISPLAY_FINDAGAIN:enabled=world&&!outputFindText.empty();break;case ID_DISPLAY_BOOKMARKSELECTION:case ID_DISPLAY_GOTOBOOKMARK:enabled=world && world->GetLinesInBufferCount()>0;break;case ID_DISPLAY_CLEAR_OUTPUT:enabled=!lines.empty();break;}
+            case ID_INPUT_DISCARDQUEUEDCOMMANDS:enabled=world&&!world->m_QueuedCommandsList.IsEmpty();break;case ID_DISPLAY_GOTOLINE:case ID_DISPLAY_RECALLTEXT:enabled=world&&world->GetLinesInBufferCount()>0;break;case ID_DISPLAY_FIND:enabled=bool(world);break;case ID_DISPLAY_FINDAGAIN:enabled=world&&!outputFindText.empty();break;case ID_DISPLAY_BOOKMARKSELECTION:case ID_DISPLAY_GOTOBOOKMARK:enabled=world && world->GetLinesInBufferCount()>0;break;case ID_DISPLAY_CLEAR_OUTPUT:enabled=!lines.empty();break;}
             for(Widget item:pair.second){XtSetSensitive(item,enabled);if(id==ID_CONNECTION_AUTOCONNECT)XmToggleButtonSetState(item,autoConnect,False);
                 if(id==ID_CONNECTION_RECONNECTONDISCONNECT)XmToggleButtonSetState(item,App.m_bReconnectOnLinkFailure,False);
                 if(id==ID_GAME_WRAPLINES)XmToggleButtonSetState(item,world&&world->m_wrap,False);
@@ -2042,6 +2044,8 @@ public:
             break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
+        case ID_DISPLAY_GOTOLINE:goToLine();break;
+        case ID_DISPLAY_RECALLTEXT:recallOutput();break;
         case ID_DISPLAY_FIND:findOutput();break;case ID_DISPLAY_FINDAGAIN:findOutputAgain();break;
         case ID_DISPLAY_BOOKMARKSELECTION:toggleBookmark();break;case ID_DISPLAY_GOTOBOOKMARK:gotoBookmark();break;
         case ID_TEST_START:scrollBy(-1000000);break;case ID_TEST_END:scrollBy(1000000);break;case ID_TEST_PAGEUP:scrollBy(-visibleRows);break;case ID_TEST_PAGEDOWN:scrollBy(visibleRows);break;case ID_TEST_LINEUP:scrollBy(-1);break;case ID_TEST_LINEDOWN:scrollBy(1);break;

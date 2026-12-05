@@ -14,6 +14,34 @@ CString GetUniqueID() {
 extern UINT iLineLastItemFound;
 namespace mushworld {
 extern UINT iErrorCount;
+
+CString WorldOptions::RecallText(const CString &query, bool bMatchCase, bool bRegexp,
+    bool bCommands, bool bOutput, bool bNotes, long lines, const CString &strRecallLinePreamble){
+    CString strMessage;
+    std::unique_ptr<t_regexp> regexp;
+    if(bRegexp)
+        regexp.reset(mushregexp::regcomp(query,(bMatchCase?0:PCRE_CASELESS)|(m_bUTF_8?PCRE_UTF8:0)));
+    CString strFindString=query;
+    if(!bMatchCase)strFindString.MakeLower();
+
+    const long count=GetLinesInBufferCount();
+    // The original walks back from the tail by the requested number of lines.
+    long index=lines>0 && lines<count ? count-lines : 1;
+    while(index<=count){
+        CString strLine;
+        CTime theTime;
+        int iFlags=0;
+        while(index<=count){
+            const CLine *line=GetOutputLine(index++);
+            strLine+=CString(line->text,line->len);
+            theTime=line->m_theTime;
+            iFlags=line->flags;
+            if(line->hard_return)break;
+        }
+#include "recall_match.inc"
+    }
+    return strMessage;
+}
 CLineList &NativeCommandView::CompletionLines(){return onCompletionLines?*onCompletionLines():document->m_LineList;}
 
 void WorldOptions::LoadError(const char *type,const char *message,UINT line) {

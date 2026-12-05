@@ -261,6 +261,8 @@ public:
         CLine *last=GetOutputLine(count);
         return last?last->m_nLineNumber:0;
     }
+    CString RecallText(const CString &query, bool bMatchCase, bool bRegexp, bool bCommands,
+        bool bOutput, bool bNotes, long lines, const CString &strRecallLinePreamble);
     NativeStringVariant GetLineInfo(long,short);
     NativeStringVariant GetStyleInfo(long,long,short);
     LARGE_INTEGER m_whenWorldStartedHighPrecision;

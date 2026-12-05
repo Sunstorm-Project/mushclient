@@ -33,6 +33,12 @@ helpers=[
 ]
 (out/'helpers.cpp').write_text('#include "platform.h"\n'+'\n'.join(helpers))
 
+# Reuse the original line-type filter, text matching and timestamp decoration.
+(out/'recall_match.inc').write_text(between('doc.cpp',
+    '      // check it was the right sort of line',
+    '      } while (pos);  // end of looping through each line').replace(
+        'regexec (regexp, strSearchLine)', 'mushregexp::regexec (regexp.get(), strSearchLine)'))
+
 # The option schema, field declarations, defaults and value rules come from upstream.
 import re
 options=between('scriptingoptions.cpp','#define O(arg)','long CMUSHclientDoc::GetOptionIndex')
