@@ -355,7 +355,9 @@ public:
         for(const auto &entry:infoFonts)if(entry.second)XFreeFontSet(display,entry.second);
         if(infoGC)XFreeGC(display,infoGC);
         outputColours.reset();
-        if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
+        if(shell)XtDestroyWidget(shell);
+        for(Pixmap image:toolbarPixmaps)XFreePixmap(display,image);
+        if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
     void initialize(int &argc,char **argv) {
         App.m_strMUSHclientFileName=ResolveExecutablePath(argv[0]);
         XtSetLanguageProc(NULL,NULL,NULL);
@@ -371,7 +373,10 @@ public:
     }
     void syncActiveView(Widget pane){
         if(!world)return;
-        if(shellFocused)world->SetUnseenLines(0);
+        if(shellFocused && world->m_new_lines){
+            world->SetUnseenLines(0);
+            refreshPeerToolbarActivity();
+        }
         world->m_pActiveOutputView=shellFocused && pane==draw ? draw : nullptr;
         world->m_pActiveCommandView=shellFocused && pane!=draw ? input : nullptr;
     }
@@ -383,6 +388,7 @@ public:
         XGetWindowAttributes(display,XtWindow(draw),&outputAttributes);
         miniDrawing=std::make_unique<XMiniDrawing>(display,XtWindow(draw));
         outputColours.reset(new OutputColours(display,outputAttributes));
+        loadToolbarIcons();
         XtAddEventHandler(shell,FocusChangeMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
             if(event->xfocus.detail==NotifyInferior || event->xfocus.mode!=NotifyNormal)return;
             auto *client=static_cast<Client*>(data);
@@ -678,8 +684,11 @@ public:
         } dispatch(*this);
         bool hard=line->hard_return;if(hard)pending.clear();unsigned flags=line->flags;lines.push_back(std::move(line));
         if(world && !shellFocused){
-            if(world->m_new_lines++==0 && !world->m_new_activity_sound.IsEmpty() && world->m_new_activity_sound!=NOSOUNDLIT)
-                world->PlaySoundFile(world->m_new_activity_sound);
+            if(world->m_new_lines++==0){
+                refreshPeerToolbarActivity();
+                if(!world->m_new_activity_sound.IsEmpty() && world->m_new_activity_sound!=NOSOUNDLIT)
+                    world->PlaySoundFile(world->m_new_activity_sound);
+            }
         }
         if(!hard||!world||(flags&(USER_INPUT|HORIZ_RULE)))return;
         size_t end=lines.size(),begin=end-1;
@@ -1495,7 +1504,7 @@ public:
         for(auto &download:mediaDownloads)download.cancel();
         if(connectedAt){connectionDuration+=activitySeconds()-connectedAt;connectedAt=0;}
         tls.reset();tlsContext.reset();tlsHost.clear();tlsRetry=TlsRetry::none;tlsWriteLength=0;bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
-        if(status){setLabel(fields[0],"Ready");if(had&&world&&world->m_bShowConnectDisconnect)append("--- disconnected ---");refreshMenus();}if(wasConnected){if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
+        if(status){setLabel(fields[0],"Ready");if(had&&world&&world->m_bShowConnectDisconnect)append("--- disconnected ---");refreshMenus();}if(wasConnected){refreshPeerToolbarActivity();if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
     void connectTo(const string &endpoint){auto &d=document();
         d.m_bDisconnectOK=true; // An unsuccessful connection attempt ends the retry.
         size_t colon=endpoint.rfind(':');string host=endpoint.substr(0,colon),port=colon==string::npos?"23":endpoint.substr(colon+1);char *end=nullptr;long number=strtol(port.c_str(),&end,10);
@@ -1688,7 +1697,7 @@ public:
             if(epoch!=generation)return;
         }
         if(telnet->m_bNAWS)telnet->Send_IAC_WILL(TELOPT_NAWS);
-        watchRead();refreshMenus();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");world->SendToAllPluginCallbacks("OnPluginConnect");}
+        watchRead();refreshMenus();refreshPeerToolbarActivity();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");world->SendToAllPluginCallbacks("OnPluginConnect");}
     void watchWrite(){if(!writeWatch&&fd>=0)writeWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputWriteMask),writeReady,this);}
     static void writeReady(XtPointer p,int*,XtInputId*){auto *a=static_cast<Client*>(p);
         if(a->tls && a->connecting){a->advanceTls();return;}

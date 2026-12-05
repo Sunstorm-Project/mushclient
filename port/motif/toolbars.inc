@@ -56,7 +56,7 @@ void refreshToolbarActions(){
     const bool canFind=world && !outputFindText.empty();
     XtSetSensitive(toolbarForward,canFind);
     XtSetSensitive(toolbarBackward,canFind);
-    for(unsigned i=0;i<worldButtons.size();++i)XtSetSensitive(worldButtons[i],toolbarWorld(i)!=nullptr);
+    updateToolbarActivity();
 }
 
 void updateToolbarVisibility(){
@@ -79,6 +79,21 @@ void toggleToolbar(unsigned index){
     auto update=[](Client &client){client.updateToolbarVisibility();client.refreshMenus();};
     if(windows)for(auto &entry:windows->clients)update(*entry);
     else update(*this);
+}
+
+void toolbarStatusHint(Widget button){
+    XtAddEventHandler(button,EnterWindowMask|LeaveWindowMask,False,[](Widget w,XtPointer data,XEvent *event,Boolean*){
+        auto &client=*static_cast<Client*>(data);
+        if(event->type==LeaveNotify){setLabel(client.fields[3],"");return;}
+        XmString labelText=nullptr;
+        XtVaGetValues(w,XmNlabelString,&labelText,NULL);
+        char *text=nullptr;
+        if(labelText && XmStringGetLtoR(labelText,XmFONTLIST_DEFAULT_TAG,&text)){
+            setLabel(client.fields[3],text);
+            XtFree(text);
+        }
+        if(labelText)XmStringFree(labelText);
+    },this);
 }
 
 void buildToolbars(){
@@ -140,4 +155,97 @@ void buildToolbars(){
             XmProcessTraversal(target->input,XmTRAVERSE_CURRENT);
         });
     }
+}
+
+std::vector<Pixmap> toolbarPixmaps;
+std::array<Pixmap,30> activityPixmaps{};
+std::array<Pixmap,10> currentActivityPixmaps{};
+
+Pixmap toolbarPixmap(Widget button,const unsigned char *tile,const COLORREF *colours,unsigned background){
+    Pixel paper,ink,topShadow,bottomShadow;
+    XtVaGetValues(button,XmNbackground,&paper,XmNforeground,&ink,
+        XmNtopShadowColor,&topShadow,XmNbottomShadowColor,&bottomShadow,NULL);
+    const Window drawable=XtWindow(shell);
+    const Pixmap image=XCreatePixmap(display,drawable,16,15,DefaultDepthOfScreen(XtScreen(shell)));
+    GC paint=XCreateGC(display,image,0,nullptr);
+    XSetForeground(display,paint,paper);
+    XFillRectangle(display,image,paint,0,0,16,15);
+    XPoint points[16][240];
+    int counts[16]{};
+    for(short y=0;y<15;++y){
+        for(short x=0;x<16;++x){
+            const unsigned byte=tile[y*8+x/2];
+            const unsigned index=x%2?byte&15:byte>>4;
+            if(index!=background)points[index][counts[index]++]={x,y};
+        }
+    }
+    for(unsigned i=0;i<16;++i){
+        if(!counts[i])continue;
+        Pixel pixel;
+        if(colours[i]==RGB(0,0,0))pixel=ink;
+        else if(colours[i]==RGB(128,128,128))pixel=bottomShadow;
+        else if(colours[i]==RGB(255,255,255))pixel=topShadow;
+        else pixel=outputColours->pixel(colours[i]);
+        XSetForeground(display,paint,pixel);
+        XDrawPoints(display,image,paint,points[i],counts[i],CoordModeOrigin);
+    }
+    XFreeGC(display,paint);
+    toolbarPixmaps.push_back(image);
+    return image;
+}
+
+void assignToolbarPixmap(Widget button,Pixmap image){
+    XtVaSetValues(button,XmNlabelType,XmPIXMAP,XmNlabelPixmap,image,NULL);
+    if(XmIsToggleButton(button))XtVaSetValues(button,XmNselectPixmap,image,NULL);
+}
+
+void loadToolbarIcons(){
+#include "toolbar_icons.inc"
+    auto loadRow=[&](Widget row,const unsigned char (*tiles)[120],const COLORREF *colours,
+                     unsigned background,unsigned length){
+        WidgetList children=nullptr;
+        Cardinal count=0;
+        XtVaGetValues(row,XmNchildren,&children,XmNnumChildren,&count,NULL);
+        if(count!=length)return;
+        for(unsigned i=0;i<count;++i){
+            assignToolbarPixmap(children[i],toolbarPixmap(children[i],tiles[i],colours,background));
+            toolbarStatusHint(children[i]);
+        }
+    };
+    loadRow(toolbarRows[0],toolbar1Tiles,toolbar1Colours,toolbar1Background,10);
+    loadRow(XtNameToWidget(toolbarRows[1],"*worldSettingsToolbar"),game_tooTiles,
+        game_tooColours,game_tooBackground,10);
+    loadRow(XtNameToWidget(toolbarRows[1],"*worldActionsToolbar"),game_tooTiles+10,
+        game_tooColours,game_tooBackground,9);
+    for(unsigned i=0;i<activityPixmaps.size();++i)
+        activityPixmaps[i]=toolbarPixmap(worldButtons[i%10],activity_toolbarTiles[i],
+            activity_toolbarColours,activity_toolbarBackground);
+    for(Widget button:worldButtons)toolbarStatusHint(button);
+    updateToolbarActivity();
+}
+
+void updateToolbarActivity(){
+    for(unsigned i=0;i<worldButtons.size();++i){
+        Widget button=worldButtons[i];
+        if(!button)continue;
+        const auto *target=toolbarWorld(i);
+        XtSetSensitive(button,target!=nullptr);
+        unsigned offset=0;
+        if(target){
+            if(target->world->m_iConnectPhase!=mushworld::eConnectConnectedToMud || !target->world->m_pSocket)
+                offset=20;
+            else if(target->world->m_new_lines)offset=10;
+        }
+        const Pixmap image=activityPixmaps[i+offset];
+        if(image && image!=currentActivityPixmaps[i]){
+            currentActivityPixmaps[i]=image;
+            assignToolbarPixmap(button,image);
+        }
+    }
+}
+
+void refreshPeerToolbarActivity(){
+    if(windows){
+        for(auto &peer:windows->clients)peer->updateToolbarActivity();
+    }else updateToolbarActivity();
 }

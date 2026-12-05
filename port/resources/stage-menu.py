@@ -2,6 +2,7 @@
 """Stage the original menu, script function table, and tips for the native shell."""
 import hashlib
 import json
+import struct
 from pathlib import Path
 import re,sys
 source=Path(__file__).with_name('world-menu.rc').read_text()
@@ -54,3 +55,27 @@ tips_output = [
     '};',
 ]
 (out.parent / 'tips.inc').write_text('\n'.join(tips_output) + '\n')
+
+# The resource strips are bottom-up, 16x15 tiles with a 16-entry BMP palette.
+icons = []
+for name, count, background in [('toolbar1', 10, 7), ('game_too', 19, 7), ('activity_toolbar', 30, 4)]:
+    bitmap = Path(__file__).with_name(name + '.bmp').read_bytes()
+    offset, = struct.unpack_from('<I', bitmap, 10)
+    header, width, height, planes, bits, compression = struct.unpack_from('<IiiHHI', bitmap, 14)
+    if (bitmap[:2], header, width, height, planes, bits, compression, offset, len(bitmap)) != (
+            b'BM', 40, count * 16, 15, 1, 4, 0, 118, 118 + count * 120):
+        raise ValueError('Unexpected toolbar bitmap format: ' + name)
+    palette = [int.from_bytes(bitmap[i:i+3][::-1], 'little') for i in range(54, offset, 4)]
+    tiles = [
+        b''.join(bitmap[offset + (row * count + tile) * 8:offset + (row * count + tile + 1) * 8]
+                 for row in reversed(range(15)))
+        for tile in range(count)
+    ]
+    icons.extend([
+        f'static constexpr unsigned {name}Background = {background};',
+        f'static constexpr COLORREF {name}Colours[] = {{' + ', '.join(hex(c) for c in palette) + '};',
+        f'static constexpr unsigned char {name}Tiles[][120] = {{',
+        *('    {' + ','.join(hex(b) for b in tile) + '},' for tile in tiles),
+        '};',
+    ])
+(out.parent / 'toolbar_icons.inc').write_text('\n'.join(icons) + '\n')

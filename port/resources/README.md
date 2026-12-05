@@ -33,5 +33,12 @@ Solaris passes the absolute path as one argument to the executable named by
 
 The native File, World and Activity toolbars follow the button order in
 `IDR_MAINFRAME`, `IDR_GAME_TOOLBAR` and `IDR_ACTIVITY_TOOLBAR` from the same
-pinned resource. The CDE port uses Motif text buttons in a fixed top dock.
-The View menu saves each toolbar's visibility across launches.
+pinned resource. The View menu saves each toolbar's visibility across launches.
+The original bitmap strips are used in a fixed top dock.
+
+- `toolbar1.bmp` Git blob `fb166ccb3c299f26d1fd1f59c07a4ee2a74b5571`
+- `game_too.bmp` Git blob `74152cf3cb31a81630150bc01a882b8d9b0fc904`
+- `activity_toolbar.bmp` Git blob `4b4b31465fc1cd3686fc079c57de4549645bce33`
+
+Motif supplies the toolbar background and bevel colors. The remaining icon
+colors use the existing X11 colormap adapter, including on 8-bit displays.
