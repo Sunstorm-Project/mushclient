@@ -68,10 +68,10 @@ XFontSet infoFont(const InfoBarModel::Style &style){
 void paintInfoBar(){
     if(!XtIsRealized(infoWidget) || !outputColours || !normal)return;
     const auto &model=infoModel();
-    struct Segment {string text;XFontSet font;Pixel colour;short flags;};
+    struct Segment {string text;XFontSet font;Pixel colour;short flags;int width=0;};
     struct Row {
         std::vector<Segment> segments;
-        int above=0,below=0;
+        int above=0,below=0,width=0;
         void include(XFontSet font){
             const auto &extents=XExtentsOfFontSet(font)->max_logical_extent;
             above=std::max(above,int(-extents.y));
@@ -82,28 +82,82 @@ void paintInfoBar(){
     std::vector<Row> rows(1);
     rows.back().include(normal);
     Pixel foreground=0,background=0;
-    XtVaGetValues(infoWidget,XmNforeground,&foreground,XmNbackground,&background,NULL);
+    Dimension height,width;
+    XtVaGetValues(infoWidget,XmNforeground,&foreground,XmNbackground,&background,
+        XmNheight,&height,XmNwidth,&width,NULL);
+    const int available=std::max(1,int(width)-8);
+    infoPaintWidth=width;
     if(model.background)background=outputColours->pixel(*model.background);
+    auto lineBreak=[&]{
+        rows.emplace_back();
+        rows.back().include(normal);
+    };
+    auto append=[&](Segment segment){
+        auto &row=rows.back();
+        row.include(segment.font);
+        row.width+=segment.width;
+        if(!row.segments.empty()){
+            auto &last=row.segments.back();
+            if(last.font==segment.font && last.colour==segment.colour && last.flags==segment.flags){
+                last.text+=segment.text;
+                last.width+=segment.width;
+                return;
+            }
+        }
+        row.segments.push_back(std::move(segment));
+    };
+    std::vector<Segment> word;
+    int wordWidth=0;
+    auto flushWord=[&]{
+        if(word.empty())return;
+        if(rows.back().width && rows.back().width+wordWidth>available)lineBreak();
+        for(auto &segment:word){
+            if(rows.back().width+segment.width<=available){
+                append(std::move(segment));
+                continue;
+            }
+            // A single word may exceed the window. Split only at complete locale characters.
+            std::mbstate_t state{};
+            for(size_t offset=0;offset<segment.text.size();){
+                const char *begin=segment.text.data()+offset;
+                size_t bytes=std::mbrlen(begin,segment.text.size()-offset,&state);
+                if(bytes==size_t(-1) || bytes==size_t(-2) || !bytes){state={};bytes=1;}
+                const int extent=XmbTextEscapement(segment.font,begin,bytes);
+                if(rows.back().width && rows.back().width+extent>available)lineBreak();
+                append({string(begin,bytes),segment.font,segment.colour,segment.flags,extent});
+                offset+=bytes;
+            }
+        }
+        word.clear();
+        wordWidth=0;
+    };
     for(const auto &run:model.runs){
         auto font=infoFont(run.style);
-        Pixel colour=run.style.colour?outputColours->pixel(*run.style.colour):foreground;
-        size_t start=0;
-        while(start<run.text.size()){
-            const auto end=run.text.find('\n',start);
-            string text=run.text.substr(start,end==string::npos?end:end-start);
-            if(!text.empty() && text.back()=='\r')text.pop_back();
-            if(!text.empty()){
-                rows.back().include(font);
-                rows.back().segments.push_back({encoding(text,"UTF-8",nl_langinfo(CODESET)),font,colour,run.style.flags});
+        const Pixel colour=run.style.colour?outputColours->pixel(*run.style.colour):foreground;
+        for(size_t start=0;start<run.text.size();){
+            const auto end=run.text.find_first_of(" \t\r\n",start);
+            if(end!=start){
+                const size_t length=end==string::npos?end:end-start;
+                auto text=encoding(run.text.substr(start,length),"UTF-8",nl_langinfo(CODESET));
+                const int extent=XmbTextEscapement(font,text.data(),text.size());
+                wordWidth+=extent;
+                word.push_back({std::move(text),font,colour,run.style.flags,extent});
             }
             if(end==string::npos)break;
-            rows.emplace_back();
-            rows.back().include(normal);
+            const char delimiter=run.text[end];
             start=end+1;
+            if(delimiter=='\r')continue;
+            flushWord();
+            if(delimiter=='\n')lineBreak();
+            else{
+                string spaces(delimiter=='\t'?4:1,' ');
+                const int extent=XmbTextEscapement(font,spaces.data(),spaces.size());
+                if(rows.back().width+extent<=available)
+                    append({std::move(spaces),font,colour,run.style.flags,extent});
+            }
         }
     }
-    Dimension height;
-    XtVaGetValues(infoWidget,XmNheight,&height,NULL);
+    flushWord();
     size_t first=rows.size()-1;
     int used=rows[first].height()+6;
     while(first>0 && used+rows[first-1].height()<=100)used+=rows[--first].height();
@@ -120,7 +174,7 @@ void paintInfoBar(){
         for(const auto &run:rows[row].segments){
             XSetForeground(display,infoGC,run.colour);
             XmbDrawString(display,window,run.font,infoGC,x,y,run.text.data(),run.text.size());
-            const int width=XmbTextEscapement(run.font,run.text.data(),run.text.size());
+            const int width=run.width;
             if(run.flags&4)XDrawLine(display,window,infoGC,x,y+1,x+width,y+1);
             if(run.flags&8)XDrawLine(display,window,infoGC,x,y-rows[row].above/3,x+width,y-rows[row].above/3);
             x+=width;

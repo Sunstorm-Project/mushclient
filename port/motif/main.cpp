@@ -265,6 +265,7 @@ public:
     XtAppContext context=nullptr;Widget shell=nullptr,form=nullptr,menuBar=nullptr,paned=nullptr,input=nullptr,draw=nullptr,bar=nullptr,status=nullptr;
     Widget infoWidget=nullptr;
     GC infoGC=nullptr;
+    Dimension infoPaintWidth=0;
     InfoBarModel localInfoBar;
     std::map<std::tuple<string,short,short>,XFontSet> infoFonts;
     Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr,italic=nullptr,boldItalic=nullptr;
@@ -479,6 +480,12 @@ public:
             XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
         XtAddCallback(infoWidget,XmNexposeCallback,[](Widget,XtPointer data,XtPointer){
             static_cast<Client*>(data)->paintInfoBar();
+        },this);
+        XtAddCallback(infoWidget,XmNresizeCallback,[](Widget widget,XtPointer data,XtPointer){
+            auto *client=static_cast<Client*>(data);
+            Dimension width;
+            XtVaGetValues(widget,XmNwidth,&width,NULL);
+            if(width!=client->infoPaintWidth)client->paintInfoBar();
         },this);
         paned=XtVaCreateManagedWidget("panes",xmPanedWindowWidgetClass,form,XmNtopAttachment,XmATTACH_WIDGET,XmNtopWidget,menuBar,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
         Widget outputForm=XtVaCreateManagedWidget("output",xmFormWidgetClass,paned,XmNpaneMinimum,150,NULL);
