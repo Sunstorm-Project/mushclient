@@ -49,6 +49,7 @@ bool saveWorld(const string &path){
         writeArchive(target,archive.str(),exists,previous);
         worldPath=absolute.str();
         world->m_nativePathName=absolute;
+        rememberRecentWorld(target);
         world->m_bVariablesChanged=false;
         world->SetModifiedFlag(FALSE);
         refreshMenus();

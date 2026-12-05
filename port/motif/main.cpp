@@ -371,7 +371,8 @@ public:
                 Widget button=XtVaCreateManagedWidget("menu",xmCascadeButtonWidgetClass,parent,XmNlabelString,str,XmNsubMenuId,pane,XmNmnemonic,mnemonic,NULL);XmStringFree(str);inheritFont(button);
                 XtAddCallback(button,XmNcascadingCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->refreshMenus();},this);
                 if(title=="Help")XtVaSetValues(menuBar,XmNmenuHelpWidget,button,NULL);
-            }else if(entry.kind==mushmenu::Separator)XtVaCreateManagedWidget("separator",xmSeparatorGadgetClass,parent,NULL);
+            }else if(entry.command==mushmenu::ID_FILE_MRU_FILE1)buildRecentWorlds(parent);
+            else if(entry.kind==mushmenu::Separator)XtVaCreateManagedWidget("separator",xmSeparatorGadgetClass,parent,NULL);
             else {string raw=entry.caption,key;size_t tab=raw.find('\t');if(tab!=string::npos){key=raw.substr(tab+1);raw.resize(tab);}KeySym mnemonic=0;string title=caption(raw,&mnemonic);XmString str=label(title);
                 Widget item=XtVaCreateManagedWidget("command",entry.kind==mushmenu::Toggle?xmToggleButtonWidgetClass:xmPushButtonWidgetClass,parent,XmNlabelString,str,XmNmnemonic,mnemonic,NULL);XmStringFree(str);inheritFont(item);
                 if(!key.empty()){string acc=accelerator(key);XmString text=label(key);if(!acc.empty())XtVaSetValues(item,XmNaccelerator,acc.c_str(),XmNacceleratorText,text,NULL);XmStringFree(text);}
@@ -1053,7 +1054,9 @@ public:
                 // world-open callback can make any user-visible edits.
                 next->SetModifiedFlag(FALSE);
             }
+            const string absolute=next->m_nativePathName.str();
             startWorld(std::move(next),path,false);
+            rememberRecentWorld(absolute);
             return true;
         }catch(CException *e){string text=e->what();if(next)for(const auto &error:next->errors)text+="\n"+error;message(errorParent?errorParent:shell,text);e->Delete();}catch(const std::exception &e){message(errorParent?errorParent:shell,e.what());}return false;
     }
@@ -1514,7 +1517,7 @@ public:
             world->m_iConnectPhase==mushworld::eConnectConnectedToMud;
     }
     bool canPaste(){if(!XtIsRealized(shell))return false;unsigned long size=0;return XmClipboardInquireLength(display,XtWindow(shell),const_cast<char*>("STRING"),&size)==XmClipboardSuccess&&size>0;}
-    void refreshMenus(){using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;
+    void refreshMenus(){refreshRecentWorlds();using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;
         for(const auto &pair:menuItems){bool enabled=false;int id=pair.first;
             switch(id){case ID_FILE_NEW:case ID_FILE_OPEN:case ID_FILE_PREFERENCES:case ID_APP_EXIT:case ID_APP_ABOUT:case ID_CONNECTION_QUICK_CONNECT:case ID_CONNECTION_AUTOCONNECT:case ID_CONNECTION_RECONNECTONDISCONNECT:case ID_KEYS_ACTIVATECOMMANDVIEW:case ID_VIEW_STATUS_BAR:case ID_VIEW_FULLSCREENMODE:case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:case ID_WINDOW_MAXIMIZE:case ID_WINDOW_RESTORE:case ID_TEST_START:case ID_TEST_END:case ID_TEST_PAGEUP:case ID_TEST_PAGEDOWN:case ID_TEST_LINEUP:case ID_TEST_LINEDOWN:case ID_DISPLAY_NOCOMMANDECHO:enabled=true;break;
             case ID_GAME_WRAPLINES:case ID_DISPLAY_FREEZEOUTPUT:enabled=world!=nullptr;break;

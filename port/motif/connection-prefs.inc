@@ -55,6 +55,7 @@ void loadConnectionPreferences() {
             }
         }
         sqlite3_finalize(stmt);
+        loadRecentWorlds(db);
     }
     sqlite3_close(db);
 }
@@ -97,4 +98,89 @@ std::vector<string> startupPaths() const{
         start=end+1;
     }
     return paths;
+}
+
+static constexpr size_t recentWorldLimit=10; // Original LoadStdProfileSettings limit.
+inline static std::vector<string> recentWorlds;
+inline static unsigned long recentWorldRevision=0;
+Widget recentWorldItems[recentWorldLimit]{};
+unsigned long renderedRecentWorldRevision=~0UL;
+
+void loadRecentWorlds(sqlite3 *db){
+    sqlite3_stmt *stmt=nullptr;
+    if(sqlite3_prepare_v2(db,"SELECT path FROM recent_worlds ORDER BY sequence DESC LIMIT 10",
+                           -1,&stmt,nullptr)!=SQLITE_OK)return;
+    std::vector<string> paths;
+    while(sqlite3_step(stmt)==SQLITE_ROW){
+        const auto *path=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
+        if(path&&*path)paths.emplace_back(path);
+    }
+    sqlite3_finalize(stmt);
+    if(paths!=recentWorlds){
+        recentWorlds=std::move(paths);
+        ++recentWorldRevision;
+    }
+}
+
+void rememberRecentWorld(const string &path){
+    if(path.empty() || (!recentWorlds.empty() && recentWorlds.front()==path))return;
+    recentWorlds.erase(std::remove(recentWorlds.begin(),recentWorlds.end(),path),recentWorlds.end());
+    recentWorlds.insert(recentWorlds.begin(),path);
+    if(recentWorlds.size()>recentWorldLimit)recentWorlds.resize(recentWorldLimit);
+    ++recentWorldRevision;
+
+    sqlite3 *db=nullptr;
+    int rc=sqlite3_open(preferencesPath.c_str(),&db);
+    if(rc==SQLITE_OK){
+        sqlite3_busy_timeout(db,2000);
+        rc=sqlite3_exec(db,"BEGIN IMMEDIATE;"
+            "CREATE TABLE IF NOT EXISTS recent_worlds (sequence INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE);",
+            nullptr,nullptr,nullptr);
+    }
+    sqlite3_stmt *stmt=nullptr;
+    if(rc==SQLITE_OK)rc=sqlite3_prepare_v2(db,"INSERT OR REPLACE INTO recent_worlds(path) VALUES(?)",-1,&stmt,nullptr);
+    if(rc==SQLITE_OK)rc=sqlite3_bind_text(stmt,1,path.c_str(),-1,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK)rc=sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if(rc==SQLITE_DONE)rc=sqlite3_exec(db,
+        "DELETE FROM recent_worlds WHERE sequence NOT IN"
+        " (SELECT sequence FROM recent_worlds ORDER BY sequence DESC LIMIT 10);COMMIT;",
+        nullptr,nullptr,nullptr);
+    if(rc==SQLITE_OK)loadRecentWorlds(db);
+    sqlite3_close(db); // Roll back any incomplete transaction. Keep the session list usable.
+}
+
+void refreshRecentWorlds(){
+    if(renderedRecentWorldRevision==recentWorldRevision)return;
+    renderedRecentWorldRevision=recentWorldRevision;
+    for(size_t i=0;i<recentWorldLimit;++i){
+        Widget item=recentWorldItems[i];
+        if(!item)continue;
+        if(i<recentWorlds.size()){
+            const string &path=recentWorlds[i];
+            const string caption=std::to_string(i+1)+" "+encoding(path,"UTF-8",nl_langinfo(CODESET));
+            setLabel(item,caption);
+            XtSetSensitive(item,True);
+            XtManageChild(item);
+        }else if(i==0){
+            setLabel(item,"Recent File");
+            XtSetSensitive(item,False);
+            XtManageChild(item);
+        }else XtUnmanageChild(item);
+    }
+}
+
+void buildRecentWorlds(Widget parent){
+    for(size_t i=0;i<recentWorldLimit;++i){
+        Widget item=mapButton(parent,"recentWorld","",[this,i]{
+            if(i>=recentWorlds.size())return;
+            const string path=recentWorlds[i];
+            if(windows)windows->openWorld(*this,path);
+            else open(path);
+        });
+        XtVaSetValues(item,XmNmnemonic,KeySym(i==9?XK_0:XK_1+i),NULL);
+        inheritFont(item);
+        recentWorldItems[i]=item;
+    }
+    refreshRecentWorlds();
 }

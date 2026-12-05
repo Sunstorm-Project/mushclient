@@ -398,6 +398,9 @@ A ten-second connection deadline preserves the previous shell behavior.
 File > Import imports selected world sections from a file or the X clipboard
 using the original XML loader. Import leaves plugin installation to File >
 Plugins.
+The File menu keeps the ten most recently opened or saved world files in
+the preferences database. Choosing one reopens it through the same lookup
+used by File > Open.
 
 The native client can open `.mcl` worlds through File/Open or a positional world
 filename, import original world settings plus alias/trigger definitions, and

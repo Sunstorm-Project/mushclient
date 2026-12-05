@@ -21,6 +21,7 @@ Client *WorldWindows::openWorld(Client &from,const string &path){
             if(c.running && c.world && stat(c.world->m_nativePathName,&existing)==0 &&
                wanted.st_dev==existing.st_dev && wanted.st_ino==existing.st_ino){
                 XMapRaised(c.display,XtWindow(c.shell));
+                c.rememberRecentWorld(c.world->m_nativePathName.str());
                 return &c;
             }
         }
