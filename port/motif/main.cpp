@@ -1336,7 +1336,7 @@ public:
             case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
             case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
-            case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
             case ID_REPEAT_LAST_COMMAND:case ID_DISPLAY_CLEAR_COMMAND_HISTORY:case ID_KEYS_NEXTCOMMAND:case ID_KEYS_PREVCOMMAND:enabled=world&&!world->commandView.m_msgList.IsEmpty();break;
@@ -1719,7 +1719,7 @@ public:
             break;
         case ID_REPEAT_LAST_WORD:document().commandView.OnRepeatLastWord();break;
         case ID_KEYS_NEXTCOMMAND:document().commandView.OnKeysNextcommand();break;case ID_KEYS_PREVCOMMAND:document().commandView.OnKeysPrevcommand();break;
-        case ID_FILE_PRINT_WORLD:printOutputDialog();break;
+        case ID_GAME_CONFIGURE_PRINTING:printingSettings();break;case ID_FILE_PRINT_WORLD:printOutputDialog();break;
         case ID_FILE_SAVESELECTION:saveSelectionDialog();break;
         case ID_EDIT_CUT:XmTextCut(input,time);break;case ID_EDIT_COPY:
             if(canCopyOutput()){

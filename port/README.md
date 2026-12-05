@@ -129,7 +129,9 @@ World XML also imports and serializes original macro names/types, keypad
 bindings and print-style masks. The native client loads these sections, and
 the world regression compares every stored entry after roundtrip. This restores
 their file representation. The native client executes macros and keypad bindings.
-Printing remains pending. File > Save World Details and Save World Details As
+World Printing edits the saved ANSI print styles. File > Print sends a
+PostScript job to Solaris lp or saves it to a file.
+File > Save World Details and Save World Details As
 run the world and plugin callbacks, then use the original document serializer.
 The Solaris writer closes a temporary file in the destination directory before
 renaming it over the destination. Native `CArchive` file I/O and the original

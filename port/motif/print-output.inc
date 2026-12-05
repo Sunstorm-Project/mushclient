@@ -111,3 +111,52 @@ void printOutputDialog(){
     }
     XtDestroyWidget(dialog);
 }
+
+void printingSettings(){
+    if(!world)return;
+    Widget dialog=mapDialog(shell,"printingSettings","World Printing");
+    Widget box=XtVaCreateManagedWidget("styles",xmRowColumnWidgetClass,dialog,NULL);
+    constexpr const char *colours[]={"Black","Red","Green","Yellow","Blue","Magenta","Cyan","White"};
+    constexpr const char *labels[]={"Bold","Italic","Underline"};
+    constexpr int bits[]={FONT_BOLD,FONT_ITALIC,FONT_UNDERLINE};
+    Widget toggles[8][2][3]{};
+    auto heading=[](Widget parent,const char *text,int width){
+        Widget labelWidget=XtVaCreateManagedWidget("heading",xmLabelWidgetClass,parent,
+            XmNwidth,width,XmNrecomputeSize,False,XmNalignment,XmALIGNMENT_BEGINNING,NULL);
+        setLabel(labelWidget,text);
+    };
+    Widget headers=XtVaCreateManagedWidget("columns",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+    heading(headers,"ANSI colour",86);
+    heading(headers,"Normal intensity",240);
+    heading(headers,"Bold intensity",240);
+    for(size_t colour=0;colour<8;++colour){
+        Widget row=XtVaCreateManagedWidget("colour",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+        heading(row,colours[colour],86);
+        for(size_t intensity=0;intensity<2;++intensity){
+            Widget styles=XtVaCreateManagedWidget("intensity",xmRowColumnWidgetClass,row,XmNorientation,XmHORIZONTAL,NULL);
+            const int flags=intensity?world->m_nBoldPrintStyle[colour]:world->m_nNormalPrintStyle[colour];
+            for(size_t style=0;style<3;++style){
+                const auto name="printStyle"+std::to_string(colour)+"_"+std::to_string(intensity)+"_"+std::to_string(style);
+                toggles[colour][intensity][style]=mapToggle(styles,name.c_str(),labels[style],(flags&bits[style])!=0);
+            }
+        }
+    }
+    styleDialog(dialog,"World Printing");
+    const auto *document=world.get();
+    const bool accepted=dialogAccepted(dialog);
+    if(accepted && world.get()==document){
+        bool changed=false;
+        for(size_t colour=0;colour<8;++colour){
+            for(size_t intensity=0;intensity<2;++intensity){
+                auto &flags=intensity?world->m_nBoldPrintStyle[colour]:world->m_nNormalPrintStyle[colour];
+                int value=0;
+                for(size_t style=0;style<3;++style)
+                    if(XmToggleButtonGetState(toggles[colour][intensity][style]))value|=bits[style];
+                changed|=flags!=value;
+                flags=value;
+            }
+        }
+        if(changed)world->SetModifiedFlag();
+    }
+    XtDestroyWidget(dialog);
+}
