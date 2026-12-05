@@ -379,6 +379,7 @@ command_methods+=between('scripting/methods/methods_commands.cpp','BOOL CMUSHcli
 command_methods+=between('scripting/methods/methods_commands.cpp','VARIANT CMUSHclientDoc::GetQueue()', '}   // end of CMUSHclientDoc::GetQueue')+'}\n'
 command_methods+=between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::SetCommandSelection(', '}  // end of CMUSHclientDoc::SetCommandSelection')+'}  // end of CMUSHclientDoc::SetCommandSelection\n'
 command_methods+=between('scripting/methods/methods_sending.cpp','void CMUSHclientDoc::AddToCommandHistory (','long CMUSHclientDoc::LogSend(')
+command_methods+=between('scripting/methods/methods_sending.cpp','long CMUSHclientDoc::LogSend(', '}   // end of CMUSHclientDoc::LogSend')+'}\n'
 completion_name=between('mxp/mxputils.cpp','bool IsValidName (','  // finds an action')
 completion_name=completion_name.replace('isalpha (*p)', 'isalpha (static_cast<unsigned char>(*p))')
 completion_name=completion_name.replace('isalnum (*p)', 'isalnum (static_cast<unsigned char>(*p))')
@@ -488,6 +489,9 @@ view_methods=view_methods.replace('CSendView::','NativeCommandView::').replace('
 world_lists=between('scripting/methods/methods_worlds.cpp','VARIANT CMUSHclientDoc::GetWorldList()', 'LPDISPATCH CMUSHclientDoc::GetWorldById(')
 chunks += ['#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+world_lists+'\n#undef COleVariant\n#undef COleSafeArray\n']
 chunks += ['#include <cassert>\n#define BSTR CString\n#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+command_methods+'\n'+view_methods+'\n#undef COleVariant\n#undef COleSafeArray\n#undef BSTR\n']
+option_queries=between('scripting/methods/methods_defaults.cpp','VARIANT CMUSHclientDoc::GetLoadedValue(', 'void CMUSHclientDoc::OnFileReloaddefaults()')
+option_queries+=between('scriptingoptions.cpp','VARIANT CMUSHclientDoc::GetOptionList()', 'long SetBaseOptionItem (')
+chunks += ['#define COleSafeArray NativeValueArray\n#define COleVariant NativeStringVariant\n'+option_queries+'\n#undef COleVariant\n#undef COleSafeArray\n']
 logging=re.sub(r'^#include[^\n]*\n','',read('scripting/methods/methods_logging.cpp'),flags=re.M)
 logging+=between('doc.cpp','void CMUSHclientDoc::WriteToLog (const char *','void CMUSHclientDoc::OnGameWraplines()')
 logging+=between('doc.cpp','CString CMUSHclientDoc::FormatTime (','void CMUSHclientDoc::OnFilePlugins()')

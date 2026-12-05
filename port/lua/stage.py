@@ -64,6 +64,8 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
     'Accelerator', 'AcceleratorTo', 'AcceleratorList', 'EditDistance', 'Metaphone',
     'AddSpellCheckWord', 'SpellCheck', 'SpellCheckCommand', 'SpellCheckDlg',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
+         'GetOptionList', 'GetAlphaOptionList', 'GetLoadedValue', 'GetDefaultValue', 'GetCurrentValue',
+         'GetLogInput', 'SetLogInput', 'GetLogNotes', 'SetLogNotes', 'GetLogOutput', 'SetLogOutput', 'LogSend',
          'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',
          'GetNotepadList','ActivateNotepad','SaveNotepad','CloseNotepad','NotepadReadOnly',

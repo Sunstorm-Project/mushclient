@@ -625,6 +625,7 @@ public:
     long Send(LPCTSTR);
     long SendImmediate(LPCTSTR);
     long SendNoEcho(LPCTSTR);
+    long LogSend(LPCTSTR);
     long Execute(LPCTSTR);
     void SendTo(unsigned short,CString,bool,bool,CString,CString,CString &);
     CMapStringToString m_CustomEntityMap;
@@ -826,6 +827,11 @@ public:
     long long lastPlayerActivity=0;
     long GetOptionIndex(LPCTSTR);
     long GetOption(LPCTSTR);
+    NativeStringVariant GetOptionList();
+    NativeStringVariant GetAlphaOptionList();
+    NativeStringVariant GetLoadedValue(LPCTSTR);
+    NativeStringVariant GetDefaultValue(LPCTSTR);
+    NativeStringVariant GetCurrentValue(LPCTSTR);
     long SetOption(LPCTSTR,long);
     long GetAlphaOptionIndex(LPCTSTR);
     NativeStringVariant GetAlphaOption(LPCTSTR);
