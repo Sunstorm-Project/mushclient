@@ -28,9 +28,13 @@ struct MiniMenuItem {
     std::string text;
     bool checked=false, disabled=false;
 };
+struct MiniEdgePalette {
+    COLORREF face=0xc0c0c0, highlight=0xffffff, shadow=0x808080, ink=0x000000;
+};
 class MiniDrawing {
 public:
     virtual ~MiniDrawing()=default;
+    virtual MiniEdgePalette edgePalette() const {return {};}
     virtual std::unique_ptr<MiniFont> font(const char *,double,bool,bool,bool,bool,short,short)=0;
     virtual int menu(long,long,int,const std::vector<MiniMenuItem> &)=0;
     virtual void strokePath(CMiniWindow &,const std::vector<MiniPoint> &,long,long,long)=0;

@@ -447,7 +447,7 @@ public:
         dispatch.worlds.emplace(shell,this);
         XWindowAttributes outputAttributes{};
         XGetWindowAttributes(display,XtWindow(draw),&outputAttributes);
-        miniDrawing=std::make_unique<XMiniDrawing>(display,XtWindow(draw));
+        miniDrawing=std::make_unique<XMiniDrawing>(display,XtWindow(draw),form);
         outputColours.reset(new OutputColours(display,outputAttributes));
         XWindowAttributes inputAttributes{};
         XGetWindowAttributes(display,XtWindow(input),&inputAttributes);

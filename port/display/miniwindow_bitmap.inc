@@ -26,8 +26,88 @@ long CMiniWindow::SetPixel(long x,long y,long colour) {
     if(x>=0 && y>=0 && x<m_iWidth && y<m_iHeight) pixels[size_t(y)*m_iWidth+x]=colour&0xffffff;
     return eOK;
 }
+// Draw the original DrawEdge flags into the miniwindow's RGB backing store.
+// BF_ADJUST has no observable output in this API, since the input rectangle is by value.
+static long drawMiniEdge(CMiniWindow &window,MiniRect rect,long style,long flags){
+    enum Border {Left=1,Top=2,Right=4,Bottom=8,Diagonal=0x10,
+        Middle=0x0800,Soft=0x1000,Flat=0x4000,Mono=0x8000};
+    if((style!=5 && style!=6 && style!=9 && style!=10) || (flags&0xff)>0x1f)
+        return eBadParameter;
+    if(rect.left>=rect.right || rect.top>=rect.bottom)return eOK;
+    const auto palette=window.drawing?window.drawing->edgePalette():MiniEdgePalette{};
+    const auto mix=[](COLORREF a,COLORREF b){
+        return ((a&0xfefefe)>>1)+((b&0xfefefe)>>1)+(a&b&0x010101);
+    };
+    const COLORREF light=mix(palette.face,palette.highlight);
+    const COLORREF dark=mix(palette.shadow,palette.ink);
+    const COLORREF middle=flags&Mono?palette.highlight:palette.face;
+    struct Shades {COLORREF topLeft,bottomRight;};
+    const auto shades=[&](bool outer,bool raised)->Shades{
+        if(flags&Mono){
+            const auto colour=outer?palette.ink:palette.highlight;
+            return {colour,colour};
+        }
+        if(flags&Flat){
+            const auto colour=outer?palette.shadow:palette.face;
+            return {colour,colour};
+        }
+        if(raised){
+            const auto leading=(outer==bool(flags&Soft))?palette.highlight:light;
+            return {leading,outer?dark:palette.shadow};
+        }
+        const auto leading=(outer==bool(flags&Soft))?dark:palette.shadow;
+        return {leading,outer?palette.highlight:light};
+    };
+    const Shades outer=shades(true,style&1);
+    const Shades inner=shades(false,style&4);
+    const auto fill=[&](MiniRect area,COLORREF colour){
+        const long left=std::max(0L,area.left), right=std::min(area.right,window.m_iWidth);
+        if(left>=right)return;
+        for(long y=std::max(0L,area.top);y<std::min(area.bottom,window.m_iHeight);++y)
+            for(long x=left;x<right;++x)window.SetPixel(x,y,colour);
+    };
+    if(flags&Diagonal){
+        // Sample along the longer axis so every step covers one pixel.
+        const bool descending=bool(flags&Top)==bool(flags&Left);
+        const bool bottom=flags&Bottom;
+        const auto first=bottom?outer.bottomRight:outer.topLeft;
+        const auto second=bottom?inner.bottomRight:inner.topLeft;
+        const double dx=double(rect.right)-rect.left-1,dy=double(rect.bottom)-rect.top-1;
+        for(long y=std::max(0L,rect.top);y<std::min(rect.bottom,window.m_iHeight);++y)
+            for(long x=std::max(0L,rect.left);x<std::min(rect.right,window.m_iWidth);++x){
+                double distance;
+                if(dx>=dy){
+                    const double projected=dx==0?0:(double(x)-rect.left)*dy/dx;
+                    distance=double(y)-rect.top-std::floor((descending?projected:dy-projected)+0.5);
+                }else{
+                    const double projected=(double(y)-rect.top)*dx/dy;
+                    distance=double(x)-rect.left-std::floor((descending?projected:dx-projected)+0.5);
+                    if(descending)distance=-distance;
+                }
+                if(bottom)distance=-distance;
+                if(distance==0)window.SetPixel(x,y,first);
+                else if(distance==1)window.SetPixel(x,y,second);
+                else if(distance>1 && (flags&Middle))window.SetPixel(x,y,middle);
+            }
+        return eOK;
+    }
+    for(const auto &layer:{outer,inner}){
+        if(rect.left>=rect.right || rect.top>=rect.bottom)return eOK;
+        if(flags&Right)fill({rect.right-1,rect.top,rect.right,rect.bottom},layer.bottomRight);
+        if(flags&Bottom)fill({rect.left,rect.bottom-1,rect.right,rect.bottom},layer.bottomRight);
+        if(flags&Left)fill({rect.left,rect.top,rect.left+1,rect.bottom},layer.topLeft);
+        if(flags&Top)fill({rect.left,rect.top,rect.right,rect.top+1},layer.topLeft);
+        rect.left+=bool(flags&Left);
+        rect.top+=bool(flags&Top);
+        rect.right-=bool(flags&Right);
+        rect.bottom-=bool(flags&Bottom);
+    }
+    if(flags&Middle)fill(rect,middle);
+    return eOK;
+}
 long CMiniWindow::RectOp(short action,long l,long t,long r,long b,long colour1,long colour2) {
     r=FixRight(r); b=FixBottom(b);
+    if(action==5)return drawMiniEdge(*this,{l,t,r,b},colour1,colour2);
     if(action==6 || action==7) {
         if(GetPixel(l,t)<0) return eOK;
         std::vector<bool> seen(pixels.size());

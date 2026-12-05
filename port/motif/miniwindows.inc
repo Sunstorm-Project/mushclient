@@ -5,7 +5,22 @@ using mushworld::MiniRect;
 struct XMiniDrawing : mushworld::MiniDrawing {
     Display *display;
     Window output;
-    XMiniDrawing(Display *d,Window w):display(d),output(w){}
+    Widget chrome;
+    XMiniDrawing(Display *d,Window w,Widget theme):display(d),output(w),chrome(theme){}
+    mushworld::MiniEdgePalette edgePalette() const override {
+        Pixel face=0,highlight=0,shadow=0,ink=0;
+        Colormap colormap=DefaultColormapOfScreen(XtScreen(chrome));
+        XtVaGetValues(chrome,XmNbackground,&face,XmNtopShadowColor,&highlight,
+            XmNbottomShadowColor,&shadow,XmNforeground,&ink,XmNcolormap,&colormap,NULL);
+        XColor colours[4]{};
+        colours[0].pixel=face;colours[1].pixel=highlight;
+        colours[2].pixel=shadow;colours[3].pixel=ink;
+        XQueryColors(display,colormap,colours,4);
+        const auto rgb=[](const XColor &value){
+            return RGB(value.red>>8,value.green>>8,value.blue>>8);
+        };
+        return {rgb(colours[0]),rgb(colours[1]),rgb(colours[2]),rgb(colours[3])};
+    }
     template<typename Draw>
     void mask(CMiniWindow &window,MiniRect bounds,COLORREF colour,Draw draw) {
         paintMask(window,bounds,[colour](long,long)->long{return colour;},draw);
