@@ -357,6 +357,7 @@ public:
     mushworld::WorldOptions &document(){if(!world){world.reset(new mushworld::WorldOptions);bind();
         if(world->m_bEnableScripts)world->CreateScriptEngine();
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
+        if(shellFocused)dispatchWorldFocus(true);
     }return *world;}
     ~Client(){if(inputResizeWatch)XtRemoveTimeOut(inputResizeWatch);stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         world.reset();
@@ -396,6 +397,17 @@ public:
         world->m_pActiveOutputView=shellFocused && pane==draw ? draw : nullptr;
         world->m_pActiveCommandView=shellFocused && pane!=draw ? input : nullptr;
     }
+    void dispatchWorldFocus(bool focused){
+        if(!world || !running)return;
+        auto *focusedWorld=world.get();
+        const auto instance=notepadWorldInstance;
+        if(focused)
+            runWorldHandler(world->m_dispidWorldGetFocus,world->m_strWorldGetFocus,"world get focus","getting focus");
+        else
+            runWorldHandler(world->m_dispidWorldLoseFocus,world->m_strWorldLoseFocus,"world lose focus","losing focus");
+        if(running && world.get()==focusedWorld && notepadWorldInstance==instance)
+            world->SendToAllPluginCallbacks(focused ? "OnPluginGetFocus" : "OnPluginLoseFocus");
+    }
     void initializeShell(){
         display=XtDisplay(shell);
         form=XtVaCreateManagedWidget("main",xmFormWidgetClass,shell,NULL);
@@ -414,9 +426,12 @@ public:
         XtAddEventHandler(shell,FocusChangeMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
             if(event->xfocus.detail==NotifyInferior || event->xfocus.mode!=NotifyNormal)return;
             auto *client=static_cast<Client*>(data);
-            client->shellFocused=event->type==FocusIn;
+            const bool focused=event->type==FocusIn;
+            if(client->shellFocused==focused)return;
+            client->shellFocused=focused;
             client->syncActiveView(XmGetFocusWidget(client->shell));
-            client->frameSound.setFocused(client->shellFocused);
+            client->frameSound.setFocused(focused);
+            client->dispatchWorldFocus(focused);
         },this);
         for(Widget pane : {draw,input}){
             XtAddEventHandler(pane,FocusChangeMask,False,[](Widget w,XtPointer data,XEvent *event,Boolean*){
@@ -1513,6 +1528,7 @@ public:
         if(!path.empty())append("World loaded: "+path);for(const auto &error:world->errors)append(error);for(const auto &n:world->importNotes)append(n.second);
         if(world->m_bEnableScripts)world->CreateScriptEngine();
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
+        if(shellFocused)dispatchWorldFocus(true);
         if(world->m_bAcceptIncomingChatConnections){
             const long result=world->ChatAcceptCalls(world->m_IncomingChatPort);
             if(result!=mushworld::eOK && result!=mushworld::eChatAlreadyListening)
