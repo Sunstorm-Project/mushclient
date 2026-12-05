@@ -436,6 +436,8 @@ script state and collection counts. Unported information IDs return nil.
 Resource-path queries use Solaris separators. The executable and its
 asset directories follow the actual launcher path when invoked through PATH.
 The current-directory query tracks directory changes after launch.
+Live `GetInfo` queries report Telnet echo, subnegotiation data, MXP and Pueblo
+activation, MCCP byte totals and mode, and the native output view state.
 
 Typed commands now enter the original `Execute`, `EvaluateCommand` and
 `ProcessOneAliasSequence` routines. The original `SendTo` dispatcher routes

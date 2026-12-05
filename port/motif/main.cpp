@@ -853,6 +853,27 @@ public:
         d.onPacket=[this](const string &s){wire(s.data(),s.size());};
         d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};
         d.onSimulate=[this](string bytes){displaySimulatedInput(std::move(bytes));};
+        d.onLiveInfo=[this](long id){
+            mushworld::NativeStringVariant value;
+            // Preserve the original information IDs and Lua value types.
+            switch(id){
+            case 75: world->SetUpVariantString(value,telnet->m_IAC_subnegotiation_data.c_str());break;
+            case 101: world->SetUpVariantBool(value,telnet->m_bNoEcho);break;
+            case 103: world->SetUpVariantBool(value,telnet->m_bCompress);break;
+            case 104: world->SetUpVariantBool(value,telnet->m_bMXP);break;
+            case 105: world->SetUpVariantBool(value,telnet->m_bPuebloActive);break;
+            case 114: world->SetUpVariantBool(value,outputPaused &&
+                (world->m_pActiveCommandView || world->m_pActiveOutputView));break;
+            case 125: world->SetUpVariantBool(value,fullscreen);break;
+            case 201: world->SetUpVariantLong(value,telnet->m_total_lines);break;
+            case 206: world->SetUpVariantLong(value,long(telnet->m_nTotalUncompressed));break;
+            case 207: world->SetUpVariantLong(value,long(telnet->m_nTotalCompressed));break;
+            case 208: world->SetUpVariantLong(value,telnet->m_iMCCP_type);break;
+            case 211: world->SetUpVariantLong(value,long(telnet->m_iMXPentities));break;
+            default: value.vt=mushworld::VT_NULL;break;
+            }
+            return value;
+        };
         d.onTell=[this](const CString &s){prepareOutput();syncNoteState();telnet->Tell(s);world->m_iNoteStyle=telnet->m_iNoteStyle;};
         d.onNewLineColour=[this](int flags){prepareOutput();syncNoteState();telnet->SetNewLineColour(flags);};
         d.onClipboard=[this](CString &s,bool utf8){return clipboard(s,utf8);};

@@ -201,6 +201,7 @@ public:
     bool m_bDoingSimulate=false;
     void Simulate(LPCTSTR);
     NativeStringVariant GetInfo(long);
+    std::function<NativeStringVariant(long)> onLiveInfo;
     std::function<void(unsigned)> onQueueChanged;
     std::function<bool(const std::string &,const CString &)> onPluginSend;
     bool SendToAllPluginCallbacks(const string &name,const CString &text){

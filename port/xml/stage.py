@@ -298,7 +298,7 @@ retro=between('doc.cpp','// no preamble or other crap for a raw log file','} // 
 session+='void WorldOptions::WriteSessionHeader(CLineList &m_LineList,int iLines,bool bAppendToLogFile,bool bWriteWorldName,CString strPreamble) {\n'+retro+'}\n'
 # Preserve the upstream case numbers and value types for native world state.
 info=between('scripting/methods/methods_info.cpp','VARIANT CMUSHclientDoc::GetInfo(', '}  // CMUSHclientDoc::GetInfo')
-info_cases=set(range(1,52))|{53,54,56,57,58,60,65,66,67,68,72,73,85,101,106,107,108,110,111,112,
+info_cases=set(range(1,52))|{53,54,56,57,58,60,65,66,67,68,72,73,85,106,107,108,110,111,112,
     118,119,123,124,203,218,219,220,221,222,223,224,226,227,230}
 cases=re.findall(r'^    case +([0-9]+):.*?\bbreak;',info,re.M|re.S)
 assert info_cases<=set(map(int,cases))
@@ -322,7 +322,9 @@ body += '''
 '''
 chunks.append('NativeStringVariant WorldOptions::GetInfo(long InfoType){\n'
     '    NativeStringVariant vaResult;\n    switch(InfoType){\n'+body+
-    '\n    default:vaResult.vt=VT_NULL;break;\n    }\n    return vaResult;\n}\n')
+    '\n    default:\n        if(onLiveInfo)return onLiveInfo(InfoType);\n'
+    '        if(InfoType==101)SetUpVariantBool(vaResult,m_bNoEcho);\n'
+    '        else vaResult.vt=VT_NULL;\n        break;\n    }\n    return vaResult;\n}\n')
 simulate=between('scripting/methods/methods_utilities.cpp','void CMUSHclientDoc::Simulate(', '}   // end of CMUSHclientDoc::Simulate')
 simulate=simulate.replace('  m_bDoingSimulate = true;','''  struct SimulationScope {
     bool &flag;
