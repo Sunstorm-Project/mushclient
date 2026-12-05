@@ -74,6 +74,8 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'UnloadPlugin', 'EnablePlugin', 'PluginSupports', 'IsPluginInstalled',
          'SaveState', 'BroadcastPlugin', 'CallPlugin', 'GetPluginList', 'GetPluginInfo',
          'UdpListen', 'UdpSend', 'GetUdpPort', 'UdpPortList',
+         'ChatAcceptCalls', 'ChatStopAcceptingCalls', 'ChatCall', 'ChatCallzChat',
+         'ChatDisconnect', 'ChatDisconnectAll', 'ChatGetID', 'ChatMessage', 'GetChatList',
          'AddAlias', 'DeleteAlias', 'EnableAlias', 'GetAlias', 'GetAliasList',
          'IsAlias', 'GetAliasInfo', 'DeleteTemporaryAliases', 'EnableAliasGroup',
          'DeleteAliasGroup', 'GetAliasOption', 'SetAliasOption', 'GetAliasWildcard',

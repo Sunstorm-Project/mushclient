@@ -296,6 +296,27 @@ public:
     std::list<CPlugin*> m_PluginList;
     std::vector<std::unique_ptr<CPlugin>> m_ownedPlugins;
     std::function<void(CPlugin &)> onPluginClosing;
+    struct ChatBoundary {
+        virtual ~ChatBoundary()=default;
+        virtual long call(const CString &,long,bool)=0;
+        virtual long listen(long)=0;
+        virtual void stopListening()=0;
+        virtual long disconnect(long)=0;
+        virtual long disconnectAll()=0;
+        virtual long message(long,int,const CString &)=0;
+        virtual long find(const CString &)=0;
+        virtual NativeStringVariant list()=0;
+    };
+    std::unique_ptr<ChatBoundary> chat;
+    long ChatCall(LPCTSTR host,long port){return chat?chat->call(host,port,false):eCannotCreateChatSocket;}
+    long ChatCallzChat(LPCTSTR host,long port){return chat?chat->call(host,port,true):eCannotCreateChatSocket;}
+    long ChatAcceptCalls(long port){return chat?chat->listen(port):eCannotCreateChatSocket;}
+    void ChatStopAcceptingCalls(){if(chat)chat->stopListening();}
+    long ChatDisconnect(long id){return chat?chat->disconnect(id):eChatIDNotFound;}
+    long ChatDisconnectAll(){return chat?chat->disconnectAll():0;}
+    long ChatMessage(long id,int code,LPCTSTR text){return chat?chat->message(id,code,text):eChatIDNotFound;}
+    long ChatGetID(LPCTSTR name){return chat?chat->find(name):0;}
+    NativeStringVariant GetChatList(){return chat?chat->list():NativeStringVariant{};}
     struct UdpListener {int fd;CString plugin,script;};
     std::map<int,UdpListener> udpListeners;
     std::function<void(int,bool)> onUdpWatch;
@@ -614,7 +635,7 @@ public:
         }
         m_ownedPlugins.clear();
     }
-    ~WorldOptions() {CloseOwnedPlugins();CloseUdpListeners();m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();CloseLog();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
+    ~WorldOptions() {chat.reset();CloseOwnedPlugins();CloseUdpListeners();m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();CloseLog();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
     CString m_nativePathName;
     CString GetPathName() const{return m_nativePathName;}
     CStringList m_strIncludeFileList,m_strCurrentIncludeFileList;
