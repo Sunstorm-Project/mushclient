@@ -168,11 +168,28 @@ static void testPuebloNegotiation(){
             throw std::runtime_error("Pueblo disabled must preserve input");
     }
 }
+static void testPuebloPageLayout(){
+    CMUSHclientDoc doc;doc.EnableDisplay();doc.MXP_On(true);
+    std::vector<std::unique_ptr<CLine>> lines;
+    doc.onDisplayLine=[&](std::unique_ptr<CLine> line){lines.push_back(std::move(line));};
+    doc.retainedMxpLines=[&](long first,CLineList &buffer){
+        for(auto &line:lines)if(line->m_nLineNumber>=first)buffer.AddTail(line.get());
+    };
+    const std::string wire="\x1b[6z<html><body><pre>  code\r\n  more</pre>\r\n"
+        "<b>bold<xch_page>plain</body></html>\r\n";
+    for(char byte:wire)doc.Receive(&byte,1);
+    if(lines.size()!=3)throw std::runtime_error("Pueblo page line count");
+    auto text=[&](size_t index){return std::string(lines[index]->text,lines[index]->len);};
+    if(text(0)!="  code" || text(1)!="  more" || text(2)!="boldplain" ||
+       !(lines[2]->styleList.GetHead()->iFlags&HILITE) || (lines[2]->styleList.GetTail()->iFlags&HILITE) ||
+       doc.m_bPreMode || !doc.m_bPuebloActive)
+        throw std::runtime_error("Pueblo preformatted output and page style reset");
+}
 int main() {
 #if defined(__sun)
     sst_sol7_run_init_array();
 #endif
-    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();testMxpLinks();testMxpImageLinks();testPuebloNegotiation();testTerminalControls();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
+    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();testMxpLinks();testMxpImageLinks();testPuebloNegotiation();testPuebloPageLayout();testTerminalControls();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD

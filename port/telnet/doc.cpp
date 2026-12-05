@@ -277,6 +277,9 @@ static bool handlesMxpAction(int action){
     case MXP_ACTION_COLOR:case MXP_ACTION_HIGH:case MXP_ACTION_FONT:
     case MXP_ACTION_H1:case MXP_ACTION_H2:case MXP_ACTION_H3:case MXP_ACTION_H4:
     case MXP_ACTION_H5:case MXP_ACTION_H6:case MXP_ACTION_BR:case MXP_ACTION_RESET:
+    case MXP_ACTION_PRE:case MXP_ACTION_BODY:case MXP_ACTION_HEAD:case MXP_ACTION_HTML:
+    case MXP_ACTION_TITLE:case MXP_ACTION_SAMP:case MXP_ACTION_CENTER:
+    case MXP_ACTION_XCH_PANE:case MXP_ACTION_XCH_PAGE:
     case MXP_ACTION_P:case MXP_ACTION_OL:case MXP_ACTION_UL:case MXP_ACTION_LI:
     case MXP_ACTION_SEND:case MXP_ACTION_HYPERLINK:
     case MXP_ACTION_IMG:case MXP_ACTION_IMAGE:
@@ -371,7 +374,7 @@ void CMUSHclientDoc::MXP_Off(bool completely){
     if(m_pCurrentLine)InterpretANSIcode(0);
     if(!m_bMXP)return;
     MXP_CloseAllTags();
-    m_bInParagraph=false;m_iListMode=eNoList;m_iListCount=0;
+    m_bInParagraph=false;m_bPreMode=false;m_iListMode=eNoList;m_iListCount=0;
     if(!completely)return;
     MXP_mode_change(eMXP_open);
     if(m_phase>=HAVE_MXP_ELEMENT && m_phase<=HAVE_MXP_ENTITY)m_phase=NONE;
@@ -384,7 +387,7 @@ void CMUSHclientDoc::MXP_On(bool pueblo,bool manual){
     if(onMxpWorldEvent)onMxpWorldEvent(true);
     SendToAllPluginCallbacks("OnPluginMXPstart");
     m_bMXP=true;m_iMXPentities=0;m_bPuebloActive=pueblo;
-    m_bInParagraph=false;m_iListMode=eNoList;m_iListCount=0;
+    m_bInParagraph=false;m_bPreMode=false;m_iListMode=eNoList;m_iListCount=0;
     if(!manual){MXP_mode_change(eMXP_open);customEntities->RemoveAll();}
 }
 

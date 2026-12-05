@@ -121,8 +121,9 @@ paragraph_layout=paragraph_layout.replace('last_space == (m_pCurrentLine->len - 
 effects=between('mxp/mxpOpenAtomic.cpp','    // temporarily make headlines','    case MXP_ACTION_SEND:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_SEND:', '    case MXP_ACTION_FONT:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_FONT:', '    case MXP_ACTION_VERSION:')
-effects+=between('mxp/mxpOpenAtomic.cpp','     case MXP_ACTION_UL:', '    // pueblo tags')
-(out/'mxp_layout_close.inc').write_text(between('mxp/mxpCloseAtomic.cpp','    case MXP_ACTION_P:', '    case MXP_ACTION_PRE:') +
+effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_PRE:', '      case MXP_ACTION_IMG')
+effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_XCH_PAGE:', '    case MXP_ACTION_VAR:')
+(out/'mxp_layout_close.inc').write_text(between('mxp/mxpCloseAtomic.cpp','    case MXP_ACTION_P:', '     case MXP_ACTION_UL:') +
                                     between('mxp/mxpCloseAtomic.cpp','     case MXP_ACTION_UL:', '      case MXP_ACTION_VAR:'))
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_HR:', '    case MXP_ACTION_PRE:')
 effects+=between('mxp/mxpOpenAtomic.cpp','    case MXP_ACTION_P:', '    case MXP_ACTION_MXP:')

@@ -352,7 +352,7 @@ public:
     unsigned long m_iMXPentities=0;
     char m_cMXPquoteTerminator=0;
     bool  m_bMXP                 = false;
-    bool m_bPuebloActive=false,m_bSuppressNewline=false;
+    bool m_bPuebloActive=false,m_bSuppressNewline=false,m_bPreMode=false;
     int   m_iUseMXP              = eNoMXP;
     bool  m_bSSL_Connected       = false;
     bool  m_bConvertGAtoNewline  = false;
