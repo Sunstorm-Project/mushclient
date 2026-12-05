@@ -262,7 +262,7 @@ struct Notepad {
     bool closePromptOpen=false;
     bool promptByDefault=true;
     bool placed=false;
-    std::optional<mushworld::WorldOptions::NotepadPosition> pendingGeometry;
+    std::optional<mushworld::WorldOptions::ShellGeometry> pendingGeometry;
     std::unique_ptr<OutputColours> colours;
     string fontName;
     short fontSize=0;
@@ -366,7 +366,7 @@ public:
     XtInputId readWatch=0,writeWatch=0;XtIntervalId queueWatch=0,connectWatch=0,timerWatch=0;int queueRate=0;
     XtIntervalId scriptWatch=0;bool watchingScript=false;CTime lastScriptNotice;
     string lastTestInput;
-    string output;size_t outputOffset=0;string address,worldPath;XWindowAttributes savedGeometry{};
+    string output;size_t outputOffset=0;string address,worldPath;std::optional<mushworld::WorldOptions::ShellGeometry> normalWorldGeometry;
 
     mushworld::WorldOptions &document(){if(!world){world.reset(new mushworld::WorldOptions);bind();
         if(world->m_bEnableScripts)world->CreateScriptEngine();
@@ -1579,7 +1579,22 @@ public:
             else collect(*this);
             return titles;
         };
-        d.onNotepadPosition=[this](const CString &title, mushworld::WorldOptions::NotepadPosition &position){
+        d.onWorldPosition=[this](bool actual,mushworld::WorldOptions::ShellGeometry &position){
+            if(!actual && normalWorldGeometry){
+                position=*normalWorldGeometry;
+                return true;
+            }
+            return currentWorldGeometry(position);
+        };
+        d.onMoveWorldWindow=[this](const mushworld::WorldOptions::ShellGeometry &position){moveWorldGeometry(position);};
+        d.onWorldWindowStatus=[this](short status){
+            switch(status){
+            case 1: command(mushmenu::ID_WINDOW_MAXIMIZE);break;
+            case 2: command(mushmenu::ID_WINDOW_MINIMIZE);break;
+            case 3: case 4: command(mushmenu::ID_WINDOW_RESTORE);break;
+            }
+        };
+        d.onNotepadPosition=[this](const CString &title, mushworld::WorldOptions::ShellGeometry &position){
             auto *pad=findNotepad(title.str());
             if(!pad)return false;
             Position left,top;
@@ -1588,7 +1603,7 @@ public:
             position={left,top,width,height};
             return true;
         };
-        d.onMoveNotepad=[this](const CString &title, const mushworld::WorldOptions::NotepadPosition &position){
+        d.onMoveNotepad=[this](const CString &title, const mushworld::WorldOptions::ShellGeometry &position){
             auto *pad=findNotepad(title.str());
             if(!pad)return false;
             if(pad->placed)applyNotepadGeometry(*pad,position);
@@ -2777,7 +2792,31 @@ public:
     }
     void scrollBy(int delta){top+=delta;updateScroll();redraw();}
     void showStatus(){if(XtIsManaged(status))XtUnmanageChild(status);else XtManageChild(status);layoutInfoBar();}
-    void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
+    bool currentWorldGeometry(mushworld::WorldOptions::ShellGeometry &position){
+        XWindowAttributes geometry{};
+        if(!XtIsRealized(shell) || !XGetWindowAttributes(display,XtWindow(shell),&geometry))return false;
+        int left,top;
+        Window child;
+        if(!XTranslateCoordinates(display,XtWindow(shell),geometry.root,0,0,&left,&top,&child))return false;
+        position={left,top,geometry.width,geometry.height};
+        return true;
+    }
+    void moveWorldGeometry(const mushworld::WorldOptions::ShellGeometry &position){
+        if(!XtIsRealized(shell) || position.width<=0 || position.height<=0)return;
+        XMoveResizeWindow(display,XtWindow(shell),
+            std::clamp(position.left,-32768L,32767L),std::clamp(position.top,-32768L,32767L),
+            std::min(position.width,65535L),std::min(position.height,65535L));
+    }
+    void sizeWindow(bool maximize){
+        if(maximize){
+            mushworld::WorldOptions::ShellGeometry position{};
+            if(!normalWorldGeometry && currentWorldGeometry(position))normalWorldGeometry=position;
+            moveWorldGeometry({0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40});
+        }else if(normalWorldGeometry){
+            moveWorldGeometry(*normalWorldGeometry);
+            normalWorldGeometry.reset();
+        }
+    }
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
         const int toolbar=toolbarIndex(id);

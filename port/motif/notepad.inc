@@ -105,7 +105,7 @@ bool closeAllNotepads(){
     return true;
 }
 
-static void applyNotepadGeometry(Notepad &pad,const mushworld::WorldOptions::NotepadPosition &position){
+static void applyNotepadGeometry(Notepad &pad,const mushworld::WorldOptions::ShellGeometry &position){
     XtVaSetValues(pad.shell,
         XmNx,static_cast<Position>(std::max(-32768L,std::min(32767L,position.left))),
         XmNy,static_cast<Position>(std::max(-32768L,std::min(32767L,position.top))),

@@ -74,7 +74,8 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetNotepadList','ActivateNotepad','SaveNotepad','CloseNotepad','NotepadReadOnly',
          'GetTrace','SetTrace','TraceOut','SetUnseenLines','GenerateName','ReadNamesFile',
          'ShowInfoBar','InfoClear','InfoBackground','InfoColour','InfoFont','Info',
-         'GetNotepadWindowPosition','MoveNotepadWindow','NotepadSaveMethod','NotepadColour','NotepadFont',
+         'GetNotepadWindowPosition','MoveNotepadWindow',
+         'GetMainWindowPosition','GetWorldWindowPosition','MoveMainWindow','MoveWorldWindow','SetWorldWindowStatus','NotepadSaveMethod','NotepadColour','NotepadFont',
          'Simulate', 'GetInfo', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
          'NoteStyle', 'GetNoteStyle', 'AnsiNote', 'NoteHr',
          'GetNoteColour', 'SetNoteColour', 'GetNoteColourFore', 'SetNoteColourFore', 'GetNoteColourBack', 'SetNoteColourBack', 'ChatNote', 'GetPluginID', 'GetPluginName',
@@ -143,11 +144,16 @@ for name in names:
         end='} // end of ' + name
     if name=='WindowTextWidth': end='} // end of WindowTextWidth'
     if name=='SpellCheckCommand': end='} // end of SpellCheckCommand'
-    if name=='GetNotepadWindowPosition':
+    if name in ('GetNotepadWindowPosition','GetMainWindowPosition','GetWorldWindowPosition'):
+        get_position={
+            'GetNotepadWindowPosition':'doc(L)->GetNotepadWindowPosition(my_checkstring(L,1),position)',
+            'GetMainWindowPosition':'doc(L)->GetWorldWindowPosition(1,optboolean(L,1,0),position)',
+            'GetWorldWindowPosition':'doc(L)->GetWorldWindowPosition(my_optnumber(L,1,1),optboolean(L,3,0),position)',
+        }[name]
         # Motif supplies geometry without exposing the editor or its shell.
         wrapper = start + """ {
-  WorldOptions::NotepadPosition position;
-  if (!doc(L)->GetNotepadWindowPosition(my_checkstring(L, 1), position))
+  WorldOptions::ShellGeometry position;
+  if (!""" + get_position + """)
     return 0;
   lua_newtable(L);
   MakeTableItem(L, "left", position.left);

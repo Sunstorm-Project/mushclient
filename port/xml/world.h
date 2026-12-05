@@ -476,11 +476,22 @@ public:
     std::function<std::vector<CString>(bool)> onNotepadList;
     enum class NotepadCommand { activate, save, close, readOnly };
     std::function<bool(const CString &,NotepadCommand,const CString &,bool)> onNotepadCommand;
-    struct NotepadPosition { long left, top, width, height; };
-    std::function<bool(const CString &, NotepadPosition &)> onNotepadPosition;
-    std::function<bool(const CString &, const NotepadPosition &)> onMoveNotepad;
+    struct ShellGeometry { long left, top, width, height; };
+    std::function<bool(bool,ShellGeometry &)> onWorldPosition;
+    std::function<void(const ShellGeometry &)> onMoveWorldWindow;
+    std::function<void(short)> onWorldWindowStatus;
+    bool GetWorldWindowPosition(long which,bool actual,ShellGeometry &position){
+        return which==1 && onWorldPosition && onWorldPosition(actual,position);
+    }
+    void MoveWorldWindowX(long left,long top,long width,long height,short which){
+        if(which==1 && onMoveWorldWindow)onMoveWorldWindow({left,top,width,height});
+    }
+    void MoveMainWindow(long left,long top,long width,long height){MoveWorldWindowX(left,top,width,height,1);}
+    void SetWorldWindowStatus(short status){if(onWorldWindowStatus)onWorldWindowStatus(status);}
+    std::function<bool(const CString &, ShellGeometry &)> onNotepadPosition;
+    std::function<bool(const CString &, const ShellGeometry &)> onMoveNotepad;
     std::function<bool(const CString &, short)> onNotepadSaveMethod;
-    bool GetNotepadWindowPosition(LPCTSTR title, NotepadPosition &position) {
+    bool GetNotepadWindowPosition(LPCTSTR title, ShellGeometry &position) {
         return onNotepadPosition && onNotepadPosition(title, position);
     }
     long MoveNotepadWindow(LPCTSTR title, long left, long top, long width, long height) {
