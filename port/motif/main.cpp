@@ -213,6 +213,7 @@ struct Notepad {
     unsigned long worldInstance;
     string path;
     bool modified=false;
+    enum class SaveMethod { defaultPolicy, promptIfModified, discard } saveMethod=SaveMethod::defaultPolicy;
 };
 class Client {
 public:
@@ -1059,6 +1060,31 @@ public:
             if(all && windows)for(const auto &client:windows->clients)collect(*client);
             else collect(*this);
             return titles;
+        };
+        d.onNotepadPosition=[this](const CString &title, mushworld::WorldOptions::NotepadPosition &position){
+            auto *pad=findNotepad(title.str());
+            if(!pad)return false;
+            Position left,top;
+            Dimension width,height;
+            XtVaGetValues(pad->shell,XmNx,&left,XmNy,&top,XmNwidth,&width,XmNheight,&height,NULL);
+            position={left,top,width,height};
+            return true;
+        };
+        d.onMoveNotepad=[this](const CString &title, const mushworld::WorldOptions::NotepadPosition &position){
+            auto *pad=findNotepad(title.str());
+            if(!pad)return false;
+            XtVaSetValues(pad->shell,
+                XmNx,static_cast<Position>(std::max(-32768L,std::min(32767L,position.left))),
+                XmNy,static_cast<Position>(std::max(-32768L,std::min(32767L,position.top))),
+                XmNwidth,static_cast<Dimension>(std::max(1L,std::min(65535L,position.width))),
+                XmNheight,static_cast<Dimension>(std::max(1L,std::min(65535L,position.height))),NULL);
+            return true;
+        };
+        d.onNotepadSaveMethod=[this](const CString &title, short method){
+            auto *pad=findNotepad(title.str());
+            if(!pad)return false;
+            pad->saveMethod=static_cast<Notepad::SaveMethod>(method);
+            return true;
         };
         d.onNotepadCommand=[this](const CString &title,mushworld::WorldOptions::NotepadCommand command,const CString &path,bool flag){
             auto *pad=findNotepad(title.str());

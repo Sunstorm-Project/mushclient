@@ -65,6 +65,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',
          'GetNotepadList','ActivateNotepad','SaveNotepad','CloseNotepad','NotepadReadOnly',
+         'GetNotepadWindowPosition','MoveNotepadWindow','NotepadSaveMethod',
          'Simulate', 'GetInfo', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
          'NoteStyle', 'GetNoteStyle', 'GetPluginID', 'GetPluginName',
          'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',
@@ -114,7 +115,21 @@ for name in names:
     start = 'static int L_' + name + ' (lua_State *L)'
     end = '} // end of L_' + name
     if name=='WindowTextWidth': end='} // end of WindowTextWidth'
-    wrapper=span('scripting/lua_methods.cpp', start, end) + end
+    if name=='GetNotepadWindowPosition':
+        # Motif supplies geometry without exposing the editor or its shell.
+        wrapper = start + """ {
+  WorldOptions::NotepadPosition position;
+  if (!doc(L)->GetNotepadWindowPosition(my_checkstring(L, 1), position))
+    return 0;
+  lua_newtable(L);
+  MakeTableItem(L, "left", position.left);
+  MakeTableItem(L, "top", position.top);
+  MakeTableItem(L, "width", position.width);
+  MakeTableItem(L, "height", position.height);
+  return 1;
+}"""
+    else:
+        wrapper=span('scripting/lua_methods.cpp', start, end) + end
     if name=='CallPlugin':
         wrapper=wrapper.replace('pPlugin->m_ScriptEngine->L', 'static_cast<CScriptEngine*>(pPlugin->m_ScriptEngine)->L')
     if name=='Sound':

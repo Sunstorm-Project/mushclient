@@ -352,6 +352,19 @@ public:
     std::function<std::vector<CString>(bool)> onNotepadList;
     enum class NotepadCommand { activate, save, close, readOnly };
     std::function<bool(const CString &,NotepadCommand,const CString &,bool)> onNotepadCommand;
+    struct NotepadPosition { long left, top, width, height; };
+    std::function<bool(const CString &, NotepadPosition &)> onNotepadPosition;
+    std::function<bool(const CString &, const NotepadPosition &)> onMoveNotepad;
+    std::function<bool(const CString &, short)> onNotepadSaveMethod;
+    bool GetNotepadWindowPosition(LPCTSTR title, NotepadPosition &position) {
+        return onNotepadPosition && onNotepadPosition(title, position);
+    }
+    long MoveNotepadWindow(LPCTSTR title, long left, long top, long width, long height) {
+        return onMoveNotepad && onMoveNotepad(title, {left, top, width, height});
+    }
+    BOOL NotepadSaveMethod(LPCTSTR title, short method) {
+        return method >= 0 && method <= 2 && onNotepadSaveMethod && onNotepadSaveMethod(title, method);
+    }
     BOOL SendToNotepad(LPCTSTR,LPCTSTR);
     BOOL AppendToNotepad(LPCTSTR,LPCTSTR);
     BOOL ReplaceNotepad(LPCTSTR,LPCTSTR);

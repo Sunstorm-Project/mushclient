@@ -59,7 +59,7 @@ bool saveNamedNotepad(Notepad &pad,const string &path,bool remember){
 }
 
 bool closeNotepad(Notepad &pad,bool query){
-    if(query && pad.modified && XmTextGetLastPosition(pad.editor)>0){
+    if(query && pad.saveMethod!=Notepad::SaveMethod::discard && pad.modified && XmTextGetLastPosition(pad.editor)>0){
         Widget dialog=mapDialog(pad.shell,"closeNotepad","Save Notepad?");
         setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Save");
         Widget panel=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,dialog,NULL);
