@@ -202,6 +202,7 @@ public:
     // Optional native display sink; ANSI interpretation uses the original engine.
     void EnableDisplay();
     void ClearOutput();
+    void ResetOutputTail(long removed,std::unique_ptr<CLine> reopened);
     void OutputOutstandingLines();
     void DisplayByte(unsigned char c);
     void DisplayProtocolByte(unsigned char c);

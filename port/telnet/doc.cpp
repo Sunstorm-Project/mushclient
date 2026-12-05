@@ -522,6 +522,13 @@ void CMUSHclientDoc::ClearOutput(){
     currentLine.reset(new CLine(m_total_lines,m_nWrapColumn,0,WHITE,BLACK,m_bUTF_8));
     m_pCurrentLine=currentLine.get();
 }
+void CMUSHclientDoc::ResetOutputTail(long removed,std::unique_ptr<CLine> reopened){
+    pendingReturnLine=-1;
+    m_total_lines-=removed+(reopened?1:0);
+    currentLine=reopened?std::move(reopened):std::make_unique<CLine>(
+        m_total_lines,m_nWrapColumn,m_iFlags,m_iForeColour,m_iBackColour,m_bUTF_8);
+    m_pCurrentLine=currentLine.get();
+}
 void CMUSHclientDoc::StartNewLine(bool hardReturn,int flags) {
     m_pCurrentLine->hard_return=hardReturn;
     // As in the original StartNewLine, use the saved MUD ANSI state below.

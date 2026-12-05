@@ -198,6 +198,10 @@ public:
     void Pause(BOOL paused){if(onPauseOutput)onPauseOutput(paused!=0);}
     void Redraw(){Repaint();}
     void DeleteOutput(){if(onDeleteOutput)onDeleteOutput();}
+    std::function<void(long)> onDeleteLines;
+    void DeleteLines(long count){
+        if(count>0 && !m_bInSendToScript && onDeleteLines)onDeleteLines(count);
+    }
     void SortWindows();
     void LayoutMiniWindows(MiniRect,MiniRect,bool);
     COLORREF m_normalcolour[8]{},m_boldcolour[8]{},m_customtext[MAX_CUSTOM]{},m_customback[MAX_CUSTOM]{};

@@ -327,6 +327,7 @@ public:
     int outputDragX=0,outputDragY=0;
     int outputDispatchDepth=0;
     bool clearOutputAfterDispatch=false;
+    std::vector<long> deleteLinesAfterDispatch;
     bool processingRetainedLine=false;
     std::deque<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
     std::unique_ptr<OutputColours> outputColours,inputColours;
@@ -886,11 +887,43 @@ public:
             return;
         }
         clearOutputAfterDispatch=false;
+        deleteLinesAfterDispatch.clear();
         outputFindLine=0;
         stopOutputDrag();
         selectedOutputLine=-1;highlightOutputLine=false;outputSelection.reset();
         lines.clear();telnet->ClearOutput();world->discardedOutputLines=0;
         pending.clear();top=previousCount=0;changed();
+    }
+    void deleteOutputLines(long count){
+        if(!world || !telnet->m_pCurrentLine)return;
+        if(outputDispatchDepth){
+            deleteLinesAfterDispatch.push_back(count);
+            return;
+        }
+        if(telnet->m_pCurrentLine->len) --count;
+        const long removed=std::min(count,long(lines.size()));
+        const int first=int(lines.size()-removed);
+        lines.resize(first);
+        std::unique_ptr<CLine> reopened;
+        if(!lines.empty() && (lines.back()->flags&COMMENT) && !lines.back()->hard_return){
+            reopened=std::move(lines.back());
+            lines.pop_back();
+        }
+        adjustOutputSelection(int(lines.size()),removed+(reopened?1:0)+(pending.empty()?0:1));
+        if(outputFindLine>world->discardedOutputLines+long(lines.size()))outputFindLine=0;
+        telnet->ResetOutputTail(removed,std::move(reopened));
+        pending=spans(*telnet->m_pCurrentLine);
+        changed();
+    }
+    void completeOutputDispatch(){
+        if(outputDispatchDepth)return;
+        if(clearOutputAfterDispatch)clearOutputBuffer();
+        if(!deleteLinesAfterDispatch.empty()){
+            auto requests=std::move(deleteLinesAfterDispatch);
+            deleteLinesAfterDispatch.clear();
+            for(long count:requests)deleteOutputLines(count);
+        }
+        trimOutput();
     }
     void trimOutput(){
         if(outputDispatchDepth || !world)return;
@@ -951,9 +984,7 @@ public:
             ~Dispatch(){
                 client.processingRetainedLine=previous;
                 --client.outputDispatchDepth;
-                if(!client.outputDispatchDepth && client.clearOutputAfterDispatch)
-                    client.clearOutputBuffer();
-                else client.trimOutput();
+                client.completeOutputDispatch();
             }
         } dispatch(*this);
         bool hard=line->hard_return;if(hard)pending.clear();unsigned flags=line->flags;lines.push_back(std::move(line));
@@ -1525,6 +1556,7 @@ public:
             refreshMenus();
         };
         d.onDeleteOutput=[this]{clearOutputBuffer();};
+        d.onDeleteLines=[this](long count){deleteOutputLines(count);};
         d.onUnseenLinesChanged=[this]{
             refreshPeerToolbarActivity();
             if(windows)windows->updateActivity();

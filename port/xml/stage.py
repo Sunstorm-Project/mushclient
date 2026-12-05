@@ -168,6 +168,13 @@ chat_note=chat_note[:start]+r"""    unsigned lines = 0;
 chat_note=chat_note.replace('::StripAnsi (','StripAnsi (')
 chat_note=chat_note.replace('    m_bNotesInRGB = false;\n\n}', '    m_bNotesInRGB = false;\n  SetNewLineColour(0);\n\n}')
 
+send_to=between('doc.cpp','void CMUSHclientDoc::SendTo (','bool CMUSHclientDoc::LookupHostName (')
+# The native trigger bridge owns paragraph lifetime. Keep the inline-script
+# guard scoped so a later, unrelated script can still call DeleteLines.
+send_to=send_to.replace('        m_bInSendToScript = true;  // principally to stop DeleteLines being used',
+    '        struct InlineScript {bool &flag;bool prior;~InlineScript(){flag=prior;}} guard{m_bInSendToScript,m_bInSendToScript};\n'
+    '        m_bInSendToScript = true;')
+send_to=send_to.replace("        // leave  m_bInSendToScript true, don't want it done in plugin callbacks either\n",'')
 chunks=[options,
  between('scriptingoptions.cpp','long FindBaseOption (','long CMUSHclientDoc::SetOption('),
  between('scriptingoptions.cpp','long CMUSHclientDoc::GetOptionIndex (','VARIANT CMUSHclientDoc::GetOptionList()'),
@@ -196,7 +203,7 @@ chunks += [ansi_note,strip_ansi,chat_note,
  between('doc.cpp','void CMUSHclientDoc::setupstrings (','// end of CMUSHclientDoc::setupstrings')+'// end of CMUSHclientDoc::setupstrings',
  between('evaluate.cpp','BOOL CMUSHclientDoc::EvaluateCommand (','// wildcard fixer'),
  between('evaluate.cpp','bool CMUSHclientDoc::ProcessOneAliasSequence (','// ==============================================================================='),
- between('doc.cpp','void CMUSHclientDoc::SendTo (','bool CMUSHclientDoc::LookupHostName ('),
+ send_to,
  between('scripting/methods/methods_variables.cpp','long CMUSHclientDoc::SetVariable(','// world.GetVariable ('),
  between('scripting/methods/methods_variables.cpp','VARIANT CMUSHclientDoc::GetVariable(','// world.GetVariableList'),
  between('scriptingoptions.cpp','long CMUSHclientDoc::SetAlphaOption(', '// end of CMUSHclientDoc::SetAlphaOption')+'// end of CMUSHclientDoc::SetAlphaOption',
