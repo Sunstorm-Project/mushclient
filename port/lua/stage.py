@@ -115,7 +115,10 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'WindowWrite','WindowInfo','WindowFontList','WindowFontInfo','WindowFont','WindowText','WindowTextWidth','Repaint',
          'BlendPixel', 'FilterPixel', 'MtSrand', 'MtRand', 'ColourNameToRGB', 'RGBColourToName',
          'ImportXML', 'ExportXML', 'GetEntity', 'SetEntity', 'GetXMLEntity',
-         'MapColour', 'MapColourList', 'GetMapColour', 'SetBackgroundColour', 'SetBackgroundImage', 'SetForegroundImage', 'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
+         'ANSI', 'AdjustColour', 'PickColour',
+         'GetNormalColour', 'SetNormalColour', 'GetBoldColour', 'SetBoldColour',
+         'GetCustomColourText', 'SetCustomColourText', 'GetCustomColourBackground', 'SetCustomColourBackground',
+         'GetCustomColourName', 'SetCustomColourName', 'MapColour', 'MapColourList', 'GetMapColour', 'SetBackgroundColour', 'SetBackgroundImage', 'SetForegroundImage', 'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
          'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'ShiftTabCompleteItem', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
 wrappers = []
@@ -124,6 +127,8 @@ for name in names:
     start = 'static int L_' + name + ' (lua_State *L)'
     end = '} // end of L_' + name
     if name=='SetUnseenLines': end='\n//----------------------------------------'
+    if name in ('GetNormalColour','SetNormalColour','GetBoldColour','SetBoldColour'):
+        end='} // end of ' + name
     if name=='WindowTextWidth': end='} // end of WindowTextWidth'
     if name=='SpellCheckCommand': end='} // end of SpellCheckCommand'
     if name=='GetNotepadWindowPosition':
@@ -223,12 +228,21 @@ register = register.replace('RegisterLuaRoutines', 'RegisterNativeLuaRoutines')
 register += span('scripting/lua_methods.cpp', '  // our print function', '  // see manual, 28.2')
 register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclient_typename)', '  // add xml reader to utils lib')
 register += '\n  return 0;\n}\n'
+# Reuse the original COLORREF/HSL transform and world palette accessors.
+palette=span('Utilities.cpp','long AdjustColour (long Colour, short Method)','void SetDefaultAnsiColours (')
+adjustments=span('stdafx.h','  ADJUST_COLOUR_NO_OP = 0,','  ADJUST_COLOUR_MORE_COLOUR // 5')
+palette='enum {\n'+adjustments+'  ADJUST_COLOUR_MORE_COLOUR\n};\n'+palette
+palette+=span('scripting/methods/methods_colours.cpp','long CMUSHclientDoc::GetNormalColour(', 'void CMUSHclientDoc::MapColour(')
+palette+=span('scripting/methods/methods_colours.cpp','BSTR CMUSHclientDoc::GetCustomColourName(', '}   // end of CMUSHclientDoc::SetCustomColourName')+'}\n'
+palette=palette.replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('strResult.AllocSysString()', 'strResult')
+palette+='long WorldOptions::AdjustColour(long colour,short method){return mushworld::AdjustColour(colour,method); }\n'
+
 # The two pixel operators share the application-wide original Mersenne Twister.
 (out / 'pixel_original.cpp').write_text(
     '#include "engine.h"\n#include "Color.h"\n#include "blending.h"\n#include <cmath>\n'
     'namespace mushworld {\nusing std::min; using std::max;\n'
     '#include "scripting/mt19937ar.c"\n#undef M\n#undef N\n'
-    '#define CMUSHclientDoc WorldOptions\n' +
+    '#define CMUSHclientDoc WorldOptions\n' + palette +
     span('scripting/methods/methods_colours.cpp', 'long CMUSHclientDoc::ColourNameToRGB(',
          '/*').replace('BSTR CMUSHclientDoc::', 'CString CMUSHclientDoc::').replace('strResult.AllocSysString()', 'strResult') +
     span('scripting/methods/methods_utilities.cpp', 'void CMUSHclientDoc::MtSrand(',

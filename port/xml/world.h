@@ -196,6 +196,19 @@ public:
     void LayoutMiniWindows(MiniRect,MiniRect,bool);
     COLORREF m_normalcolour[8]{},m_boldcolour[8]{},m_customtext[MAX_CUSTOM]{},m_customback[MAX_CUSTOM]{};
     CString m_strCustomColourName[MAX_CUSTOM];
+    long GetNormalColour(short);
+    void SetNormalColour(short,long);
+    long GetBoldColour(short);
+    void SetBoldColour(short,long);
+    long GetCustomColourText(short);
+    void SetCustomColourText(short,long);
+    long GetCustomColourBackground(short);
+    void SetCustomColourBackground(short,long);
+    CString GetCustomColourName(short);
+    long SetCustomColourName(short,LPCTSTR);
+    long AdjustColour(long,short);
+    std::function<long(long)> onPickColour;
+    long PickColour(long suggested){return onPickColour?onPickColour(suggested):-1;}
     UINT Load_Colours_XML(CXMLelement &,unsigned long);
     void Load_One_Colour_XML(CXMLelement &,long,int,bool,unsigned long);
     void Save_Colours_XML(CArchive &);

@@ -50,8 +50,8 @@ static bool parsePickerColour(CString text,COLORREF &colour){
     return true;
 }
 
-void colourPicker(){
-    if(inputToolOpen)return;
+long colourPicker(bool picking=false,long suggested=-1){
+    if(hasModalTool())return -1;
     Widget dialog=mapDialog(shell,"colourPicker","Colour Picker");
     Widget box=XtVaCreateManagedWidget("fields",xmRowColumnWidgetClass,dialog,NULL);
     Widget palette=XmCreateScrolledList(box,const_cast<char*>("namedColours"),nullptr,0);
@@ -129,14 +129,20 @@ void colourPicker(){
     mapButton(copy,"copyJscript","JScript",[&]{copyValue(mushworld::CFormat("0x%06lX",static_cast<unsigned long>(current)));});
     mapButton(copy,"copyLua","Lua",[&]{copyValue(std::to_string(current).c_str());});
     mapButton(copy,"copyName","Name",[&]{copyValue(mushworld::ColourToName(current));});
-    update(RGB(255,0,0));
-    setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Close");
-    XtUnmanageChild(XmSelectionBoxGetChild(dialog,XmDIALOG_CANCEL_BUTTON));
+    update(suggested==-1?RGB(255,0,0):static_cast<COLORREF>(suggested)&0xffffff);
+    setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),picking?"Choose":"Close");
+    if(!picking)XtUnmanageChild(XmSelectionBoxGetChild(dialog,XmDIALOG_CANCEL_BUTTON));
     styleDialog(dialog,"Colour Picker");
     inputToolOpen=true;
-    dialogAccepted(dialog);
+    long result=-1;
+    while(dialogAccepted(dialog)){
+        if(picking && !apply(mapValue(entry)))continue;
+        result=current;
+        break;
+    }
     XtDestroyWidget(dialog);
     inputToolOpen=false;
+    return result;
 }
 
 bool chooseNamesFile(Widget owner){

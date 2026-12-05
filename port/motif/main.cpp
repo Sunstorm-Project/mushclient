@@ -898,6 +898,23 @@ public:
             d.DisplayMsg(text.data(),text.size(),flags);
         }
     }
+    bool syncOutputPalette(){
+        if(!world || !telnet)return false;
+        const auto &d=*world;
+        if(telnet->m_bAlternativeInverse==d.m_bAlternativeInverse &&
+           telnet->m_bCustom16isDefaultColour==d.m_bCustom16isDefaultColour &&
+           std::equal(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour) &&
+           std::equal(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour) &&
+           std::equal(d.m_customtext,d.m_customtext+16,telnet->m_customtext) &&
+           std::equal(d.m_customback,d.m_customback+16,telnet->m_customback))return false;
+        telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;
+        telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
+        std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);
+        std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
+        std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);
+        std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
+        return true;
+    }
     std::vector<DisplaySpan> spans(const CLine &line){
         std::vector<DisplaySpan> result;int offset=0;
         for(POSITION pos=line.styleList.GetHeadPosition();pos;){CStyle *style=line.styleList.GetNext(pos);
@@ -948,6 +965,8 @@ public:
         Dimension outputWidth,outputHeight;
         XtVaGetValues(draw,XmNwidth,&outputWidth,XmNheight,&outputHeight,NULL);
         if(world){
+            if(syncOutputPalette() && !pending.empty() && telnet->m_pCurrentLine && telnet->m_pCurrentLine->len)
+                pending=spans(*telnet->m_pCurrentLine);
             XSetForeground(display,gc,outputColours->pixel(world->OutputBackgroundColour()));
             XFillRectangle(display,window,gc,0,0,outputWidth,outputHeight);
         }else XClearWindow(display,window);
@@ -1042,9 +1061,7 @@ public:
             current->text=text.release();
             current->iMemoryAllocated=capacity;
         }
-        telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
-        std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
-        std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
+        syncOutputPalette();
         telnet->onDisplayLine=[this](std::unique_ptr<CLine> line){acceptLine(std::move(line));};
         telnet->onDisplayChanged=[this]{pending=spans(*telnet->m_pCurrentLine);changed();};
         if(!telnet->displayEnabled)telnet->EnableDisplay();
@@ -1292,6 +1309,7 @@ public:
         }
     }
     void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;bindGraphics(d);
+        d.onPickColour=[this](long suggested){return colourPicker(true,suggested);};
         auto chat=std::make_unique<ChatSessions>(context,d,[this](const string &name,const string &ip){
             return confirmQuestion(("Incoming chat call from "+name+" ("+ip+"). Accept it?").c_str(),true);
         });
@@ -1847,9 +1865,7 @@ public:
         telnet->m_total_lines=std::max(0L,lastLine-1); // EnableDisplay reopens the current line.
         bindProtocol();telnet->onRawLog=[this](const char *text,int size){if(world&&world->m_bLogRaw)world->WriteToLog(text,size);};telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
         telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;
-        telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
-        std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
-        std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
+        syncOutputPalette();
         telnet->EnableDisplay();telnet->onDisplayLine=[this](std::unique_ptr<CLine> line){acceptLine(std::move(line));};
         telnet->SetWireWriter([](void *p,const char *data,int size){static_cast<Client*>(p)->wire(data,size);},this);telnet->SetDisconnectCb([](void *p){static_cast<Client*>(p)->disconnect();},this);
         append("Connecting to "+endpoint+"...");
