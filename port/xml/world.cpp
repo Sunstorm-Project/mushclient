@@ -70,3 +70,68 @@ bool WorldOptions::PortTimerScript(CTimer *timer,const CString &name){
     bool skip=onTimerScript(timer,timer->strLabel.IsEmpty()?name:timer->strLabel);m_iCurrentActionSource=source;timer->bExecutingScript=false;return skip;
 }
 }
+
+namespace mushworld {
+BOOL WorldOptions::SendToNotepad(LPCTSTR title,LPCTSTR text){
+    if(!onNotepad)return FALSE;
+    onNotepad(title,text,true,true);
+    return TRUE;
+}
+
+BOOL WorldOptions::AppendToNotepad(LPCTSTR title,LPCTSTR text){
+    if(!onNotepad)return FALSE;
+    onNotepad(title,text,false,false);
+    return TRUE;
+}
+
+BOOL WorldOptions::ReplaceNotepad(LPCTSTR title,LPCTSTR text){
+    if(!onNotepad)return FALSE;
+    onNotepad(title,text,true,false);
+    return TRUE;
+}
+
+BOOL WorldOptions::ActivateNotepad(LPCTSTR title){
+    if(onNotepadCommand && onNotepadCommand(title,NotepadCommand::activate,"",false))return TRUE;
+    if(onImportNote)for(const auto &note:importNotes){
+        if(note.first!=title)continue;
+        onImportNote(note.first,note.second);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+CString WorldOptions::GetNotepadText(LPCTSTR title){
+    return onNotepadText?onNotepadText(title):CString();
+}
+
+long WorldOptions::GetNotepadLength(LPCTSTR title){
+    return GetNotepadText(title).GetLength();
+}
+
+NativeStringVariant WorldOptions::GetNotepadList(BOOL all){
+    NativeValueArray list;
+    if(onNotepadList){
+        const auto titles=onNotepadList(all);
+        if(!titles.empty()){
+            list.CreateOneDim(VT_VARIANT,titles.size());
+            for(long i=0;i<long(titles.size());++i){
+                const NativeStringVariant title(titles[i]);
+                list.PutElement(&i,&title);
+            }
+        }
+    }
+    return list.Detach();
+}
+
+long WorldOptions::SaveNotepad(LPCTSTR title,LPCTSTR path,BOOL replace){
+    return onNotepadCommand && onNotepadCommand(title,NotepadCommand::save,path,replace);
+}
+
+long WorldOptions::CloseNotepad(LPCTSTR title,BOOL query){
+    return onNotepadCommand && onNotepadCommand(title,NotepadCommand::close,"",query);
+}
+
+long WorldOptions::NotepadReadOnly(LPCTSTR title,BOOL readOnly){
+    return onNotepadCommand && onNotepadCommand(title,NotepadCommand::readOnly,"",readOnly);
+}
+}

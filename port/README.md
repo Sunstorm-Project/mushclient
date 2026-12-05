@@ -405,6 +405,10 @@ used by File > Open.
 Edit > Notepad opens the current world's notepad and can seed it with the
 command selection or selected output. Flip to Notepad reuses it. The
 notepad can save UTF-8 text and copy a selection back to the command line.
+The Lua notepad APIs create, append, replace, read, list, activate, save,
+close, and apply read-only state. Title lookup is case-insensitive and
+limited to the current world. `GetNotepadList(true)` lists all open pads.
+`SaveNotepad` uses the original default-filename behavior.
 
 The native client can open `.mcl` worlds through File/Open or a positional world
 filename, import original world settings plus alias/trigger definitions, and

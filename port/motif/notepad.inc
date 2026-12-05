@@ -1,3 +1,15 @@
+Notepad *findNotepad(const string &title){
+    for(auto *pad:notepads)
+        if(pad->worldInstance==notepadWorldInstance && !strcasecmp(pad->title.c_str(),title.c_str()))return pad;
+    return nullptr;
+}
+
+void focusNotepad(const Notepad &pad){
+    XtMapWidget(pad.shell);
+    XMapRaised(display,XtWindow(pad.shell));
+    XmProcessTraversal(pad.editor,XmTRAVERSE_CURRENT);
+}
+
 void focusWorldFromNotepad(const Notepad &pad){
     if(!world || pad.worldInstance!=notepadWorldInstance)return;
     XtMapWidget(shell);
@@ -5,37 +17,70 @@ void focusWorldFromNotepad(const Notepad &pad){
     XmProcessTraversal(input,XmTRAVERSE_CURRENT);
 }
 
-void saveNotepad(Notepad &pad){
+bool writeNotepad(Notepad &pad,const string &path,bool replace,bool remember){
+    try{
+        if(path.empty() || path.back()=='/')return false;
+        string target=Make_Absolute_Path(path.c_str()).str();
+        struct stat previous{};bool exists=false;
+        resolveSaveTarget(target,exists,previous);
+        if(exists && !replace)return false;
+        const string text=encoding(getText(pad.editor),nl_langinfo(CODESET),"UTF-8");
+        writeArchive(target,text,exists,previous);
+        if(remember){pad.path=target;pad.modified=false;}
+        return true;
+    }catch(CException *error){message(pad.shell,error->what());error->Delete();}
+    catch(const std::exception &error){message(pad.shell,error.what());}
+    return false;
+}
+
+bool saveNotepad(Notepad &pad){
     Widget picker=XmCreateFileSelectionDialog(pad.shell,const_cast<char*>("saveNotepad"),nullptr,0);
     XtUnmanageChild(XmFileSelectionBoxGetChild(picker,XmDIALOG_HELP_BUTTON));
     Widget name=XmFileSelectionBoxGetChild(picker,XmDIALOG_TEXT);
     setText(name,pad.path.empty()?"notes.txt":pad.path);
     styleDialog(picker,"Save Notepad");
+    bool saved=false;
     while(dialogAccepted(picker)){
         const string path=getText(name);
         if(path.empty() || path.back()=='/')continue;
-        try{
-            string target=Make_Absolute_Path(path.c_str()).str();
-            struct stat previous{};bool exists=false;
-            resolveSaveTarget(target,exists,previous);
-            if(exists && !confirmQuestion(("Replace "+target+"?").c_str(),true))continue;
-            const string text=encoding(getText(pad.editor),nl_langinfo(CODESET),"UTF-8");
-            writeArchive(target,text,exists,previous);
-            pad.path=target;
-            pad.modified=false;
-            break;
-        }catch(CException *error){message(picker,error->what());error->Delete();}
-        catch(const std::exception &error){message(picker,error.what());}
+        const bool exists=access(path.c_str(),F_OK)==0;
+        if(exists && !confirmQuestion(("Replace "+path+"?").c_str(),true))continue;
+        saved=writeNotepad(pad,path,exists,true);
+        if(saved)break;
     }
     XtDestroyWidget(picker);
+    return saved;
+}
+
+bool saveNamedNotepad(Notepad &pad,const string &path,bool remember){
+    if(!path.empty())return writeNotepad(pad,path,true,remember);
+    if(!pad.path.empty())return writeNotepad(pad,pad.path,true,true);
+    return saveNotepad(pad);
+}
+
+bool closeNotepad(Notepad &pad,bool query){
+    if(query && pad.modified && XmTextGetLastPosition(pad.editor)>0){
+        Widget dialog=mapDialog(pad.shell,"closeNotepad","Save Notepad?");
+        setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Save");
+        Widget panel=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,dialog,NULL);
+        setLabel(XtVaCreateManagedWidget("message",xmLabelWidgetClass,panel,NULL),"Save the changes to this notepad?");
+        bool discard=false;
+        mapButton(panel,"discard","Discard",[&]{discard=true;XtCallCallbacks(dialog,XmNokCallback,nullptr);});
+        styleDialog(dialog,"Save Notepad?");
+        const bool accepted=dialogAccepted(dialog);
+        XtDestroyWidget(dialog);
+        if(!accepted || (!discard && !saveNamedNotepad(pad,"",true)))return false;
+    }
+    notepads.erase(std::remove(notepads.begin(),notepads.end(),&pad),notepads.end());
+    XtDestroyWidget(pad.shell);
+    return true;
 }
 
 void note(const string &title,const string &text,bool replace,bool fresh,bool related=true,bool activate=false){
     const auto instance=related?notepadWorldInstance:0;
-    const string key=std::to_string(instance)+":"+title;
-    const auto existing=notepads.find(key);
-    Widget editor=existing==notepads.end()?nullptr:existing->second;
-    if(fresh||!editor){
+    Notepad *pad=!fresh && related?findNotepad(title):nullptr;
+    if(!pad){
+        Widget editor=nullptr;
         Widget window=XtVaCreatePopupShell("notepad",topLevelShellWidgetClass,shell,
             XtNtitle,title.c_str(),XtNwidth,600,XtNheight,400,NULL);
         Widget panel=XtVaCreateManagedWidget("form",xmFormWidgetClass,window,NULL);
@@ -49,19 +94,19 @@ void note(const string &title,const string &text,bool replace,bool fresh,bool re
             XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,actions,NULL);
         inheritFont(editor,true);
         XtManageChild(editor);
-        auto *pad=new Notepad{this,key,editor,window,instance};
-        notepads[key]=editor;
+        pad=new Notepad{this,title,editor,window,instance};
+        notepads.push_back(pad);
         XtAddCallback(window,XmNdestroyCallback,[](Widget,XtPointer data,XtPointer){
             auto *pad=static_cast<Notepad*>(data);
             auto &entries=pad->app->notepads;
-            auto entry=entries.find(pad->key);
-            if(entry!=entries.end() && entry->second==pad->editor)entries.erase(entry);
+            entries.erase(std::remove(entries.begin(),entries.end(),pad),entries.end());
             delete pad;
         },pad);
         XtAddCallback(editor,XmNvalueChangedCallback,[](Widget,XtPointer data,XtPointer){
             static_cast<Notepad*>(data)->modified=true;
         },pad);
-        mapButton(actions,"saveNotepad","Save...",[this,pad]{saveNotepad(*pad);});
+        mapButton(actions,"saveNotepad","Save",[this,pad]{saveNamedNotepad(*pad,"",true);});
+        mapButton(actions,"saveNotepadAs","Save As...",[this,pad]{saveNotepad(*pad);});
         if(related){
             mapButton(actions,"flipToWorld","Return to World",[this,pad]{focusWorldFromNotepad(*pad);});
             mapButton(actions,"sendToCommand","Copy Selection to Command Line",[this,pad]{
@@ -86,32 +131,26 @@ void note(const string &title,const string &text,bool replace,bool fresh,bool re
         }
         Atom close=XmInternAtom(display,const_cast<char*>("WM_DELETE_WINDOW"),False);
         XtVaSetValues(window,XmNdeleteResponse,XmDO_NOTHING,NULL);
-        XmAddWMProtocolCallback(window,close,[](Widget window,XtPointer data,XtPointer){
+        XmAddWMProtocolCallback(window,close,[](Widget,XtPointer data,XtPointer){
             auto *pad=static_cast<Notepad*>(data);
-            if(!pad->modified || pad->app->confirmQuestion("Discard unsaved notepad text?",true))
-                XtDestroyWidget(window);
+            pad->app->closeNotepad(*pad,true);
         },pad);
         XtPopup(window,XtGrabNone);
-    }else if(activate){
-        Widget window=editor;
-        while(!XtIsShell(window))window=XtParent(window);
-        XtMapWidget(window);
-        XMapRaised(display,XtWindow(window));
     }
+    Widget editor=pad->editor;
     if(replace)setText(editor,encoding(text,"UTF-8",nl_langinfo(CODESET)));
     else if(!text.empty()){
         string local=encoding(text,"UTF-8",nl_langinfo(CODESET));
         XmTextInsert(editor,XmTextGetLastPosition(editor),local.data());
     }
-    if(activate)XmProcessTraversal(editor,XmTRAVERSE_CURRENT);
+    if(activate)focusNotepad(*pad);
 }
 
 void openWorldNotepad(bool seedFromSelection){
     if(!world){note("Notepad","",false,true,false,true);return;}
     const string title="Notepad: "+world->m_mush_name.str();
-    const string key=std::to_string(notepadWorldInstance)+":"+title;
     string text;
-    if(seedFromSelection && !notepads.count(key)){
+    if(seedFromSelection && !findNotepad(title)){
         if(XmGetFocusWidget(shell)==input){
             char *selected=XmTextGetSelection(input);
             text=encoding(selected?selected:getText(input),nl_langinfo(CODESET),"UTF-8");

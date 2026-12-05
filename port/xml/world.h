@@ -348,6 +348,19 @@ public:
     std::function<bool(CAlias *,const CString &)> onAliasScript;
     std::function<void(const CString &)> onStatus;
     std::function<void(const CString &,const CString &,bool,bool)> onNotepad;
+    std::function<CString(const CString &)> onNotepadText;
+    std::function<std::vector<CString>(bool)> onNotepadList;
+    enum class NotepadCommand { activate, save, close, readOnly };
+    std::function<bool(const CString &,NotepadCommand,const CString &,bool)> onNotepadCommand;
+    BOOL SendToNotepad(LPCTSTR,LPCTSTR);
+    BOOL AppendToNotepad(LPCTSTR,LPCTSTR);
+    BOOL ReplaceNotepad(LPCTSTR,LPCTSTR);
+    CString GetNotepadText(LPCTSTR);
+    long GetNotepadLength(LPCTSTR);
+    NativeStringVariant GetNotepadList(BOOL);
+    long SaveNotepad(LPCTSTR,LPCTSTR,BOOL);
+    long CloseNotepad(LPCTSTR,BOOL);
+    long NotepadReadOnly(LPCTSTR,BOOL);
     std::function<void(const CString &)> onTrace;
     std::function<void()> onNeedConnection;
     void setupstrings();
@@ -579,9 +592,7 @@ public:
     void Load_Comments_XML(CXMLelement &);
     void Load_General_XML(CXMLelement &,unsigned long);
     void AppendToTheNotepad(const char *title,const char *text,bool replace,int) {if(onNotepad)onNotepad(title,text,replace,false);else importNotes.emplace_back(title,text);}
-    void ActivateNotepad(const char *title) {
-        if(onImportNote) for(const auto &note:importNotes) if(note.first==title)onImportNote(note.first,note.second);
-    }
+    BOOL ActivateNotepad(LPCTSTR title);
     long SetOptionItem(int,long,bool,bool);
     long SetAlphaOptionItem(int,const char *,bool,bool);
     long GetOptionItem(int);

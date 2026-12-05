@@ -208,7 +208,7 @@ struct WorldWindows {
 struct Binding {Client *app;int command;};
 struct Notepad {
     Client *app;
-    string key;
+    string title;
     Widget editor,shell;
     unsigned long worldInstance;
     string path;
@@ -221,7 +221,7 @@ public:
     XFontSet worldFonts[4]{};
     string outputFontName;
     std::map<int,std::vector<Widget>> menuItems;std::vector<std::unique_ptr<Binding>> bindings;
-    std::map<string,Widget> notepads;
+    std::vector<Notepad*> notepads;
     unsigned long notepadWorldInstance=1;
     WorldWindows *windows;
     std::unique_ptr<FrameSound> standaloneSound;
@@ -1046,6 +1046,31 @@ public:
         d.commandView.editor.Write();
         d.onStatus=[this](const CString &s){setLabel(fields[0],s.str());};
         d.onNotepad=[this](const CString &title,const CString &text,bool replace,bool fresh){note(title.str(),text.str(),replace,fresh);};
+        d.onNotepadText=[this](const CString &title){
+            auto *pad=findNotepad(title.str());
+            return pad?CString(encoding(getText(pad->editor),nl_langinfo(CODESET),"UTF-8").c_str()):CString();
+        };
+        d.onNotepadList=[this](bool all){
+            std::vector<CString> titles;
+            auto collect=[&](const Client &client){
+                for(const auto *pad:client.notepads)
+                    if(all || pad->worldInstance==notepadWorldInstance)titles.emplace_back(pad->title.c_str());
+            };
+            if(all && windows)for(const auto &client:windows->clients)collect(*client);
+            else collect(*this);
+            return titles;
+        };
+        d.onNotepadCommand=[this](const CString &title,mushworld::WorldOptions::NotepadCommand command,const CString &path,bool flag){
+            auto *pad=findNotepad(title.str());
+            if(!pad)return false;
+            switch(command){
+            case mushworld::WorldOptions::NotepadCommand::activate:focusNotepad(*pad);return true;
+            case mushworld::WorldOptions::NotepadCommand::save:return saveNamedNotepad(*pad,path.str(),flag);
+            case mushworld::WorldOptions::NotepadCommand::close:return closeNotepad(*pad,flag);
+            case mushworld::WorldOptions::NotepadCommand::readOnly:XmTextSetEditable(pad->editor,!flag);return true;
+            }
+            return false;
+        };
         d.onReconnect=[this]{if(!address.empty())connectTo(address);};
         d.onNeedConnection=[this]{question(shell,"The connection to this world is not open. Attempt to reconnect?",[this]{if(address.empty())prompt(shell,"Enter host:port","",[this](string s){if(!s.empty())connectTo(s);});else connectTo(address);});};
         d.onQueueChanged=[this](unsigned count){setLabel(fields[2],"Queued: "+std::to_string(count));refreshMenus();};
