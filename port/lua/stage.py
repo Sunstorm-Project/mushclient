@@ -65,7 +65,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',
          'GetNotepadList','ActivateNotepad','SaveNotepad','CloseNotepad','NotepadReadOnly',
-         'GetTrace','SetTrace','TraceOut',
+         'GetTrace','SetTrace','TraceOut','SetUnseenLines',
          'GetNotepadWindowPosition','MoveNotepadWindow','NotepadSaveMethod','NotepadColour','NotepadFont',
          'Simulate', 'GetInfo', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
          'NoteStyle', 'GetNoteStyle', 'GetPluginID', 'GetPluginName',
@@ -115,6 +115,7 @@ entries = []
 for name in names:
     start = 'static int L_' + name + ' (lua_State *L)'
     end = '} // end of L_' + name
+    if name=='SetUnseenLines': end='\n//----------------------------------------'
     if name=='WindowTextWidth': end='} // end of WindowTextWidth'
     if name=='GetNotepadWindowPosition':
         # Motif supplies geometry without exposing the editor or its shell.

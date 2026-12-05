@@ -1,5 +1,6 @@
 // Each world has its own document, socket and shell on the same Xt event loop.
 WorldWindows::~WorldWindows(){
+    hideActivity();
     while(!clients.empty()){
         auto closing=std::move(clients.back());
         clients.pop_back();

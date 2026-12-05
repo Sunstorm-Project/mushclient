@@ -254,6 +254,8 @@ public:
         else line->flags&=~BOOKMARK;
         if(onBookmark)onBookmark(number-1,set);
     }
+    long m_new_lines=0;
+    void SetUnseenLines(long count){m_new_lines=count;}
     long discardedOutputLines=0;
     long OutputLineNumber(long index,const CLine &line) const {
         return outputLineAt?discardedOutputLines+index:line.m_nLineNumber;
@@ -669,6 +671,7 @@ CString FixHTMLMultilineString(CString);
 using ::Replace;
 CString encodeBase64(const char *,bool);
 const char *TranslateTime(const char *);
+CString GetConnectionStatus(int);
 extern CString MUSHCLIENT_VERSION;
 void Save_XML_number(CArchive &,const char *,long,bool=false);
 void Save_XML_boolean(CArchive &,const char *,long,bool=false);

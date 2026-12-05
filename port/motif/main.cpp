@@ -206,6 +206,16 @@ struct WorldWindows {
     void connectAll();
     bool exitPending=false;
     bool closingNotepads=false;
+    Widget activityShell=nullptr,activityList=nullptr;
+    Widget activitySwitch=nullptr,activityConnect=nullptr,activityDisconnect=nullptr,activitySettings=nullptr;
+    XtIntervalId activityTimer=0;
+    std::vector<Client*> activityWorlds;
+    std::vector<string> activityLabels;
+    void showActivity(Client &);
+    void updateActivity();
+    void scheduleActivityUpdate();
+    void hideActivity();
+    Client *selectedActivityWorld() const;
     bool canCloseNotepads() const;
     void closeAllNotepads();
     void exit();
@@ -280,6 +290,13 @@ public:
     bool autoConnect=true;
     bool outputPaused=false;
     bool shellFocused=false;
+    CTime connectedSince;
+    long long connectedAt=0,connectionDuration=0;
+    static long long activitySeconds(){
+        LARGE_INTEGER time;
+        QueryPerformanceCounter(&time);
+        return time.QuadPart/1000000000LL;
+    }
     int top=0,previousCount=0,visibleRows=1,baseLineHeight=16,lineHeight=16,ascent=12;
     XtIntervalId pasteWatch=0;
     std::deque<std::pair<CString,bool>> pasteLines;
@@ -326,6 +343,7 @@ public:
     }
     void syncActiveView(Widget pane){
         if(!world)return;
+        if(shellFocused)world->SetUnseenLines(0);
         world->m_pActiveOutputView=shellFocused && pane==draw ? draw : nullptr;
         world->m_pActiveCommandView=shellFocused && pane!=draw ? input : nullptr;
     }
@@ -616,6 +634,10 @@ public:
             ~Dispatch(){client.processingRetainedLine=previous;--client.outputDispatchDepth;client.trimOutput();}
         } dispatch(*this);
         bool hard=line->hard_return;if(hard)pending.clear();unsigned flags=line->flags;lines.push_back(std::move(line));
+        if(world && !shellFocused){
+            if(world->m_new_lines++==0 && !world->m_new_activity_sound.IsEmpty() && world->m_new_activity_sound!=NOSOUNDLIT)
+                world->PlaySoundFile(world->m_new_activity_sound);
+        }
         if(!hard||!world||(flags&(USER_INPUT|HORIZ_RULE)))return;
         size_t end=lines.size(),begin=end-1;
         while(begin&& !lines[begin-1]->hard_return&&lines[begin-1]->flags==flags)--begin;
@@ -961,7 +983,7 @@ public:
     void bindGraphics(mushworld::WorldOptions &d){
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
     }
-    void bind(){auto &d=*world;outputPaused=d.m_bStartPaused;bindGraphics(d);
+    void bind(){connectedAt=connectionDuration=0;auto &d=*world;outputPaused=d.m_bStartPaused;bindGraphics(d);
         updateOutputFont();
         lineHeight=baseLineHeight+d.m_iLineSpacing;
         resize();
@@ -1398,6 +1420,7 @@ public:
     void disconnect(bool manual=false){cancelPaste();proxyStage=ProxyStage::none;
         proxyConnectRequest.clear();proxyResponse.clear();proxyAuth.clear();
         for(auto &download:mediaDownloads)download.cancel();
+        if(connectedAt){connectionDuration+=activitySeconds()-connectedAt;connectedAt=0;}
         tls.reset();tlsContext.reset();tlsHost.clear();tlsRetry=TlsRetry::none;tlsWriteLength=0;bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
         if(status){setLabel(fields[0],"Ready");if(had&&world&&world->m_bShowConnectDisconnect)append("--- disconnected ---");refreshMenus();}if(wasConnected){if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
     void connectTo(const string &endpoint){auto &d=document();
@@ -1576,7 +1599,7 @@ public:
     bool atWorldAddress() const{
         return address==world->m_server.str()+":"+std::to_string(world->m_port);
     }
-    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();if(world->m_bShowConnectDisconnect)append("--- connected ---");
+    void connected(){connectedSince=CTime::GetCurrentTime();connectedAt=activitySeconds();if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();if(world->m_bShowConnectDisconnect)append("--- connected ---");
         auto epoch=generation;
         if(atWorldAddress()){
             CString password=world->m_password;
@@ -1704,6 +1727,7 @@ public:
             case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_EDIT_GOTOMATCHINGBRACE:case ID_EDIT_SELECTTOMATCHINGBRACE:
                 enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_DISPLAY_ACTIVITYLIST:enabled=windows!=nullptr;break;
             case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
                 enabled=windows?windows->canCloseNotepads():!notepads.empty();break;
             case ID_EDIT_UNDO:enabled=world&&world->commandView.editor.CanUndo();break;
@@ -2097,6 +2121,7 @@ public:
             break;
         case ID_EDIT_GOTOMATCHINGBRACE:case ID_EDIT_SELECTTOMATCHINGBRACE:
             matchBrace(input,id==ID_EDIT_SELECTTOMATCHINGBRACE);break;
+        case ID_DISPLAY_ACTIVITYLIST:if(windows)windows->showActivity(*this);break;
         case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
             if(windows)windows->closeAllNotepads();
             else closeAllNotepads();
@@ -2141,6 +2166,7 @@ public:
     }
 };
 #include "world-windows.inc"
+#include "activity-list.inc"
 WorldWindows *active=nullptr;
 }
 int main(int argc,char **argv){sst_sol7_run_init_array();signal(SIGPIPE,SIG_IGN);
