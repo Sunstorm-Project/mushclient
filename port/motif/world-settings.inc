@@ -499,6 +499,51 @@ void colourSettings(bool custom){
     XtDestroyWidget(dialog);
 }
 
+bool chooseOutputFont(Widget parent,Widget target){
+    Widget dialog=mapDialog(parent,"outputFontChooser","Choose Output Font");
+    Widget box=XtVaCreateManagedWidget("fonts",xmRowColumnWidgetClass,dialog,NULL);
+    Widget field=mapField(box,"fontPattern","X11 font name",mapValue(target).str());
+    XtVaSetValues(field,XmNcolumns,70,NULL);
+    Widget list=XmCreateScrolledList(box,const_cast<char*>("installedFonts"),nullptr,0);
+    XtVaSetValues(list,XmNvisibleItemCount,10,XmNselectionPolicy,XmBROWSE_SELECT,NULL);
+    std::set<string> entries;
+    for(const char *pattern:{"-*-*-medium-r-*-*-*-*-*-*-m-*-*-*","-*-*-medium-r-*-*-*-*-*-*-c-*-*-*"}){
+        int count=0;
+        char **names=XListFonts(display,pattern,512,&count);
+        for(int i=0;i<count;++i)entries.insert(names[i]);
+        if(names)XFreeFontNames(names);
+    }
+    entries.insert("fixed");
+    for(const auto &name:entries){
+        XmString item=label(name);
+        XmListAddItemUnselected(list,item,0);
+        XmStringFree(item);
+    }
+    XtAddCallback(list,XmNbrowseSelectionCallback,[](Widget,XtPointer data,XtPointer call){
+        auto *selection=static_cast<XmListCallbackStruct*>(call);
+        char *name=nullptr;
+        if(XmStringGetLtoR(selection->item,XmFONTLIST_DEFAULT_TAG,&name)){
+            setText(static_cast<Widget>(data),name);
+            XtFree(name);
+        }
+    },field);
+    XtManageChild(list);
+    styleDialog(dialog,"Choose Output Font");
+    bool accepted=false;
+    while(dialogAccepted(dialog)){
+        const string name=getText(field);
+        if(!installedOutputFont(name)){message(dialog,"Choose an installed X11 font.");continue;}
+        XFontSet test=loadFont(name.c_str());
+        if(!test){message(dialog,"Xsun could not load that font.");continue;}
+        XFreeFontSet(display,test);
+        setText(target,name);
+        accepted=true;
+        break;
+    }
+    XtDestroyWidget(dialog);
+    return accepted;
+}
+
 void outputSettings(){
     if(!world)return;
     auto &doc=*world;
@@ -520,6 +565,13 @@ void outputSettings(){
     Widget terminal=mapField(protocol,"terminal_identification","Terminal identification",
         doc.m_strTerminalIdentification.str());
     XtVaSetValues(terminal,XmNcolumns,20,XmNmaxLength,20,NULL);
+    Widget font=mapField(protocol,"outputFont","Output font",doc.m_font_name.str(),1,false);
+    XtVaSetValues(font,XmNcolumns,30,NULL);
+    Widget defaultFont=mapToggle(protocol,"defaultOutputFont","Use CDE default output font",
+        doc.m_bUseDefaultOutputFont || !installedOutputFont(doc.m_font_name.str()));
+    mapButton(protocol,"chooseOutputFont","Choose Font...",[this,dialog,font,defaultFont]{
+        if(chooseOutputFont(dialog,font))XmToggleButtonSetState(defaultFont,False,False);
+    });
     struct Toggle { const char *key; const char *label; Widget parent,field; };
     Toggle toggles[]={
         {"wrap","Wrap output",layout,nullptr},
@@ -561,6 +613,9 @@ void outputSettings(){
         for(const auto &toggle:toggles)
             doc.SetOption(toggle.key,XmToggleButtonGetState(toggle.field));
         doc.SetAlphaOption("terminal_identification",mapValue(terminal));
+        if(mapValue(font)!=doc.m_font_name)doc.SetAlphaOption("output_font_name",mapValue(font));
+        if(installedOutputFont(doc.m_font_name.str()))
+            doc.SetOption("use_default_output_font",XmToggleButtonGetState(defaultFont));
         break;
     }
     XtDestroyWidget(dialog);

@@ -190,6 +190,8 @@ class Client {
 public:
     XtAppContext context=nullptr;Widget shell=nullptr,form=nullptr,menuBar=nullptr,paned=nullptr,input=nullptr,draw=nullptr,bar=nullptr,status=nullptr;
     Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr,italic=nullptr,boldItalic=nullptr;
+    XFontSet worldFonts[4]{};
+    string outputFontName;
     std::map<int,std::vector<Widget>> menuItems;std::vector<std::unique_ptr<Binding>> bindings;
     std::map<string,Widget> notepads;
     WorldWindows *windows;
@@ -259,6 +261,7 @@ public:
     }return *world;}
     ~Client(){stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         world.reset();
+        releaseWorldFonts();
         outputColours.reset();
         if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
     void initialize(int &argc,char **argv) {
@@ -313,6 +316,48 @@ public:
         resize();refreshMenus();XmProcessTraversal(input,XmTRAVERSE_CURRENT);scheduleTimers();
     }
     XFontSet loadFont(const char *name){char **missing=nullptr,*def=nullptr;int count=0;XFontSet fs=XCreateFontSet(display,const_cast<char*>(name),&missing,&count,&def);if(missing)XFreeStringList(missing);return fs;}
+    void releaseWorldFonts(){
+        for(auto &font:worldFonts){
+            if(font)XFreeFontSet(display,font);
+            font=nullptr;
+        }
+    }
+    bool installedOutputFont(const string &name) const{
+        if(name.empty() || name.find(',')!=string::npos)return false;
+        int count=0;
+        char **names=XListFonts(display,name.c_str(),1,&count);
+        if(names)XFreeFontNames(names);
+        return count>0;
+    }
+    void updateOutputFont(){
+        string name;
+        if(world && !world->m_bUseDefaultOutputFont)name=world->m_font_name.str();
+        if(name==outputFontName)return;
+        outputFontName=name;
+        releaseWorldFonts();
+        if(installedOutputFont(name)){
+            worldFonts[0]=loadFont(name.c_str());
+            if(worldFonts[0] && name.front()=='-'){
+                const auto family=name.find('-',name.find('-',1)+1);
+                const auto weightEnd=name.find('-',family+1);
+                const auto slantEnd=name.find('-',weightEnd+1);
+                if(family!=string::npos && weightEnd!=string::npos && slantEnd!=string::npos){
+                    const char *styles[]={"bold-r","medium-i","bold-i"};
+                    for(unsigned i=0;i<3;++i){
+                        const auto variant=name.substr(0,family+1)+styles[i]+name.substr(slantEnd);
+                        if(installedOutputFont(variant))worldFonts[i+1]=loadFont(variant.c_str());
+                    }
+                }
+            }
+        }
+        if(XFontSet active=worldFonts[0]?worldFonts[0]:normal){
+            auto *extents=XExtentsOfFontSet(active);
+            baseLineHeight=std::max(1,int(extents->max_logical_extent.height));
+            ascent=-extents->max_logical_extent.y;
+        }
+        lineHeight=baseLineHeight+(world?world->m_iLineSpacing:0);
+        resize();
+    }
     void buildMenus() {
         menuBar=XmCreateMenuBar(form,const_cast<char*>("menuBar"),NULL,0);
         XtVaSetValues(menuBar,XmNtopAttachment,XmATTACH_FORM,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);XtManageChild(menuBar);
@@ -824,6 +869,7 @@ public:
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
     }
     void bind(){auto &d=*world;outputPaused=d.m_bStartPaused;bindGraphics(d);
+        updateOutputFont();
         lineHeight=baseLineHeight+d.m_iLineSpacing;
         resize();
         syncActiveView(shell ? XmGetFocusWidget(shell) : nullptr);
@@ -850,8 +896,15 @@ public:
             return long(lines.size())+(!processingRetainedLine && telnet && telnet->m_pCurrentLine?1:0);
         };
         d.onOptionChanged=[this,limitOption=d.GetOptionIndex("max_output_lines"),
-                           terminalOption=d.GetAlphaOptionIndex("terminal_identification")](int option,bool alpha){
-            if(alpha){if(option==terminalOption)telnet->m_strTerminalIdentification=world->m_strTerminalIdentification;return;}
+                           terminalOption=d.GetAlphaOptionIndex("terminal_identification"),
+                           fontNameOption=d.GetAlphaOptionIndex("output_font_name"),
+                           defaultFontOption=d.GetOptionIndex("use_default_output_font")](int option,bool alpha){
+            if(alpha){
+                if(option==terminalOption)telnet->m_strTerminalIdentification=world->m_strTerminalIdentification;
+                if(option==fontNameOption)updateOutputFont();
+                return;
+            }
+            if(option==defaultFontOption)updateOutputFont();
             if(option==limitOption){trimOutput();changed();}
             const auto previousWidth=telnet->m_nWrapColumn;
             prepareOutput();
@@ -1472,7 +1525,13 @@ public:
     }
     XFontSet outputFont(const DisplaySpan &span) const {
         const bool strong=(span.flags&HILITE) && (!world || world->m_bShowBold);
-        if((span.flags&BLINK) && (!world || world->m_bShowItalic)){
+        const bool slant=(span.flags&BLINK) && (!world || world->m_bShowItalic);
+        if(worldFonts[0]){
+            XFontSet preferred=worldFonts[(strong?1:0)+(slant?2:0)];
+            if(!preferred && strong)preferred=worldFonts[1];
+            return preferred?preferred:worldFonts[0];
+        }
+        if(slant){
             XFontSet slanted=strong?boldItalic:italic;
             if(slanted)return slanted;
         }
@@ -1814,7 +1873,7 @@ public:
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
         switch(id){case ID_GAME_CONFIGURE_OUTPUT:outputSettings();break;case ID_GAME_CONFIGURE_COLOURS:colourSettings(false);break;case ID_GAME_CONFIGURE_CUSTOM_COLOURS:colourSettings(true);break;case ID_DEBUG_WORLD_INPUT:testTrigger();break;case ID_GAME_CONFIGURE_SENDFILE:transferSettings(true);break;case ID_GAME_CONFIGURE_PASTETOWORLD:transferSettings(false);break;case ID_GAME_CONFIGURE_LOGGING:loggingSettings();break;case ID_GAME_CONFIGURE_SCRIPTING:scriptSettings();break;case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:loginSettings();break;case ID_GAME_CONFIGURE_NOTES:worldNotes();break;case ID_GAME_CONFIGURE_MXPPUEBLO:mxpSettings();break;case ID_GAME_CONFIGURE_TRIGGERS:triggerSettings();break;case ID_GAME_CONFIGURE_TIMERS:timerSettings();break;case ID_GAME_CONFIGURE_ALIASES:aliasSettings();break;case ID_GAME_CONFIGURE_VARIABLES:variableSettings();break;case ID_FILE_RELOADDEFAULTS:if(usesDefaultTriggers())loadItemSet(shell,XML_TRIGGERS,defaultTriggersFile,true,true);if(usesDefaultTimers())loadItemSet(shell,XML_TIMERS,defaultTimersFile,true,true);if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,true);if(usesDefaultMacros()&&loadMacroSet(shell,defaultMacrosFile))world->SetModifiedFlag();break;case ID_GAME_CONFIGURE_MACROS:macroSettings();break;case ID_GAME_CONFIGURE_AUTOSAY:autoSaySettings();break;case ID_GAME_CONFIGURE_KEYPAD:keypadSettings();break;case ID_FILE_NEW:worldSettings(true,false);break;case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:worldSettings(false,false);break;case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows){windows->exit();break;}requestWorldClose([this]{running=false;});break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
-        case ID_FILE_CLOSE:requestWorldClose([this]{if(windows&&windows->clients.size()>1){running=false;return;}closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();lastTestInput.clear();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
+        case ID_FILE_CLOSE:requestWorldClose([this]{if(windows&&windows->clients.size()>1){running=false;return;}closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();updateOutputFont();lastTestInput.clear();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
         case ID_CONNECTION_AUTOCONNECT:setConnectionPreference("AutoConnectWorlds",autoConnect);break;
         case ID_CONNECTION_RECONNECTONDISCONNECT:setConnectionPreference("ReconnectOnLinkFailure",App.m_bReconnectOnLinkFailure);break;
         case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:if(windows)windows->openStartup(*this,id==ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST);break;

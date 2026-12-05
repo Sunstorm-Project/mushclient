@@ -434,8 +434,9 @@ palettes. Swatches use the output colormap allocator. The world retains
 exact RGB values even if the current display has a limited palette.
 
 Game > Configure > Output edits the original scrollback, wrapping, spacing,
-text style, pause, and Telnet settings. It uses the CDE font sets selected
-by the native shell. The per-world output font picker remains unimplemented.
+text style, pause, and Telnet settings. Choose Font lists installed Xsun
+fixed-width fonts and stores the selected font name with the world. The CDE
+font applies when requested or when a saved font is unavailable.
 
 Lua `Simulate()` uses the same input path. `GetInfo(123)` reports when a
 callback is handling simulated input, including nested calls. The port
