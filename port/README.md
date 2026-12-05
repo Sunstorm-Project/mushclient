@@ -673,7 +673,12 @@ for an unqualified filename before falling back to the media root. Filename
 wildcards choose a matching local file for each play, including repeats.
 C=1 keeps the same music playing while applying the new volume and repeat
 count. C=0 restarts it. MSP repeats are scheduled after each play finishes.
-U (download URL) is unimplemented.
+U (download URL) can fetch missing media through the installed Sunstorm
+`/opt/sst/bin/curl`. Use `msp:downloads on` to enable it and
+`msp:downloads off` to disable it. Local files take precedence. `Off U=...`
+sets the server default for the current connection. Transfers use HTTP or
+HTTPS, run outside the GUI process, and enter the media directory only
+after successful completion.
 
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.

@@ -23,7 +23,7 @@ Type: "msp:help" to see this help.
 
 See: http://www.gammon.com.au/forum/bbshowpost.php?bbsubject_id=783 for a more complete description.
 
-You will need to get the sound files manually (ie. from the MUD) and install them before using this. The plugin is configured to look for them in the msp directory in the client’s working directory, but you can change that by typing:
+You can install sound files manually, or enable HTTP/HTTPS downloads with msp:downloads on. Use msp:downloads off to disable them. The plugin is configured to look for them in the msp directory in the client’s working directory, but you can change that by typing:
 
   set_msp_path new_path
 
@@ -65,6 +65,7 @@ msp on
    enabled="y"
   >
   </alias>
+  <alias script="OnDownloads" match="msp:downloads *" enabled="y" />
 </aliases>
 
 <!--  Variables  -->
@@ -100,10 +101,40 @@ local function media_path(root, filename, class)
       if not attributes.directory then matches[#matches + 1] = prefix .. name end
     end
     if #matches > 0 then
-      return matches[#matches == 1 and 1 or math.random(#matches)], #matches > 1 and matches or nil
+      return matches[#matches == 1 and 1 or math.random(#matches)], #matches > 1 and matches or nil, true
     end
   end
   if not basename:find("[*?]") then return root .. filename end
+end
+
+local default_url
+local function cancel_downloads()
+  QueueMspDownload("", "", "", false)
+  QueueMspDownload("", "", "", true)
+end
+
+function OnPluginDisconnect()
+  default_url = nil
+  cancel_downloads()
+end
+
+function OnPluginDisable()
+  OnPluginDisconnect()
+end
+
+function OnPluginClose()
+  OnPluginDisconnect()
+end
+
+function OnDownloads(name, line, wildcards)
+  local setting = wildcards[1]:lower()
+  if setting == "on" or setting == "off" then
+    SetVariable("msp_downloads", setting)
+    if setting == "off" then cancel_downloads() end
+    Note("MSP downloads are " .. setting .. ".")
+  else
+    Note("Use msp:downloads on or msp:downloads off.")
+  end
 end
 
 -- Use the world sound device for both sound effects and music.
@@ -115,12 +146,14 @@ function OnSound(name, line, wildcards)
   for component in filename:gmatch("[^/]+") do
     if component == ".." then valid = false end
   end
+  local options = wildcards[4] or ""
+  local url = options:match('^.*%sU="([^"]+)"') or options:match("^.*%sU=([^%s]+)")
   if filename:lower() == "off" then
-    Sound("", 100, 1, music)
+    if url then default_url = url else Sound("", 100, 1, music) end
   elseif valid then
     local class
     local volume, plays, priority, continuation = 100, 1, 50, 1
-    for option in (wildcards[4] or ""):gmatch("%S+") do
+    for option in options:gmatch("%S+") do
       local group = option:match("^T=([%w_-]+)$")
       if group then class = group:lower() end
       local key, value = option:match("^([VLPC])=(-?%d+)$")
@@ -133,8 +166,17 @@ function OnSound(name, line, wildcards)
     if not filename:match("[^/]+%.[^/]+$") then
       filename = filename .. (music and ".mid" or ".wav")
     end
-    local path, matches = media_path(GetVariable("msp_path"), filename, class)
-    if path then Sound(path, volume, plays, music, priority, continuation, matches) end
+    local root = GetVariable("msp_path")
+    local path, matches, found = media_path(root, filename, class)
+    url = url or default_url
+    if path and not found and url and GetVariable("msp_downloads") == "on" then
+      if url:sub(-1) ~= "/" then url = url .. "/" end
+      local destination = class and not filename:find("/", 1, true) and class .. "/" .. filename or filename
+      QueueMspDownload(url .. filename, root, destination, music, volume, plays, priority, continuation == 1)
+    elseif path then
+      if music and found then QueueMspDownload("", "", "", true) end
+      Sound(path, volume, plays, music, priority, continuation, matches)
+    end
   end
   local surrounding = wildcards[1] .. wildcards[5]
   if surrounding ~= "" then

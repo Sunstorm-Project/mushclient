@@ -169,6 +169,7 @@ void prompt(Widget parent,const string &title,const string &initial,std::functio
 }
 #include "miniwindows.inc"
 #include "hotspots.inc"
+#include "media-download.inc"
 std::vector<pid_t> browserChildren;
 struct DisplaySpan {string text;COLORREF fg=RGB(192,192,192),bg=RGB(0,0,0);unsigned short flags=0;};
 class Client;
@@ -218,6 +219,7 @@ public:
     std::unique_ptr<FrameSound> standaloneSound;
     FrameSound &frameSound;
     SoundRepeatWatch standaloneMusicWatch;
+    MediaDownload mediaDownloads[2];
     explicit Client(WorldWindows *group=nullptr):windows(group),
         standaloneSound(group?nullptr:new FrameSound),frameSound(group?group->sound:*standaloneSound){}
     MiniPointer miniPointer;
@@ -643,6 +645,13 @@ public:
     }
     void scheduleTimers(){timerWatch=XtAppAddTimeOut(context,App.m_nTimerInterval?App.m_nTimerInterval*1000:MIN_TIMER_INTERVAL,[](XtPointer pointer,XtIntervalId*){
         auto *client=static_cast<Client*>(pointer);client->timerWatch=0;client->frameSound.reap();
+        for(int stream=0;stream<2;++stream){
+            auto &download=client->mediaDownloads[stream];
+            if(download.complete() && client->world){
+                client->world->SoundWithSettings(download.path.c_str(),download.volume,download.plays,
+                    stream,download.priority,download.continuation,{});
+            }
+        }
         browserChildren.erase(std::remove_if(browserChildren.begin(),browserChildren.end(),[](pid_t child){
             const pid_t result=waitpid(child,nullptr,WNOHANG);
             return result==child || (result<0 && errno==ECHILD);
@@ -751,8 +760,19 @@ public:
             if(played)(windows?windows->soundWatch:standaloneMusicWatch).schedule(context,frameSound);
             return played;
         };
-        d.onStopSoundStream=[this](bool music){frameSound.stopStream(music);};
-        d.onCancelSound=[this]{frameSound.cancel();};
+        d.onMspDownload=[this](const string &url,string root,const string &file,int stream,
+                               int volume,int plays,int priority,int continuation){
+            auto &download=mediaDownloads[stream];
+            if(url.empty()){download.cancel();return true;}
+            if(stream==0 && download.child>0 && priority<=download.priority)return false;
+            if(root.empty())return false;
+            std::replace(root.begin(),root.end(),'\\','/');
+            if(root.back()!='/')root+='/';
+            if(!prepareMediaDirectory(root,file))return false;
+            return download.start(url,root+file,volume,plays,priority,continuation);
+        };
+        d.onStopSoundStream=[this](bool music){mediaDownloads[music].cancel();frameSound.stopStream(music);};
+        d.onCancelSound=[this]{for(auto &download:mediaDownloads)download.cancel();frameSound.cancel();};
     }
     void bindProtocol(){
         telnet->carriageReturnClearsLine=[this]{return bool(world->m_bCarriageReturnClearsLine);};
@@ -1257,6 +1277,7 @@ public:
     }
     void disconnect(bool manual=false){cancelPaste();proxyStage=ProxyStage::none;
         proxyConnectRequest.clear();proxyResponse.clear();proxyAuth.clear();
+        for(auto &download:mediaDownloads)download.cancel();
         tls.reset();tlsContext.reset();tlsHost.clear();tlsRetry=TlsRetry::none;tlsWriteLength=0;bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
         if(status){setLabel(fields[0],"Ready");if(had&&world&&world->m_bShowConnectDisconnect)append("--- disconnected ---");refreshMenus();}if(wasConnected){if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
     void connectTo(const string &endpoint){auto &d=document();

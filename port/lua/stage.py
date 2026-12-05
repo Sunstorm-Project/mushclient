@@ -173,8 +173,21 @@ bindings = [
     span('Utilities.cpp','void MakeTableItemBool (','/*'),
     span('scripting/lua_methods.cpp','static bool DoStyle (','static int L_GetStyleInfo ('),
     *wrappers,
+    r"""static int L_QueueMspDownload(lua_State *L){
+      auto *world=doc(L);
+      const char *url=my_checkstring(L,1),*root=my_checkstring(L,2),*file=my_checkstring(L,3);
+      const int stream=lua_toboolean(L,4)?1:0;
+      const double volume=my_optnumber(L,5,100),plays=my_optnumber(L,6,1),priority=my_optnumber(L,7,50);
+      const int continuation=lua_toboolean(L,8)?1:0;
+      const bool valid=volume>=0 && volume<=100 && (plays==-1 || (plays>=1 && plays<=2147483647.0)) &&
+          priority>=0 && priority<=100;
+      const bool queued=valid && world->onMspDownload && world->onMspDownload(url,root,file,stream,
+          int(volume),int(plays),int(priority),continuation);
+      lua_pushboolean(L,queued);
+      return 1;
+    }""",
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
-    'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{NULL,NULL}};',
+    'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{"QueueMspDownload",L_QueueMspDownload},\n{NULL,NULL}};',
     span('scripting/lua_methods.cpp', 'int world2string (', 'static flags_pair miniwindow_flags []'),
 ]
 register = span('scripting/lua_methods.cpp', 'int RegisterLuaRoutines (lua_State *L)', '  // our print function')

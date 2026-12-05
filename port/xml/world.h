@@ -455,6 +455,7 @@ public:
     long SoundWithSettings(LPCTSTR,int volume,int plays,int stream,int priority,int continuation,const std::vector<std::string> &alternatives);
     std::function<bool(const CString &,int,int,int,int,int,const std::vector<std::string> &)> onSoundSettings;
     std::function<void(bool)> onStopSoundStream;
+    std::function<bool(const std::string &,const std::string &,const std::string &,int,int,int,int,int)> onMspDownload;
     void CancelSound();
     void GetStyleRGB(CStyle *,COLORREF &,COLORREF &) const;
     bool FindStyle(const CLine *,int,int &,CStyle *&,POSITION &) const;
