@@ -71,3 +71,79 @@ void WorldWindows::collect(){
         closed.reset();
     }
 }
+
+bool WorldWindows::canSend() const{
+    return std::any_of(clients.begin(),clients.end(),[](const auto &client){
+        return client->canSendToWorld();
+    });
+}
+
+void WorldWindows::sendToWorlds(Client &from){
+    struct Recipient { Client *client; unsigned long generation; };
+    std::vector<Recipient> recipients;
+    for(auto &client:clients)
+        if(client->canSendToWorld())recipients.push_back({client.get(),client->generation});
+    if(recipients.empty())return;
+
+    Widget dialog=from.mapDialog(from.shell,"sendToWorlds","Send to All Worlds");
+    Widget box=XtVaCreateManagedWidget("sendPage",xmRowColumnWidgetClass,dialog,NULL);
+    Widget worlds=XmCreateScrolledList(box,const_cast<char*>("worlds"),nullptr,0);
+    XtVaSetValues(worlds,XmNvisibleItemCount,6,XmNselectionPolicy,XmMULTIPLE_SELECT,NULL);
+    for(size_t i=0;i<recipients.size();++i){
+        const auto &doc=*recipients[i].client->world;
+        XmString item=label(encoding(doc.m_mush_name.str(),"UTF-8",nl_langinfo(CODESET)));
+        XmListAddItemUnselected(worlds,item,0);
+        XmStringFree(item);
+        if(doc.m_bSelected)XmListSelectPos(worlds,int(i+1),False);
+    }
+    XtManageChild(worlds);
+    Widget actions=XtVaCreateManagedWidget("selectionActions",xmRowColumnWidgetClass,box,
+        XmNorientation,XmHORIZONTAL,NULL);
+    from.mapButton(actions,"selectAll","Select All",[worlds,count=recipients.size()]{
+        for(size_t i=0;i<count;++i)
+            if(!XmListPosSelected(worlds,int(i+1)))XmListSelectPos(worlds,int(i+1),False);
+    });
+    from.mapButton(actions,"selectNone","Select None",[worlds]{XmListDeselectAllItems(worlds);});
+    Widget text=from.mapField(box,"commands","Commands","",8);
+    inheritFont(text,true);
+    Widget echo=from.mapToggle(box,"echo","Echo commands",echoSendToAll);
+    styleDialog(dialog,"Send to All Worlds");
+
+    auto stillConnected=[](const Recipient &target){
+        return target.client->canSendToWorld() && target.client->generation==target.generation;
+    };
+    while(from.dialogAccepted(dialog)){
+        CString commands=from.mapValue(text);
+        int *positions=nullptr,count=0;
+        std::vector<Recipient> selected;
+        if(XmListGetSelectedPos(worlds,&positions,&count)){
+            for(int i=0;i<count;++i){
+                const auto &target=recipients.at(positions[i]-1);
+                if(stillConnected(target))selected.push_back(target);
+            }
+            XtFree(reinterpret_cast<char*>(positions));
+        }
+        if(selected.empty() || commands.IsEmpty()){
+            message(dialog,"Select at least one connected world and enter a command.");
+            continue;
+        }
+        const bool echoCommands=XmToggleButtonGetState(echo);
+        echoSendToAll=echoCommands;
+        for(auto &client:clients)
+            if(client->world)client->world->m_bSelected=false;
+        for(const auto &target:selected)
+            target.client->world->m_bSelected=true;
+
+        commands.Replace("\r\n","\n");
+        commands.Replace("\n","\r\n");
+        XtDestroyWidget(dialog);
+        for(const auto &target:selected){
+            if(!stillConnected(target))continue;
+            auto &doc=*target.client->world;
+            doc.m_bNoEcho=target.client->telnet->m_bNoEcho;
+            doc.SendMsg(commands,echoCommands,false,doc.LoggingInput());
+        }
+        return;
+    }
+    XtDestroyWidget(dialog);
+}

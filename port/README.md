@@ -442,6 +442,10 @@ Game > Configure > Commands edits the world defaults for stacking,
 speedwalk pacing, command history, and tab completion. Active worlds
 apply speedwalk delay changes to the command queue immediately.
 
+Game > Send to All Worlds lists connected worlds and remembers selections
+and echo for the current application session. The command sends each line
+through the selected world's normal send and logging path.
+
 Lua `Simulate()` uses the same input path. `GetInfo(123)` reports when a
 callback is handling simulated input, including nested calls. The port
 also returns original `GetInfo` values for connected document properties,

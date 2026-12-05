@@ -187,6 +187,7 @@ public:
     std::vector<std::string> errors;
     std::function<void(int,bool)> onOptionChanged;
     bool modified=false;
+    bool m_bSelected=true;
     bool m_bPluginProcessingSend=false,m_bPluginProcessingSent=false;
     bool m_bNoEcho=false,m_bMapping=false;
     CString m_strLastCommandSent;
