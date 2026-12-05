@@ -334,3 +334,71 @@ void transferSettings(bool file){
     }
     XtDestroyWidget(dialog);
 }
+
+void testTrigger(){
+    if(!world)return;
+    Widget dialog=mapDialog(shell,"testTrigger","Test Trigger");
+    Widget box=XtVaCreateManagedWidget("testTriggerPage",xmRowColumnWidgetClass,dialog,NULL);
+    Widget input=mapField(box,"simulatedInput","Simulated world input",lastTestInput,12);
+    inheritFont(input,true);
+
+    struct Special { string label,bytes; };
+    std::vector<Special> specials;
+    auto add=[&](const string &name,const string &bytes){specials.push_back({name,bytes});};
+    auto AddOtherSpecial=[&](const char *name,int code){add(name,mushworld::CFormat("\\%02X",code).str());};
+    auto AddAnsiSpecial=[&](const char *name,int code){add(string("ANSI ")+name,"\\1B["+std::to_string(code)+"m");};
+    auto AddMXPSpecial=[&](const char *name,int code){add(string("MXP ")+name,"\\1B["+std::to_string(code)+"z");};
+#include "test_trigger_specials.inc"
+
+    Widget insert=XtVaCreateManagedWidget("insertBar",xmRowColumnWidgetClass,box,
+        XmNorientation,XmHORIZONTAL,NULL);
+    Widget menu=XmCreatePulldownMenu(insert,const_cast<char*>("specialValues"),nullptr,0);
+    auto insertBytes=[input](const string &bytes){
+        XmTextPosition first=XmTextGetInsertionPosition(input),last=first;
+        XmTextGetSelectionPosition(input,&first,&last);
+        XmTextReplace(input,first,last,const_cast<char*>(bytes.c_str()));
+        XmTextSetInsertionPosition(input,first+bytes.size());
+    };
+    for(const auto &entry:specials)
+        mapButton(menu,"special",entry.label.c_str(),[insertBytes,bytes=entry.bytes]{insertBytes(bytes);});
+    Arg args[1];XtSetArg(args[0],XmNsubMenuId,menu);
+    Widget picker=XmCreateOptionMenu(insert,const_cast<char*>("insertSpecial"),args,1);
+    setLabel(XmOptionLabelGadget(picker),"Insert special");
+    XtManageChild(picker);
+    mapButton(insert,"insertUnicode","Insert Unicode...",[this,dialog,insertBytes]{
+        Widget unicode=mapDialog(dialog,"unicode","Insert Unicode");
+        Widget fields=XtVaCreateManagedWidget("unicodeFields",xmRowColumnWidgetClass,unicode,NULL);
+        Widget code=mapField(fields,"codePoint","Hexadecimal code point","");
+        styleDialog(unicode,"Insert Unicode");
+        while(dialogAccepted(unicode)){
+            const string text=getText(code);
+            char *end=nullptr;
+            const long value=strtol(text.c_str(),&end,16);
+            if(end==text.c_str() || *end || value<0 || value>0x10ffff ||
+                (value>=0xd800 && value<=0xdfff)){
+                message(unicode,"Enter a valid Unicode code point in hexadecimal.");
+                continue;
+            }
+            unsigned char bytes[6];
+            const int count=_pcre_ord2utf(value,bytes);
+            string escaped;
+            for(int i=0;i<count;++i)escaped+=mushworld::CFormat("\\%02X",unsigned(bytes[i])).str();
+            insertBytes(escaped);
+            break;
+        }
+        XtDestroyWidget(unicode);
+    });
+    styleDialog(dialog,"Test Trigger");
+    const bool accepted=dialogAccepted(dialog);
+    if(accepted)lastTestInput=mapValue(input).str();
+    XtDestroyWidget(dialog);
+    if(!accepted)return;
+
+    std::string bytes;
+    const std::string &source=lastTestInput;
+#include "test_trigger_input.inc"
+    if(bytes.empty())return;
+    prepareOutput();
+    telnet->FilterTelnet(bytes.data(),bytes.size());
+    world->m_iNoteStyle=telnet->m_iNoteStyle;
+}

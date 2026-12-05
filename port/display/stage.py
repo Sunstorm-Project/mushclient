@@ -159,6 +159,21 @@ close=('void CMUSHclientDoc::MXP_CloseOpenTags'+close).replace('MXP_CloseTag (st
 callback_args=between('mxp/mxpOpenAtomic.cpp','    CArgument * pArgument;', '    bool bNotWanted')
 (out/'mxp_callback_arguments.inc').write_text(callback_args.replace('CFormat (','TFormat ('))
 
+# Keep the original Test Trigger escape grammar and special values.
+test_input=between('doc.cpp','  // remember for next time\n  m_strLastDebugWorldInput', '  // simulate MUD input')
+test_input=test_input[test_input.index('const char * p;'):]
+test_input=test_input.replace('m_strLastDebugWorldInput','source.c_str()').replace('strInput +=','bytes +=')
+test_input=test_input.replace('char cResult','unsigned char cResult').replace('toupper (*p)','toupper (static_cast<unsigned char>(*p))')
+(out/'test_trigger_input.inc').write_text(test_input)
+specials=between('dialogs/DebugWorldInputDlg.cpp','  m_ctlSpecials.AddString ("Backslash', '  m_ctlSpecials.SetCurSel')
+specials=specials.replace('  m_ctlSpecials.AddString ("Backslash - ', '  add("Backslash", "')
+specials=re.sub(r'm_ctlSpecials\.AddString \(CFormat \("([^"]+) - ([^"]+)"(.*?)\)\);',
+    r'add("\1", mushworld::CFormat("\2"\3).str());',specials)
+escape=re.search(r'^#define ESC[ 	]+([^\n]+)',read('doc.h'),re.M).group(1)
+specials=specials.replace(' ESC);',' '+escape+');')
+assert 'm_ctlSpecials' not in specials
+(out/'test_trigger_specials.inc').write_text(specials)
+
 capture=between('mxp/mxpClose.cpp','  // establish text of characters', '  // call script if required')
 limit=between('mxp/mxpClose.cpp','#define MAX_TEXT','void CMUSHclientDoc::MXP_CloseTag')
 (out/'mxp_capture.inc').write_text(limit+capture.replace('MIN (','std::min (')+'\n#undef MAX_TEXT\n')

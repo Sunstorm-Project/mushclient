@@ -424,6 +424,11 @@ Game > Configure > Paste to World and Send File edit independent defaults
 for transfer framing, echo, confirmation, commented softcode and pacing.
 Multiline preambles and postambles are sent as separate world commands.
 
+Game > Test Trigger sends simulated input through the ordinary display and
+trigger path while disconnected. It accepts the original backslash byte
+escapes and includes a picker for ANSI, MXP and Telnet byte sequences.
+The Unicode control inserts the UTF-8 bytes as hexadecimal escapes.
+
 Typed commands now enter the original `Execute`, `EvaluateCommand` and
 `ProcessOneAliasSequence` routines. The original `SendTo` dispatcher routes
 actions to the sender, output, variables, status, queue and native UI services.
