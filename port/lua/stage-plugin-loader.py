@@ -38,6 +38,14 @@ state=state[:start]+'''  if(!strError.IsEmpty()) {
     return true;
   }
 '''+state[end:]
+folder_check='  if (!CFile::GetStatus(strFolder, status))'
+assert state.count(folder_check)==1
+state=state.replace(folder_check,'''  bool folderExists = CFile::GetStatus(strFolder, status);
+  // Create the native working-directory default on the first actual save.
+  if (!folderExists && App.m_strDefaultStateFilesDirectory == "./state/" &&
+      (mkdir(strFolder, 0700) == 0 || errno == EEXIST))
+    folderExists = CFile::GetStatus(strFolder, status);
+  if (!folderExists)''')
 state=state.replace('    bError = false;','    ar->Flush();\n    f->Close();\n    bError = false;')
 state=state.replace('catch (CMemoryException * e)','catch (const std::bad_alloc &)')
 start=state.index('catch (const std::bad_alloc &)');end=state.index('catch (CArchiveException',start)
@@ -67,6 +75,8 @@ import_xml=import_xml.replace('catch (CArchiveException* )','catch (CArchiveExce
 pieces.append(import_xml)
 pieces.append(span('xml/xml_serialize.cpp','void CMUSHclientDoc::Serialize_World_XML','/*'))
 (out/'plugin_loader_original.cpp').write_text('''#include "engine.h"
+#include <cerrno>
+#include <sys/stat.h>
 extern UINT iLineLastItemFound;
 namespace mushworld {
 extern CString strFileName;

@@ -328,7 +328,8 @@ directory first. Shared libraries are supplied by the Solaris and Sunstorm
 runtime packages. The plugin chooser uses the bundled directory when the
 working directory has no plugins directory. Name generation also finds the
 bundled list after checking local files and the directory beside the client.
-Saved name-file choices continue to apply.
+Saved name-file choices continue to apply. The Solaris client creates the
+working directory's private `state/` folder on the first plugin state save.
 
 The private SVR4 preview passed `pkgadd`, `pkgchk` and `ldd -r` on
 Solaris 7 SPARC. The installed client opened an existing-format world in

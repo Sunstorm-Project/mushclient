@@ -7,13 +7,21 @@ static void testPluginLoader(){
         std::string folder;std::vector<std::string> names;
         ~Files(){for(const auto &name:names)unlink(name.c_str());rmdir((folder+"/state").c_str());rmdir(folder.c_str());}
     } files{folder,{}};
-    require(mkdir((files.folder+"/state").c_str(),0700)==0,"plugin state directory");
     auto write=[&](const std::string &name,const std::string &text){std::string path=files.folder+"/"+name;
         files.names.push_back(path);std::ofstream out(path);out<<text;require(bool(out),"plugin fixture write");return path;};
     const CString oldPlugins=App.m_strPluginsDirectory,oldState=App.m_strDefaultStateFilesDirectory,oldWorlds=App.m_strDefaultWorldFileDirectory;
     struct Preferences {CString plugins,state,worlds;~Preferences(){App.m_strPluginsDirectory=plugins;App.m_strDefaultStateFilesDirectory=state;App.m_strDefaultWorldFileDirectory=worlds;}} prefs{oldPlugins,oldState,oldWorlds};
     App.m_strPluginsDirectory=(files.folder+"/").c_str();App.m_strDefaultStateFilesDirectory=(files.folder+"/state/").c_str();App.m_strDefaultWorldFileDirectory=(files.folder+"/").c_str();
     {
+        char cwd[PATH_MAX];
+        require(getcwd(cwd,sizeof cwd)!=nullptr,"capture the plugin test working directory");
+        require(chdir(files.folder.c_str())==0,"enter the fresh plugin test directory");
+        struct RestoreDirectory {
+            const char *cwd;
+            CString state;
+            ~RestoreDirectory(){App.m_strDefaultStateFilesDirectory=state;chdir(cwd);}
+        } restore{cwd,App.m_strDefaultStateFilesDirectory};
+        App.m_strDefaultStateFilesDirectory="./state/";
         const char *worldID="aa0011223344556677889900";
         const char *pluginID="bb0011223344556677889900";
         const auto include=[](const char *command){
