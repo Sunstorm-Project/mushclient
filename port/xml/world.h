@@ -389,7 +389,11 @@ public:
     long SaveNotepad(LPCTSTR,LPCTSTR,BOOL);
     long CloseNotepad(LPCTSTR,BOOL);
     long NotepadReadOnly(LPCTSTR,BOOL);
-    std::function<void(const CString &)> onTrace;
+    bool m_bTrace=false;
+    CString m_strLastImmediateExpression;
+    std::function<void()> onTraceStart;
+    void OnGameTrace();
+    void TraceOut(LPCTSTR);
     std::function<void()> onNeedConnection;
     void setupstrings();
     BOOL EvaluateCommand(const CString &,bool,bool &,bool=false);

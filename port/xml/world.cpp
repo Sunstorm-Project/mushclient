@@ -79,10 +79,6 @@ bool WorldOptions::CheckConnected() {
     }
     return true;
 }
-void WorldOptions::Trace(const char *format,...) {
-    if(!onTrace)return;
-    va_list args;va_start(args,format);CString line;line.FormatV(format,args);va_end(args);onTrace(line);
-}
 bool WorldOptions::PortAliasScript(CAlias *alias,const CString &input) {
     if(alias->strProcedure.IsEmpty())return false;
     if(onAliasScript)return onAliasScript(alias,input);

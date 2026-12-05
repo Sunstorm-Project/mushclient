@@ -122,6 +122,12 @@ chunks += [
  between('TimerWnd.cpp','void CTimerWnd::OnTimer(','void CTimerWnd::OnDestroy'),
  between('TimerWnd.cpp','void CTimerWnd::ChangeTimerRate (','// end of ChangeTimerRate')+'// end of ChangeTimerRate',
  '#include "plugin_names.inc"',
+ between('scripting/methods/methods_tracing.cpp','void CMUSHclientDoc::Trace (','BOOL CMUSHclientDoc::GetTrace()')
+    .replace('ASSERT(AfxIsValidString(lpszFormat, FALSE));','')
+    .replace('Trace (Message);','Trace ("%s", Message);'),
+ between('doc.cpp','void CMUSHclientDoc::OnGameTrace()','void CMUSHclientDoc::OnUpdateGameTrace')
+    .replace('if (m_pCurrentLine && m_pCurrentLine->len > 0)\n       StartNewLine (true, m_pCurrentLine->flags);',
+             'if (onTraceStart) onTraceStart();'),
  between('xml/xml_load_world.cpp','UINT CMUSHclientDoc::Load_Variables_XML','// colour groups'),
  between('xml/xml_save_world.cpp','void CMUSHclientDoc::Save_Variables_XML','void CMUSHclientDoc::Save_Timers_XML'),
  between('xml/xml_serialize.cpp','static int CompareVariable (','// end of SortVariables')+'// end of SortVariables',
