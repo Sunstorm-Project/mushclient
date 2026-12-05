@@ -113,20 +113,17 @@ static void applyNotepadGeometry(Notepad &pad,const mushworld::WorldOptions::Not
         XmNheight,static_cast<Dimension>(std::max(1L,std::min(65535L,position.height))),NULL);
 }
 
-void setNotepadFont(Notepad &pad,const string &name,short size,short style){
-    if(!name.empty())pad.fontName=name;
-    if(size>0)pad.fontSize=size;
-
+XFontSet loadStyledFont(const string &name,short size,short style){
     // Build variants with Xsun's installed font families. Accept XLFDs and
     // aliases as well as family names used by portable scripts.
-    string family=pad.fontName.empty()?"dt-interface user":pad.fontName;
+    string family=name.empty()?"dt-interface user":name;
     if(family.front()=='-'){
         const auto start=family.find('-',1);
         const auto end=family.find('-',start+1);
         if(start!=string::npos && end!=string::npos)
             family=family.substr(start+1,end-start-1);
     }
-    const string points=pad.fontSize>0?std::to_string(pad.fontSize*10):"*";
+    const string points=size>0?std::to_string(size*10):"*";
     const string weight=style&1?"bold":"medium";
     auto variant=[&](const char *slant,const string &pointSize){
         return "-*-"+family+"-"+weight+"-"+slant+"-*-*-*-"+pointSize+"-*-*-*-*-*-*";
@@ -135,12 +132,19 @@ void setNotepadFont(Notepad &pad,const string &name,short size,short style){
         variant(style&2?"i":"r",points),
         variant(style&2?"o":"r",points),
         variant(style&2?"i":"r","*"),
-        pad.fontName
+        name
     };
     XFontSet font=nullptr;
     for(const auto &candidate:candidates){
         if(installedOutputFont(candidate) && (font=loadFont(candidate.c_str())))break;
     }
+    return font;
+}
+
+void setNotepadFont(Notepad &pad,const string &name,short size,short style){
+    if(!name.empty())pad.fontName=name;
+    if(size>0)pad.fontSize=size;
+    XFontSet font=loadStyledFont(pad.fontName,pad.fontSize,style);
     if(font){
         XmFontListEntry entry=XmFontListEntryCreate(XmFONTLIST_DEFAULT_TAG,XmFONT_IS_FONTSET,font);
         XmFontList list=XmFontListAppendEntry(nullptr,entry);

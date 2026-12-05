@@ -66,6 +66,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',
          'GetNotepadList','ActivateNotepad','SaveNotepad','CloseNotepad','NotepadReadOnly',
          'GetTrace','SetTrace','TraceOut','SetUnseenLines','GenerateName','ReadNamesFile',
+         'ShowInfoBar','InfoClear','InfoBackground','InfoColour','InfoFont','Info',
          'GetNotepadWindowPosition','MoveNotepadWindow','NotepadSaveMethod','NotepadColour','NotepadFont',
          'Simulate', 'GetInfo', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
          'NoteStyle', 'GetNoteStyle', 'GetPluginID', 'GetPluginName',

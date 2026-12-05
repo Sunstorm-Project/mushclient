@@ -396,6 +396,22 @@ public:
     long NotepadReadOnly(LPCTSTR,BOOL);
     NativeStringVariant GenerateName();
     long ReadNamesFile(LPCTSTR);
+    std::function<void(bool)> onInfoVisible;
+    std::function<void()> onInfoClear;
+    std::function<void(const CString &)> onInfoText;
+    std::function<void(COLORREF,bool)> onInfoColour;
+    std::function<void(const CString &,short,short)> onInfoFont;
+    void ShowInfoBar(BOOL visible){if(onInfoVisible)onInfoVisible(visible);}
+    void InfoClear(){if(onInfoClear)onInfoClear();}
+    void Info(LPCTSTR text){if(onInfoText)onInfoText(text);}
+    void InfoFont(LPCTSTR name,short size,short style){if(onInfoFont)onInfoFont(name,size,style);}
+    void InfoColour(LPCTSTR name){SetInfoColour(name,false);}
+    void InfoBackground(LPCTSTR name){SetInfoColour(name,true);}
+    void SetInfoColour(LPCTSTR name,bool background){
+        CString text=name;text.TrimLeft();text.TrimRight();
+        COLORREF value;
+        if(!text.IsEmpty() && !::SetColour(text,value) && onInfoColour)onInfoColour(value,background);
+    }
     bool m_bTrace=false;
     bool m_bDebugIncomingPackets=false,packetDebugActive=false;
     long long m_iInputPacketCount=0,m_iOutputPacketCount=0;

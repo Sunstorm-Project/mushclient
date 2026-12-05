@@ -191,7 +191,24 @@ struct SoundRepeatWatch {
         },this);
     }
 };
+struct InfoBarModel {
+    struct Style {
+        string font;
+        short size=0,flags=0;
+        std::optional<COLORREF> colour;
+        bool operator==(const Style &other) const {
+            return std::tie(font,size,flags,colour)==std::tie(other.font,other.size,other.flags,other.colour);
+        }
+    };
+    struct Run {Style style;string text;};
+    Style current;
+    std::vector<Run> runs;
+    std::optional<COLORREF> background;
+    bool visible=false;
+};
+
 struct WorldWindows {
+    InfoBarModel infoBar;
     FrameSound sound;
     SoundRepeatWatch soundWatch;
     std::vector<std::unique_ptr<Client>> clients;
@@ -246,6 +263,10 @@ struct Notepad {
 class Client {
 public:
     XtAppContext context=nullptr;Widget shell=nullptr,form=nullptr,menuBar=nullptr,paned=nullptr,input=nullptr,draw=nullptr,bar=nullptr,status=nullptr;
+    Widget infoWidget=nullptr;
+    GC infoGC=nullptr;
+    InfoBarModel localInfoBar;
+    std::map<std::tuple<string,short,short>,XFontSet> infoFonts;
     Widget fields[4]{};Display *display=nullptr;GC gc=nullptr;XFontSet normal=nullptr,bold=nullptr,italic=nullptr,boldItalic=nullptr;
     XFontSet worldFonts[4]{};
     string outputFontName;
@@ -329,6 +350,8 @@ public:
     ~Client(){stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         world.reset();
         releaseWorldFonts();
+        for(const auto &entry:infoFonts)if(entry.second)XFreeFontSet(display,entry.second);
+        if(infoGC)XFreeGC(display,infoGC);
         outputColours.reset();
         if(shell)XtDestroyWidget(shell);if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
     void initialize(int &argc,char **argv) {
@@ -381,7 +404,7 @@ public:
         if(!normal)normal=loadFont("fixed");if(!bold)bold=loadFont("fixed");
         if(normal){XFontSetExtents *e=XExtentsOfFontSet(normal);baseLineHeight=lineHeight=std::max(1,int(e->max_logical_extent.height));ascent=-e->max_logical_extent.y;}
         gc=XCreateGC(display,XtWindow(draw),0,NULL);
-        resize();refreshMenus();XmProcessTraversal(input,XmTRAVERSE_CURRENT);scheduleTimers();
+        updateInfoBar();resize();refreshMenus();XmProcessTraversal(input,XmTRAVERSE_CURRENT);scheduleTimers();
     }
     XFontSet loadFont(const char *name){char **missing=nullptr,*def=nullptr;int count=0;XFontSet fs=XCreateFontSet(display,const_cast<char*>(name),&missing,&count,&def);if(missing)XFreeStringList(missing);return fs;}
     void releaseWorldFonts(){
@@ -451,6 +474,12 @@ public:
         const int boundaries[]={0,65,78,90,100};
         for(int i=0;i<4;++i){Widget frame=XtVaCreateManagedWidget("statusSegment",xmFrameWidgetClass,status,XmNshadowType,XmSHADOW_IN,XmNleftAttachment,XmATTACH_POSITION,XmNleftPosition,boundaries[i],XmNrightAttachment,XmATTACH_POSITION,XmNrightPosition,boundaries[i+1],XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
             fields[i]=XtVaCreateManagedWidget("statusText",xmLabelWidgetClass,frame,XmNalignment,XmALIGNMENT_BEGINNING,NULL);inheritFont(fields[i]);setLabel(fields[i],i==0?"Ready":"");}
+        infoWidget=XtVaCreateWidget("infoBar",xmDrawingAreaWidgetClass,form,XmNheight,24,
+            XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,
+            XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
+        XtAddCallback(infoWidget,XmNexposeCallback,[](Widget,XtPointer data,XtPointer){
+            static_cast<Client*>(data)->paintInfoBar();
+        },this);
         paned=XtVaCreateManagedWidget("panes",xmPanedWindowWidgetClass,form,XmNtopAttachment,XmATTACH_WIDGET,XmNtopWidget,menuBar,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
         Widget outputForm=XtVaCreateManagedWidget("output",xmFormWidgetClass,paned,XmNpaneMinimum,150,NULL);
         bar=XtVaCreateManagedWidget("scrollback",xmScrollBarWidgetClass,outputForm,XmNorientation,XmVERTICAL,XmNrightAttachment,XmATTACH_FORM,XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
@@ -1012,6 +1041,7 @@ public:
         mushworld::BindLuaCallbacks(d);
         d.onScriptWatch=[this](bool enabled){watchScript(enabled);};
         d.onConfirmScriptReload=[this](const CString &text){return confirmQuestion(text);};
+        bindInfoBar(d);
         d.onTraceStart=[this]{
             if(telnet && telnet->m_pCurrentLine && telnet->m_pCurrentLine->len){
                 telnet->StartNewLine(true,telnet->m_pCurrentLine->flags);
@@ -1097,6 +1127,12 @@ public:
             case 209: world->SetUpVariantLong(value,telnet->mxpErrors);break;
             case 210: world->SetUpVariantLong(value,telnet->mxpTags);break;
             case 211: world->SetUpVariantLong(value,long(telnet->m_iMXPentities));break;
+            case 257:case 258:{
+                Dimension size=0;
+                if(XtIsManaged(infoWidget))XtVaGetValues(infoWidget,id==257?XmNheight:XmNwidth,&size,NULL);
+                world->SetUpVariantLong(value,size);
+                break;
+            }
             case 225: world->SetUpVariantLong(value,long(telnet->mxpElements.size()));break;
             default: value.vt=mushworld::VT_NULL;break;
             }
@@ -1219,6 +1255,7 @@ public:
     #include "input-tools.inc"
     #include "edit-tools.inc"
     #include "world-info.inc"
+    #include "info-bar.inc"
     void updateWorldTitleAndAddress(){
         address=world->m_server.IsEmpty()||world->m_server=="0.0.0.0"||world->m_port<=0?"":world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
     }
@@ -1752,6 +1789,7 @@ public:
                 enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_WINDOW_CASCADE:case ID_WINDOW_TILE_HORZ:case ID_WINDOW_TILE_VERT:
                 enabled=windows&&windows->canArrange();break;
+            case ID_VIEW_INFOBAR:enabled=true;break;
             case ID_GAME_CONFIGURE_INFO:enabled=bool(world);break;
             case ID_DISPLAY_ACTIVITYLIST:enabled=windows!=nullptr;break;
             case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
@@ -1771,6 +1809,7 @@ public:
             for(Widget item:pair.second){XtSetSensitive(item,enabled);if(id==ID_CONNECTION_AUTOCONNECT)XmToggleButtonSetState(item,autoConnect,False);
                 if(id==ID_CONNECTION_RECONNECTONDISCONNECT)XmToggleButtonSetState(item,App.m_bReconnectOnLinkFailure,False);
                 if(id==ID_EDIT_DEBUGINCOMINGPACKETS)XmToggleButtonSetState(item,world&&world->m_bDebugIncomingPackets,False);
+                if(id==ID_VIEW_INFOBAR)XmToggleButtonSetState(item,infoModel().visible,False);
                 if(id==ID_GAME_TRACE)XmToggleButtonSetState(item,world&&world->m_bTrace,False);
                 if(id==ID_GAME_WRAPLINES)XmToggleButtonSetState(item,world&&world->m_wrap,False);
                 if(id==ID_GAME_AUTOSAY)XmToggleButtonSetState(item,world&&world->m_bEnableAutoSay,False);
@@ -2123,7 +2162,7 @@ public:
         XtManageChild(dialog);
     }
     void scrollBy(int delta){top+=delta;updateScroll();redraw();}
-    void showStatus(){if(XtIsManaged(status)){XtUnmanageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_FORM,NULL);}else{XtManageChild(status);XtVaSetValues(paned,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,NULL);}}
+    void showStatus(){if(XtIsManaged(status))XtUnmanageChild(status);else XtManageChild(status);layoutInfoBar();}
     void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
@@ -2189,6 +2228,7 @@ public:
             }else XmTextCopy(input,time);
             break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:XmTextPaste(input);break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
+        case ID_VIEW_INFOBAR:infoModel().visible=!infoModel().visible;notifyInfoBars();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
         case ID_DISPLAY_MULTILINETRIGGER:multiLineTrigger();break;
         case ID_DISPLAY_GOTOLINE:goToLine();break;
