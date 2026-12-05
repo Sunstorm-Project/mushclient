@@ -56,12 +56,32 @@ void WorldWindows::connectAll(){
 }
 
 void WorldWindows::exit(){
-    for(auto &c:clients){
-        if(!c->running)continue;
-        Client *current=c.get();
-        current->requestWorldClose([this,current]{current->running=false;exit();});
+    if(exitPending || std::any_of(clients.begin(),clients.end(),[](const auto &client){
+        return client->closePending || client->windowClosePending || !client->running;
+    }))return;
+    exitPending=true;
+    prepareExit(0);
+}
+
+void WorldWindows::prepareExit(size_t index){
+    if(index<clients.size()){
+        clients[index]->requestWorldClose([this,index](bool proceed){
+            if(proceed)prepareExit(index+1);
+            else exitPending=false;
+        });
         return;
     }
+
+    // Save or discard decisions precede teardown. A cancellation in one
+    // window keeps every world and notepad open.
+    for(const auto &client:clients){
+        if(!client->confirmAllNotepadsClose()){
+            exitPending=false;
+            return;
+        }
+    }
+    for(const auto &client:clients)client->running=false;
+    exitPending=false;
 }
 
 void WorldWindows::collect(){

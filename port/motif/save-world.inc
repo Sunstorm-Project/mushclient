@@ -143,13 +143,22 @@ void saveWorldDialog(std::function<void(bool)> completion={}){
     styleDialog(dialog,"Save World Details As");XtManageChild(dialog);
 }
 
-void requestWorldClose(std::function<void()> finish){
-    if(closePending)return;
-    if(!world){finish();return;}
+void closeWindow(){
+    if(windowClosePending || (windows && windows->exitPending))return;
+    windowClosePending=true;
+    requestWorldClose([this](bool proceed){
+        if(proceed && confirmAllNotepadsClose())running=false;
+        windowClosePending=false;
+    });
+}
+
+void requestWorldClose(std::function<void(bool)> finish){
+    if(closePending){finish(false);return;}
+    if(!world){finish(true);return;}
     closePending=true;
     auto complete=[this,finish](bool proceed){
         closePending=false;
-        if(proceed)finish();
+        finish(proceed);
     };
     if(world->m_pSocket && world->m_iConnectPhase==mushworld::eConnectConnectedToMud &&
        App.m_bConfirmBeforeClosingWorld &&

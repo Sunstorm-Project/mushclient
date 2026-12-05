@@ -58,8 +58,10 @@ bool saveNamedNotepad(Notepad &pad,const string &path,bool remember){
     return saveNotepad(pad);
 }
 
-bool closeNotepad(Notepad &pad,bool query){
-    if(query && pad.saveMethod!=Notepad::SaveMethod::discard && pad.modified && XmTextGetLastPosition(pad.editor)>0){
+bool confirmNotepadClose(Notepad &pad){
+    if(pad.closePromptOpen)return false;
+    if(pad.saveMethod!=Notepad::SaveMethod::discard && pad.modified && XmTextGetLastPosition(pad.editor)>0){
+        pad.closePromptOpen=true;
         Widget dialog=mapDialog(pad.shell,"closeNotepad","Save Notepad?");
         setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Save");
         Widget panel=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,dialog,NULL);
@@ -69,8 +71,24 @@ bool closeNotepad(Notepad &pad,bool query){
         styleDialog(dialog,"Save Notepad?");
         const bool accepted=dialogAccepted(dialog);
         XtDestroyWidget(dialog);
-        if(!accepted || (!discard && !saveNamedNotepad(pad,"",true)))return false;
+        const bool proceed=accepted && (discard || saveNamedNotepad(pad,"",true));
+        pad.closePromptOpen=false;
+        return proceed;
     }
+    return true;
+}
+
+bool confirmAllNotepadsClose(){
+    const auto pads=notepads;
+    for(auto *pad:pads){
+        if(std::find(notepads.begin(),notepads.end(),pad)!=notepads.end() && !confirmNotepadClose(*pad))
+            return false;
+    }
+    return true;
+}
+
+bool closeNotepad(Notepad &pad,bool query){
+    if(pad.closePromptOpen || (query && !confirmNotepadClose(pad)))return false;
     notepads.erase(std::remove(notepads.begin(),notepads.end(),&pad),notepads.end());
     XtDestroyWidget(pad.shell);
     return true;
