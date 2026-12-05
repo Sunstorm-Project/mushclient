@@ -317,6 +317,16 @@ An SSH remote forward lets the restricted Solaris guest connect to the same
 loopback port. Credentials and generated login world files stay in private
 scratch storage outside this repository.
 
+## Sunstorm package payload
+
+Run `port/motif/stage-install.sh /opt/output/mushclient <staging-root>` from
+a full source checkout or archive after the native build. It stages the
+executable under `/opt/sst/bin` and the upstream Lua, plugins, name lists and
+documentation under `/opt/sst/share/mushclient`. The Solaris Lua default
+search path includes the installed modules and still searches the working
+directory first. Shared libraries are supplied by the Solaris and Sunstorm
+runtime packages.
+
 ## Old QEMU runtime
 
 The tested guest has older compatibility/C++ runtime files. Its atomic helper
