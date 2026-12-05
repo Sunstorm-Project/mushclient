@@ -144,7 +144,7 @@ void saveWorldDialog(std::function<void(bool)> completion={}){
 }
 
 void closeWindow(){
-    if(windowClosePending || (windows && windows->exitPending))return;
+    if(recallInProgress || windowClosePending || (windows && windows->exitPending))return;
     windowClosePending=true;
     requestWorldClose([this](bool proceed){
         if(proceed && confirmAllNotepadsClose())running=false;

@@ -16,7 +16,8 @@ namespace mushworld {
 extern UINT iErrorCount;
 
 CString WorldOptions::RecallText(const CString &query, bool bMatchCase, bool bRegexp,
-    bool bCommands, bool bOutput, bool bNotes, long lines, const CString &strRecallLinePreamble){
+    bool bCommands, bool bOutput, bool bNotes, long lines, const CString &strRecallLinePreamble,
+    const std::function<bool(long, long)> &progress){
     CString strMessage;
     std::unique_ptr<t_regexp> regexp;
     if(bRegexp)
@@ -26,7 +27,11 @@ CString WorldOptions::RecallText(const CString &query, bool bMatchCase, bool bRe
 
     const long count=GetLinesInBufferCount();
     // The original walks back from the tail by the requested number of lines.
-    long index=lines>0 && lines<count ? count-lines : 1;
+    const long first=lines>0 && lines<count ? count-lines : 1;
+    const long requested=count-first+1;
+    long index=first;
+    long nextUpdate=first+32;
+    if(progress && !progress(0,requested))return strMessage;
     while(index<=count){
         CString strLine;
         CTime theTime;
@@ -37,6 +42,10 @@ CString WorldOptions::RecallText(const CString &query, bool bMatchCase, bool bRe
             theTime=line->m_theTime;
             iFlags=line->flags;
             if(line->hard_return)break;
+        }
+        if(progress && index>=nextUpdate){
+            nextUpdate=index+32;
+            if(!progress(index-first,requested))break;
         }
 #include "recall_match.inc"
     }

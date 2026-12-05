@@ -1,3 +1,4 @@
+bool recallInProgress=false;
 long lastGoTo=1;
 string lastRecall;
 bool recallCase=false,recallRegexp=false,recallCommands=true,recallServer=true,recallNotes=true;
@@ -32,23 +33,54 @@ void goToLine(){
 
 void showRecall(const string &query,bool matchCase,bool regexp,bool commands,bool server,bool notes,long count){
     auto &doc=*world;
-    try{
-        CString recalled=doc.RecallText(query.c_str(),matchCase,regexp,commands,server,notes,count,
-            doc.m_strRecallLinePreamble);
-        if(recalled.IsEmpty()){
-            message(shell,"Text not found in the output buffer.");
-            return;
-        }
-        const string title="Recall: "+query;
-        note(title,recalled.str(),false,true,true,true,false);
-    }catch(CException *error){
-        message(shell,error->what());
-        error->Delete();
+    Widget progressDialog=nullptr;
+    bool cancelled=false;
+    std::function<bool(long,long)> progress;
+    if(doc.GetLinesInBufferCount()>500){
+        progressDialog=XmCreateWorkingDialog(shell,const_cast<char*>("recallProgress"),nullptr,0);
+        XtVaSetValues(progressDialog,XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,NULL);
+        XtVaSetValues(XtParent(progressDialog),XmNdeleteResponse,XmUNMAP,NULL);
+        XtUnmanageChild(XmMessageBoxGetChild(progressDialog,XmDIALOG_OK_BUTTON));
+        XtUnmanageChild(XmMessageBoxGetChild(progressDialog,XmDIALOG_HELP_BUTTON));
+        auto cancel=[](Widget,XtPointer data,XtPointer){*static_cast<bool*>(data)=true;};
+        XtAddCallback(progressDialog,XmNcancelCallback,cancel,&cancelled);
+        XtAddCallback(progressDialog,XmNunmapCallback,cancel,&cancelled);
+        styleDialog(progressDialog,"Recalling Text");
+        recallInProgress=true;
+        XtManageChild(progressDialog);
+
+        progress=[&](long done,long total){
+            XmString text=label(std::to_string(done)+" of "+std::to_string(total)+" lines searched");
+            XtVaSetValues(progressDialog,XmNmessageString,text,NULL);
+            XmStringFree(text);
+            // Process dialog input and painting while socket and timer callbacks
+            // wait for the search to finish, so the live output indices stay valid.
+            for(int events=0;events<32 && !cancelled && (XtAppPending(context)&XtIMXEvent);++events)
+                XtAppProcessEvent(context,XtIMXEvent);
+            return !cancelled;
+        };
     }
+    CString recalled;
+    CString errorText;
+    try{
+        recalled=doc.RecallText(query.c_str(),matchCase,regexp,commands,server,notes,count,
+            doc.m_strRecallLinePreamble,progress);
+    }catch(CException *error){
+        errorText=error->what();
+        error->Delete();
+    }catch(const std::exception &error){
+        errorText=error.what();
+    }
+    const bool wasCancelled=cancelled;
+    if(progressDialog)XtDestroyWidget(progressDialog);
+    recallInProgress=false;
+    if(!errorText.IsEmpty())message(shell,errorText.str());
+    else if(!recalled.IsEmpty())note("Recall: "+query,recalled.str(),false,true,true,true,false);
+    else if(!wasCancelled)message(shell,"Text not found in the output buffer.");
 }
 
 void recallOutput(){
-    if(!world || !world->GetLinesInBufferCount())return;
+    if(recallInProgress || !world || !world->GetLinesInBufferCount())return;
     const auto selected=selectedOutputText();
     if(!selected.empty() && selected.find("\r\n")==string::npos){
         showRecall(selected,false,false,true,true,true,0);

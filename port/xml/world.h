@@ -262,7 +262,8 @@ public:
         return last?last->m_nLineNumber:0;
     }
     CString RecallText(const CString &query, bool bMatchCase, bool bRegexp, bool bCommands,
-        bool bOutput, bool bNotes, long lines, const CString &strRecallLinePreamble);
+        bool bOutput, bool bNotes, long lines, const CString &strRecallLinePreamble,
+        const std::function<bool(long, long)> &progress = {});
     NativeStringVariant GetLineInfo(long,short);
     NativeStringVariant GetStyleInfo(long,long,short);
     LARGE_INTEGER m_whenWorldStartedHighPrecision;
