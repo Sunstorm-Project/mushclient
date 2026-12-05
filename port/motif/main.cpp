@@ -1658,6 +1658,8 @@ public:
             return false;
         };
         d.onActivateWorld=[this]{activateWorldWindow();};
+        d.onOpenBrowser=[this](LPCTSTR url){return openBrowserUrl(url,true);};
+        d.onHelp=[this](LPCTSTR topic){scriptHelp(topic);};
         d.onDoCommand=[this](LPCTSTR name){return postScriptCommand(name);};
         d.onInternalCommands=[]{
             mushworld::NativeValueArray names;
@@ -2472,26 +2474,42 @@ public:
         XtManageChild(outputLinkMenu);
         return true;
     }
-    void openOutputUrl(const string &url){
-        const bool web=(!strncasecmp(url.c_str(),"http://",7) && url.size()>7) ||
-                       (!strncasecmp(url.c_str(),"https://",8) && url.size()>8);
-        if(!web || std::any_of(url.begin(),url.end(),[](unsigned char c){return c<32 || c==127;})){
-            message(shell,"This link is not an HTTP or HTTPS address.");
-            return;
-        }
+    long openBrowserUrl(const string &url,bool allowMail){
+        const bool allowed=(!strncasecmp(url.c_str(),"http://",7) && url.size()>7) ||
+                           (!strncasecmp(url.c_str(),"https://",8) && url.size()>8) ||
+                           (allowMail && !strncasecmp(url.c_str(),"mailto:",7) && url.size()>7);
+        if(!allowed || std::any_of(url.begin(),url.end(),[](unsigned char c){return c<32 || c==127;}))
+            return mushworld::eBadParameter;
         const char *browser=getenv("BROWSER");
         if(!browser || !*browser)browser="/usr/dt/bin/sdtwebclient";
-        launchDesktopHandler(browser,url);
+        return launchDesktopHandler(browser,url)?mushworld::eOK:mushworld::eCouldNotOpenFile;
     }
-    void launchDesktopHandler(const char *program,const string &value,const char *option=nullptr){
+    void openOutputUrl(const string &url){
+        const long result=openBrowserUrl(url,false);
+        if(result==mushworld::eBadParameter)message(shell,"This link is not an HTTP or HTTPS address.");
+        else if(result!=mushworld::eOK)message(shell,"Could not start the configured web browser.");
+    }
+    bool launchDesktopHandler(const char *program,const string &value,const char *option=nullptr){
+        int execStatus[2];
+        if(pipe(execStatus)<0)return false;
+        if(fcntl(execStatus[1],F_SETFD,FD_CLOEXEC)<0){close(execStatus[0]);close(execStatus[1]);return false;}
         const pid_t child=fork();
-        if(child<0){message(shell,strerror(errno));return;}
         if(child==0){
+            close(execStatus[0]);
             if(option)execlp(program,program,option,value.c_str(),static_cast<char *>(nullptr));
             else execlp(program,program,value.c_str(),static_cast<char *>(nullptr));
+            const char failed=1;
+            while(write(execStatus[1],&failed,1)<0 && errno==EINTR){}
             _exit(127);
         }
+        close(execStatus[1]);
+        if(child<0){close(execStatus[0]);return false;}
+        char failed;
+        ssize_t received;
+        do received=read(execStatus[0],&failed,1);while(received<0 && errno==EINTR);
+        close(execStatus[0]);
         desktopChildren.push_back(child);
+        return received==0;
     }
     void openSelectedAddress(bool mail){
         CString selected=selectedOutputText().c_str();
@@ -2507,7 +2525,8 @@ public:
                 message(shell,"Select a valid email address.");
             }else{
                 const char *mailer=getenv("MUSHCLIENT_MAILER");
-                launchDesktopHandler(mailer&&*mailer?mailer:"/usr/dt/bin/dtmail",value,"-T");
+                if(!launchDesktopHandler(mailer&&*mailer?mailer:"/usr/dt/bin/dtmail",value,"-T"))
+                    message(shell,"Could not start the configured mail application.");
             }
         }else{
             if(value.find("://")==string::npos)value="http://"+value;

@@ -102,12 +102,50 @@ void completeFunction(){
     XmProcessTraversal(input,XmTRAVERSE_CURRENT);
 }
 
-void scriptFunctions(){
+void scriptHelp(CString topic){
+    topic.TrimLeft();
+    topic.TrimRight();
+    topic.MakeLower();
+    static constexpr const char *luaManual="https://www.lua.org/manual/5.1/manual.html";
+    static constexpr const char *luaExtensions="https://www.gammon.com.au/mushclient/doc/general/lua.html";
+    if(topic=="lua"){openOutputUrl(luaManual);return;}
+    const string name=topic.str();
+    if(name.compare(0,4,"lua ")==0 && name.size()>4){
+        switch(name[4]){
+        case 'b': openOutputUrl(name=="lua bc"?luaExtensions:string(luaManual)+"#5.1");return;
+        case 'c': openOutputUrl(string(luaManual)+"#5.2");return;
+        case 'p': openOutputUrl(string(luaManual)+"#5.3");return;
+        case 's': openOutputUrl(string(luaManual)+"#5.4");return;
+        case 't': openOutputUrl(string(luaManual)+"#5.5");return;
+        case 'm': openOutputUrl(string(luaManual)+"#5.6");return;
+        case 'i': openOutputUrl(string(luaManual)+"#5.7");return;
+        case 'o': openOutputUrl(string(luaManual)+"#5.8");return;
+        case 'd': openOutputUrl(string(luaManual)+"#5.9");return;
+        case 'r': case 'u': openOutputUrl(luaExtensions);return;
+        }
+    }
+    if(mushworld::LuaFunctionsSet.count(name)){
+        const auto dot=name.find('.');
+        const string library=name.substr(0,dot);
+        const bool standard=dot==string::npos || library=="string" || library=="table" || library=="math" ||
+            library=="io" || library=="os" || library=="debug" || library=="package" || library=="coroutine";
+        openOutputUrl(standard?string(luaManual)+"#pdf-"+name:luaExtensions);
+        return;
+    }
+    for(const auto &entry:scriptFunctionTable){
+        if(topic.CompareNoCase(entry.name)!=0)continue;
+        openOutputUrl(string(helpAddress(mushmenu::ID_HELP_FUNCTIONSWEBPAGE))+entry.name+".html");
+        return;
+    }
+    scriptFunctions(name);
+}
+
+void scriptFunctions(const string &initialQuery={}){
     if(inputToolOpen)return;
     using Entry=ScriptFunction;
     Widget dialog=mapDialog(shell,"scriptFunctions","Functions List");
     Widget box=XtVaCreateManagedWidget("functions",xmRowColumnWidgetClass,dialog,NULL);
-    Widget filter=mapField(box,"filter","Filter by function name","");
+    Widget filter=mapField(box,"filter","Filter by function name",initialQuery);
     Widget list=XmCreateScrolledList(box,const_cast<char*>("functionList"),nullptr,0);
     XtVaSetValues(list,XmNvisibleItemCount,10,XmNselectionPolicy,XmBROWSE_SELECT,NULL);
     XtManageChild(list);

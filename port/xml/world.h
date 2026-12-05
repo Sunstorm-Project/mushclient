@@ -658,6 +658,10 @@ public:
     long SendNoEcho(LPCTSTR);
     long LogSend(LPCTSTR);
     long Execute(LPCTSTR);
+    std::function<long(LPCTSTR)> onOpenBrowser;
+    std::function<void(LPCTSTR)> onHelp;
+    long OpenBrowser(LPCTSTR url){return onOpenBrowser?onOpenBrowser(url):eCouldNotOpenFile;}
+    void Help(LPCTSTR topic){if(onHelp)onHelp(topic);}
     CString GetUniqueID(){return ::GetUniqueID();}
     long GetUniqueNumber(){return long(App.GetUniqueNumber() & 0x7fffffff);}
     CString CreateGUID();
