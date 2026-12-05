@@ -122,7 +122,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'WindowDrawImage','WindowImageFromWindow','WindowImageList','WindowImageInfo',
          'WindowWrite','WindowInfo','WindowFontList','WindowFontInfo','WindowFont','WindowText','WindowTextWidth','Repaint',
          'BlendPixel', 'FilterPixel', 'MtSrand', 'MtRand', 'ColourNameToRGB', 'RGBColourToName',
-         'ImportXML', 'ExportXML', 'GetEntity', 'SetEntity', 'GetXMLEntity',
+         'ImportXML', 'ExportXML', 'Reset', 'GetEntity', 'SetEntity', 'GetXMLEntity',
          'ANSI', 'AdjustColour', 'PickColour',
          'GetNormalColour', 'SetNormalColour', 'GetBoldColour', 'SetBoldColour',
          'GetCustomColourText', 'SetCustomColourText', 'GetCustomColourBackground', 'SetCustomColourBackground',
@@ -132,7 +132,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetNotes', 'SetNotes', 'Open', 'Activate', 'ActivateClient', 'SetTitle', 'SetMainTitle', 'SetStatus', 'Pause', 'Redraw', 'DeleteOutput', 'DeleteLines', 'SetScroll', 'SetSelection', 'TextRectangle', 'EnableGroup', 'DeleteGroup', 'Save', 'SetChanged', 'GetClipboard', 'SetClipboard', 'GetWorldID', 'WorldName', 'WorldAddress', 'WorldPort', 'Version', 'IsConnected',
          'GetReceivedBytes', 'GetSentBytes', 'Connect', 'Disconnect', 'GetConnectDuration', 'GetEchoInput', 'SetEchoInput',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
-         'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'ShiftTabCompleteItem', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
+         'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'ShiftTabCompleteItem', 'DeleteCommandHistory', 'SendPush', 'SendSpecial', 'SendPkt']
 wrappers = []
 entries = []
 for name in names:

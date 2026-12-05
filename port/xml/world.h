@@ -251,6 +251,8 @@ public:
     }
     bool m_bNotesNotWantedNow=false;
     std::function<void()> onFlushOutstandingNotes;
+    std::function<void()> onResetMxp;
+    void Reset(){if(onResetMxp)onResetMxp();}
     void SendToAllPluginCallbacks(const string &);
     bool SendToFirstPluginCallbacks(const string &,const char *);
     bool SendToAllPluginCallbacks(const string &,const char *,bool=false);
