@@ -336,11 +336,16 @@ spell_workflow=span('scripting/methods/methods_spellchecker.cpp','VARIANT CMUSHc
                     'BSTR CMUSHclientDoc::Metaphone(')
 find_input=spell_workflow[spell_workflow.index('  CEdit * pEdit'):spell_workflow.index('  int nStartChar,')]
 spell_workflow=spell_workflow.replace(find_input,'  auto *pEdit = &commandView.editor;\n\n')
-spell_workflow=spell_workflow.replace('    bool bAll = GetSelection (pEdit, strText);',
-    '    int first,last; pEdit->GetSel(first,last);\n'
-    '    pEdit->GetWindowText(strText);\n'
-    '    const bool bAll = first==last;\n'
-    '    if(!bAll)strText=strText.Mid(first,last-first);')
+spell_workflow=spell_workflow.replace('    CString strText;\n    bool bAll = GetSelection (pEdit, strText);',
+    '    pEdit->Read();\n'
+    '    const CString original = pEdit->text;\n'
+    '    const bool bAll = pEdit->first == pEdit->last;\n'
+    '    const int first = bAll ? 0 : pEdit->first;\n'
+    '    const int last = bAll ? original.GetLength() : pEdit->last;\n'
+    '    const CString strText = original.Mid(first,last-first);')
+spell_workflow=spell_workflow.replace('      if (bAll)\n        pEdit->SetSel (0, -1, TRUE);\n      pEdit->ReplaceSel (p, true);',
+    '      // Use the checked range even if the Motif dialog took the X selection.\n'
+    '      if (!pEdit->ReplaceRange(first,last,p,original))\n        return 0;')
 spell_workflow=spell_workflow.replace('LuaError (App.m_SpellChecker_Lua, "Run-time error", SPELLCHECKFUNCTION, "Command-line spell-check");',
     'LuaError (spellState, "Run-time error", "spellcheck", "Command-line spell-check", "", this);')
 reset_spell=re.compile(r'lua_close \(App.m_SpellChecker_Lua\);\s*App.m_SpellChecker_Lua = NULL;\s*App.m_bSpellCheckOK = false;')

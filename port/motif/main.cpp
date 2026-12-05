@@ -2122,8 +2122,15 @@ public:
         return running && world && fd>=0 && !connecting && world->m_pSocket &&
             world->m_iConnectPhase==mushworld::eConnectConnectedToMud;
     }
-    bool canPaste(){if(!XtIsRealized(shell))return false;unsigned long size=0;return XmClipboardInquireLength(display,XtWindow(shell),const_cast<char*>("STRING"),&size)==XmClipboardSuccess&&size>0;}
+    bool canPaste(){
+        if(!XtIsRealized(shell))return false;
+        // Motif's clipboard inquiry walks the X window tree. Menu refreshes
+        // also run as dialogs close, when that inquiry can see stale windows.
+        const Atom clipboardAtom=XmInternAtom(display,const_cast<char*>("CLIPBOARD"),False);
+        return XGetSelectionOwner(display,clipboardAtom)!=None;
+    }
     void refreshMenus(){refreshRecentWorlds();refreshToolbarActions();using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;
+        const bool pasteAvailable=canPaste();
         for(const auto &pair:menuItems){int id=pair.first;bool enabled=helpAddress(id)!=nullptr;
             switch(id){case ID_EDIT_NOTESWORKAREA:case ID_FILE_NEW:case ID_FILE_OPEN:case ID_FILE_PREFERENCES:case ID_APP_EXIT:case ID_APP_ABOUT:case ID_CONNECTION_QUICK_CONNECT:case ID_CONNECTION_AUTOCONNECT:case ID_CONNECTION_RECONNECTONDISCONNECT:case ID_KEYS_ACTIVATECOMMANDVIEW:case ID_VIEW_STATUS_BAR:case ID_VIEW_FULLSCREENMODE:case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:case ID_WINDOW_MAXIMIZE:case ID_WINDOW_RESTORE:case ID_TEST_START:case ID_TEST_END:case ID_TEST_PAGEUP:case ID_TEST_PAGEDOWN:case ID_TEST_LINEUP:case ID_TEST_LINEDOWN:case ID_DISPLAY_NOCOMMANDECHO:enabled=true;break;
             case ID_EDIT_FLIPTONOTEPAD:case ID_GAME_WRAPLINES:case ID_DISPLAY_FREEZEOUTPUT:enabled=world!=nullptr;break;
@@ -2132,7 +2139,7 @@ public:
             case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
             case ID_FILE_IMPORT:case ID_GAME_CONFIGURE_COMMANDS:case ID_GAME_CONFIGURE_OUTPUT:case ID_GAME_CONFIGURE_COLOURS:case ID_GAME_CONFIGURE_CUSTOM_COLOURS:case ID_DEBUG_WORLD_INPUT:case ID_GAME_CONFIGURE_SENDFILE:case ID_GAME_CONFIGURE_PASTETOWORLD:case ID_GAME_CONFIGURE_LOGGING:case ID_GAME_CONFIGURE_SCRIPTING:case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:case ID_GAME_CONFIGURE_NOTES:case ID_GAME_CONFIGURE_MXPPUEBLO:case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
-            case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&pasteAvailable;break;case ID_EDIT_PASTE:enabled=input&&pasteAvailable;break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_EDIT_GOTOMATCHINGBRACE:case ID_EDIT_SELECTTOMATCHINGBRACE:
                 enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_WINDOW_CASCADE:case ID_WINDOW_TILE_HORZ:case ID_WINDOW_TILE_VERT:
@@ -2151,7 +2158,7 @@ public:
             case ID_EDIT_SPELLCHECK:enabled=world && !world->spellAssetsDirectory.IsEmpty() && !getText(input).empty();break;
             case ID_EDIT_GENERATECHARACTERNAME:case ID_EDIT_RELOADNAMESFILE:
             case ID_EDIT_COLOURPICKER:case ID_EDIT_GENERATEUNIQUEID:case ID_INPUT_KEYNAME:enabled=true;break;
-            case ID_EDIT_CONVERTCLIPBOARDFORUMCODES:enabled=canPaste();break;
+            case ID_EDIT_CONVERTCLIPBOARDFORUMCODES:enabled=pasteAvailable;break;
             case ID_INPUT_GLOBALCHANGE:enabled=world&&input&&XmTextGetLastPosition(input)>0;break;
             case ID_DISPLAY_HIGHLIGHTPHRASE:case ID_DISPLAY_MULTILINETRIGGER:case ID_GAME_TRACE:case ID_EDIT_DEBUGINCOMINGPACKETS:enabled=bool(world);break;
             case ID_GAME_IMMEDIATE:enabled=world && world->m_ScriptEngine && !immediateOpen;break;

@@ -22,16 +22,28 @@ struct CommandEditor {
         first=std::min(a,b);last=std::max(a,b);caret=b;Write();}
     void ReplaceSel(LPCTSTR value,BOOL canUndo=TRUE){
         Read();
+        Replace(first,last,value,canUndo);
+    }
+    bool ReplaceRange(int start,int end,LPCTSTR value,const CString &expected){
+        Read();
+        if(text!=expected)return false;
+        Replace(start,end,value,TRUE);
+        return true;
+    }
+
+private:
+    void Replace(int start,int end,LPCTSTR value,BOOL canUndo){
         CString insert=value;
-        CString replacement=text.Left(first)+insert+text.Mid(last);
+        CString replacement=text.Left(start)+insert+text.Mid(end);
         if(replacement!=text){
             if(canUndo)undo=Snapshot();
             else undo.reset();
         }
-        text=replacement;first=last=caret=first+insert.GetLength();
+        text=replacement;first=last=caret=start+insert.GetLength();
         Write();if(onReplace)onReplace();
     }
 
+public:
     void BeginNativeEdit(){
         Read();
         pendingUndo=Snapshot();
