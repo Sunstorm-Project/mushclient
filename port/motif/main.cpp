@@ -2629,7 +2629,7 @@ public:
                 if(!writeClipboard(selectedOutputText().c_str(),true))message(shell,"The clipboard is busy.");
             }else copyCommand(false);
             break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:pasteCommand();break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
-        case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().m_QueuedCommandsList.RemoveAll();document().ShowQueuedCommands();break;
+        case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().DiscardQueue();break;
         case ID_VIEW_INFOBAR:infoModel().visible=!infoModel().visible;notifyInfoBars();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
         case ID_DISPLAY_HIGHLIGHTPHRASE:highlightPhrase();break;

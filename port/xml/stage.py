@@ -209,6 +209,22 @@ chunks += [ansi_note,strip_ansi,chat_note,
  between('Mapping.cpp','CMapDirectionsMap MapDirectionsMap;','void CMUSHclientDoc::OnGameMapper'),
  between('scripting/methods/methods_speedwalks.cpp','CString MakeSpeedWalkErrorString','BSTR CMUSHclientDoc::EvaluateSpeedwalk'),
  between('scripting/methods/methods_speedwalks.cpp','CString CMUSHclientDoc::DoReverseSpeedwalk','BSTR CMUSHclientDoc::ReverseSpeedwalk'),
+ between('scripting/methods/methods_speedwalks.cpp','long CMUSHclientDoc::Queue(', 'void CMUSHclientDoc::OnInputDiscardqueuedcommands')
+    .replace('if (m_pTimerWnd)\n    m_pTimerWnd->ChangeTimerRate (nNewValue);','queueTimer.ChangeTimerRate(nNewValue);'),
+ between('scripting/methods/methods_speedwalks.cpp','BSTR CMUSHclientDoc::RemoveBacktracks(', '}  // end of CMUSHclientDoc::RemoveBacktracks')
+    .replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()', '')
+    .replace('StringToVector ((LPCTSTR) strWalk, w, ENDLINE);','StringToVector ((LPCTSTR) strWalk, w, ENDLINE, true);')
+    .replace('deque<string>', 'std::deque<string>')
+    .replace('sDirection = trim (*di);','CString direction=di->c_str(); direction.TrimLeft(); direction.TrimRight(); sDirection=direction.str();')+'}\n',
+ between('scripting/methods/methods_info.cpp','BOOL CMUSHclientDoc::IsConnected()', 'tInfoTypeMapping InfoTypes')
+    .replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()', ''),
+ between('scripting/methods/methods_info.cpp','BSTR CMUSHclientDoc::WorldAddress()', '}   // end of CMUSHclientDoc::WorldPort')
+    .replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()', '')+'}\n',
+ between('scripting/methods/methods_info.cpp','BSTR CMUSHclientDoc::GetWorldID()', '}  // end of CMUSHclientDoc::GetWorldID')
+    .replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()', '')+'}\n',
+ between('scripting/methods/methods_info.cpp','BSTR CMUSHclientDoc::GetNotes()', '}  // end of CMUSHclientDoc::GetNotes')
+    .replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()', '')+'}\n',
+ between('scripting/methods/methods_utilities.cpp','void CMUSHclientDoc::SetNotes(', '}  // end of CMUSHclientDoc::SetNotes')+'}\n',
  between('doc.cpp','void CMUSHclientDoc::SendMsg(','void CMUSHclientDoc::ReceiveMsg'),
  between('Utilities.cpp','CString FixUpGerman (','CString GetConnectionStatus ('),
  between('Utilities.cpp','CString GetConnectionStatus (','void GetHostNameAndAddresses (')
@@ -358,6 +374,7 @@ chunks += ['#define BSTR CString\n#define COleSafeArray NativeValueArray\n#defin
 status=read('sendvw.h');status=status[status.index('enum  {'):status.index('class CSendView')]
 (out/'command_status.h').write_text('// Original sendvw.h history status.\n'+status)
 command_methods=between('scripting/methods/methods_commands.cpp','VARIANT CMUSHclientDoc::GetCommandList(', 'long CMUSHclientDoc::Execute(')
+command_methods+=between('scripting/methods/methods_commands.cpp','VARIANT CMUSHclientDoc::GetQueue()', '}   // end of CMUSHclientDoc::GetQueue')+'}\n'
 command_methods+=between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::SetCommandSelection(', '}  // end of CMUSHclientDoc::SetCommandSelection')+'}  // end of CMUSHclientDoc::SetCommandSelection\n'
 command_methods+=between('scripting/methods/methods_sending.cpp','void CMUSHclientDoc::AddToCommandHistory (','long CMUSHclientDoc::LogSend(')
 completion_name=between('mxp/mxputils.cpp','bool IsValidName (','  // finds an action')

@@ -119,6 +119,10 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetNormalColour', 'SetNormalColour', 'GetBoldColour', 'SetBoldColour',
          'GetCustomColourText', 'SetCustomColourText', 'GetCustomColourBackground', 'SetCustomColourBackground',
          'GetCustomColourName', 'SetCustomColourName', 'MapColour', 'MapColourList', 'GetMapColour', 'SetBackgroundColour', 'SetBackgroundImage', 'SetForegroundImage', 'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
+         'EvaluateSpeedwalk', 'ReverseSpeedwalk', 'RemoveBacktracks', 'GetRemoveMapReverses', 'SetRemoveMapReverses',
+         'Queue', 'GetQueue', 'DiscardQueue', 'GetSpeedWalkDelay', 'SetSpeedWalkDelay',
+         'GetNotes', 'SetNotes', 'GetWorldID', 'WorldName', 'WorldAddress', 'WorldPort', 'Version', 'IsConnected',
+         'GetReceivedBytes', 'GetSentBytes',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
          'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'ShiftTabCompleteItem', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
 wrappers = []
@@ -127,7 +131,7 @@ for name in names:
     start = 'static int L_' + name + ' (lua_State *L)'
     end = '} // end of L_' + name
     if name=='SetUnseenLines': end='\n//----------------------------------------'
-    if name in ('GetNormalColour','SetNormalColour','GetBoldColour','SetBoldColour'):
+    if name in ('GetNormalColour','SetNormalColour','GetBoldColour','SetBoldColour','GetSpeedWalkDelay','SetSpeedWalkDelay'):
         end='} // end of ' + name
     if name=='WindowTextWidth': end='} // end of WindowTextWidth'
     if name=='SpellCheckCommand': end='} // end of SpellCheckCommand'
@@ -146,6 +150,9 @@ for name in names:
 }"""
     else:
         wrapper=span('scripting/lua_methods.cpp', start, end) + end
+    if name=='ReverseSpeedwalk':
+        wrapper=wrapper.replace('  doc (L);', '  auto *world=doc(L);')
+        wrapper=wrapper.replace('CMUSHclientDoc::DoReverseSpeedwalk', 'world->DoReverseSpeedwalk')
     if name=='CallPlugin':
         wrapper=wrapper.replace('pPlugin->m_ScriptEngine->L', 'static_cast<CScriptEngine*>(pPlugin->m_ScriptEngine)->L')
     if name=='Sound':

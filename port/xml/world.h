@@ -318,6 +318,20 @@ public:
     bool LoggingInput(){return m_log_input;}
     CString DoEvaluateSpeedwalk(LPCTSTR);
     CString DoReverseSpeedwalk(LPCTSTR);
+    CString RemoveBacktracks(LPCTSTR);
+    long Queue(LPCTSTR,BOOL);
+    long DiscardQueue();
+    short GetSpeedWalkDelay();
+    void SetSpeedWalkDelay(short);
+    NativeStringVariant GetQueue();
+    CString GetNotes();
+    void SetNotes(LPCTSTR);
+    CString GetWorldID();
+    CString WorldName();
+    CString WorldAddress();
+    long WorldPort();
+    CString Version();
+    BOOL IsConnected();
     void SendMsg(CString,bool,bool,bool);
     void DoSendMsg(const CString &,bool,bool);
     std::list<CPlugin*> m_PluginList;
