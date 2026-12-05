@@ -235,6 +235,8 @@ public:
     std::unique_ptr<CLine> currentLine;
     CLine *m_pCurrentLine=nullptr;
     CActionList m_ActionList;
+    CAction *GetAction(const CString &action, const CString &hint, const CString &variable);
+    void TransferActionsTo(CMUSHclientDoc &next);
     unsigned short m_iFlags=0;
     COLORREF m_iForeColour=WHITE,m_iBackColour=BLACK;
     COLORREF m_normalcolour[8]{},m_boldcolour[8]{},m_customtext[16]{},m_customback[16]{};

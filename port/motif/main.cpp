@@ -1413,7 +1413,7 @@ public:
             for (POSITION pos = telnet->m_ActionList.GetHeadPosition(); pos;)
                 appendAction(telnet->m_ActionList.GetNext(pos));
 
-            // Lua hyperlinks are owned by output styles rather than the parser.
+            // MXP links awaiting text expansion are held directly by styles.
             const auto appendLine = [&](const CLine *line) {
                 if (!line) return;
                 for (POSITION pos = line->styleList.GetHeadPosition(); pos;) {
@@ -2368,7 +2368,9 @@ public:
         proxyConnectRequest=std::move(request);proxyAuth=std::move(auth);
         pending.clear();redraw();
         const long lastLine=telnet->m_total_lines;
-        telnet.reset(new CMUSHclientDoc);
+        auto nextProtocol = std::make_unique<CMUSHclientDoc>();
+        telnet->TransferActionsTo(*nextProtocol);
+        telnet = std::move(nextProtocol);
         telnet->m_total_lines=std::max(0L,lastLine-1); // EnableDisplay reopens the current line.
         bindProtocol();telnet->onRawLog=[this](const char *text,int size){if(world&&world->m_bLogRaw)world->WriteToLog(text,size);};telnet->m_bNAWS=d.m_bNAWS;telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;telnet->m_bUTF_8=d.m_bUTF_8;telnet->m_bNoEchoOff=d.m_bNoEchoOff;telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
         telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;

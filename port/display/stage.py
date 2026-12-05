@@ -18,7 +18,7 @@ constants+='\n'+re.search(r'^#define SAMECOLOUR[^\n]*',read('stdafx.h'),re.M).gr
 constants+='\n#define ENDLINE '+re.search(r'const char ENDLINE \[\] = ("[^"]*")',read('doc.h')).group(1)+'\n'
 types=between('OtherTypes.h','class CAction : public CObject','//  CAlias')
 # Opening markers can live in retained output after their connection closes.
-types=types.replace('  CAction (const CString & strAction,','  explicit CAction(const CString &tag):m_strAction(tag),m_iHash(0),m_iRefCount(0),m_pDoc(nullptr){}\n  CAction (const CString & strAction,')
+types=types.replace('  CAction (const CString & strAction,','  friend class CMUSHclientDoc;\n  explicit CAction(const CString &tag):m_strAction(tag),m_iHash(0),m_iRefCount(0),m_pDoc(nullptr){}\n  CAction (const CString & strAction,')
 (out/'output_types.h').write_text('// Generated from original source; do not edit.\n#pragma once\n'+constants+'\nclass CMUSHclientDoc;\n'+types)
 # Keep the original clipboard HTML markup and style-run serialization.
 copy_line=between('mushview.cpp','void OutputOneLine (','void CMUSHView::OnEditCopyashtml()')
@@ -51,18 +51,28 @@ with (out/'output_original.cpp').open('a') as file:
 (out/'Color.h').write_bytes((root/'Color.h').read_bytes())
 (out/'output_color.cpp').write_text('#include "display_boundary.h"\n#include "Color.h"\n#include <cmath>\n'+unit('Color.cpp'))
 
-(out/'output_model.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n'+unit('Line.cpp')+between('mxp/mxputils.cpp','void CAction::AddRef (','void CMUSHclientDoc::CheckArgumentsUsed').replace('    POSITION pos = m_pDoc->m_ActionList.Find (this);','    if (!m_pDoc) { delete this; return; }\n    POSITION pos = m_pDoc->m_ActionList.Find (this);'))
+# Keep the original document action registry. Compare the complete strings
+# directly so this output module does not depend on the Lua SHA implementation.
+actions=between('mxp/mxputils.cpp','CAction * CMUSHclientDoc::GetAction (','void CMUSHclientDoc::CheckArgumentsUsed')
+actions=actions.replace('unsigned long iHash = MakeActionHash (strAction, strHint, strVariable);','')
+actions=actions.replace('pAction->m_iHash == iHash &&\n        ','')
+actions=actions.replace('m_iHash = MakeActionHash (strAction, strHint, strVariable);','m_iHash = 0;')
+actions=actions.replace('    POSITION pos = m_pDoc->m_ActionList.Find (this);',
+    '    if (!m_pDoc) { delete this; return; }\n    POSITION pos = m_pDoc->m_ActionList.Find (this);')
+(out/'output_model.cpp').write_text('#include "display_boundary.h"\n#include "doc.h"\n'+unit('Line.cpp')+actions)
 (out/'output_palette.cpp').write_text('#include "display_boundary.h"\nCOLORREF xterm_256_colours[256];\n'+between('Utilities.cpp','void SetDefaultAnsiColours (','// end of SetDefaultCustomColours')+'// end of SetDefaultCustomColours\n'+between('MUSHclient.cpp','void Generate256colours (void)\n','// file names might be:'))
 (out/'output_pane.h').write_text(read('paneline.h'))
 (out/'output_pane.cpp').write_text('#include "display_boundary.h"\n#include "output_pane.h"\n'+unit('paneline.cpp'))
 hyperlink=between('scripting/methods/methods_noting.cpp','void CMUSHclientDoc::Hyperlink_Helper (',
                   'void CMUSHclientDoc::Hyperlink(')
 hyperlink=hyperlink.replace('  // change to underlined hyperlink',
-    '  auto *link = new CAction (Action);\n  link->m_strHint = Hint [0] == 0 ? Action : Hint;\n\n  // change to underlined hyperlink')
-hyperlink=hyperlink.replace('GetAction (Action, \n                        Hint [0] == 0 ? Action : Hint, \n                        "")','link')
+    '  auto *link = GetAction (Action, Hint [0] == 0 ? Action : Hint, "");\n\n'
+    '  // change to underlined hyperlink')
+hyperlink=hyperlink.replace('GetAction (Action, \n                        Hint [0] == 0 ? Action : Hint, \n                        ""));',
+    'link);\n  link->Release ();')
 hyperlink=hyperlink.replace('  SetColour (TextColour, forecolour);\n  SetColour (BackColour, backcolour);',
     '  if(resolveMxpColour){\n    resolveMxpColour(TextColour,forecolour);\n    resolveMxpColour(BackColour,backcolour);\n  }')
-assert 'GetAction (' not in hyperlink
+assert hyperlink.count('GetAction (') == 1
 hyperlink=hyperlink.replace('}   // end of CMUSHclientDoc::Hyperlink_Helper',
     '  DispatchDisplayLines();\n  if(onDisplayChanged)onDisplayChanged();\n}   // end of CMUSHclientDoc::Hyperlink_Helper')
 (out/'note_hyperlink.inc').write_text(hyperlink)

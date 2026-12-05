@@ -47,9 +47,21 @@ CMUSHclientDoc::CMUSHclientDoc() {
 CMUSHclientDoc::~CMUSHclientDoc() {
     DELETE_LIST(m_ActiveTagList);
     readyLines.clear();currentLine.reset();
+    // Output can outlive its parser. Detach any actions still held by styles.
+    for (POSITION pos = m_ActionList.GetHeadPosition(); pos;)
+        m_ActionList.GetNext(pos)->m_pDoc = nullptr;
     if(m_bCompressInitOK)inflateEnd(&m_zCompress);
     std::free(m_CompressInput);
     std::free(m_CompressOutput);
+}
+
+void CMUSHclientDoc::TransferActionsTo(CMUSHclientDoc &next) {
+    while (!m_ActionList.IsEmpty()) {
+        CAction *action = m_ActionList.GetHead();
+        next.m_ActionList.AddTail(action);
+        m_ActionList.RemoveHead();
+        action->m_pDoc = &next;
+    }
 }
 
 void CMUSHclientDoc::Receive(const char *data,std::size_t size){
@@ -516,8 +528,10 @@ void CMUSHclientDoc::ApplyMxpAtom(const CString &name,CArgumentList &ArgumentLis
         unsigned short linkFlags=(flags&~ACTIONTYPE)|ACTION_HYPERLINK;
         if(m_bUnderlineHyperlinks)linkFlags|=UNDERLINE;
         if(m_bUseCustomLinkColour)linkFlags=(linkFlags&~COLOURTYPE)|COLOUR_RGB;
+        CAction *action = GetAction(url, "", "");
         RememberStyle(AddStyle(linkFlags,m_bUseCustomLinkColour?m_iHyperlinkColour:fore,
-            m_bUseCustomLinkColour?colour2:back,0,new CAction(url)));
+            m_bUseCustomLinkColour?colour2:back,0,action));
+        action->Release();
         AddToLine(CString("[")+url+"]",0);
         StartNewLine(true,0);
         RememberStyle(AddStyle(flags,fore,back,0,priorAction));
@@ -527,10 +541,17 @@ void CMUSHclientDoc::ApplyMxpAtom(const CString &name,CArgumentList &ArgumentLis
     }
     if(active && !m_ActiveTagList.Find(active))active=nullptr;
     if(active && (tag->iAction==MXP_ACTION_SEND || tag->iAction==MXP_ACTION_HYPERLINK)){
-        auto *action=new CAction(strAction);
-        action->m_strHint=strHint;
+        // A link expanded at tag close needs its own mutable action while open.
+        CAction *action;
+        if (strAction.IsEmpty() || strAction.Find("&text;") >= 0 || strHint.Find("&text;") >= 0) {
+            action = new CAction(strAction);
+            action->m_strHint = strHint;
+            action->AddRef();
+        } else {
+            action = GetAction(strAction, strHint, "");
+        }
         if(active->link)active->link->Release();
-        action->AddRef();active->link=action;
+        active->link=action;
         if(pStyle->pAction)pStyle->pAction->Release();
         action->AddRef();pStyle->pAction=action;
     }
