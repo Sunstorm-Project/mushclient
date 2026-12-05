@@ -68,6 +68,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'DoCommand', 'GetInternalCommandsList', 'GetHostAddress', 'GetHostName',
          'Base64Decode', 'Base64Encode', 'FixupEscapeSequences', 'FixupHTML', 'MakeRegularExpression',
          'Replace', 'StripANSI', 'TranslateGerman', 'Trim',
+         'GetUniqueID', 'GetUniqueNumber', 'CreateGUID', 'GetScriptTime', 'Hash', 'ErrorDesc',
          'GetLogInput', 'SetLogInput', 'GetLogNotes', 'SetLogNotes', 'GetLogOutput', 'SetLogOutput', 'LogSend',
          'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',
@@ -212,6 +213,9 @@ for name in names:
     found = re.findall(r'^\s*\{"' + name + r'", L_' + name + r'\},', methods, re.M)
     assert len(found) == 1, name
     entries.append(found[0])
+error_description=span('scripting/methods/methods_info.cpp','BSTR CMUSHclientDoc::ErrorDesc(','}  // end of CMUSHclientDoc::ErrorDesc')+'}'
+legacy_hash=span('scripting/methods/methods_utilities.cpp','BSTR CMUSHclientDoc::Hash(','}   // end of CMUSHclientDoc::Hash')+'}'
+sha_header=(root/'scripting/shs.h').read_text().replace('unsigned long','uint32_t').replace('#define LITTLE_ENDIAN','')
 bindings = [
     span('scripting/lua_methods.cpp', 'const char mushclient_typename[]', '/*---'),
     span('scripting/lua_methods.cpp', 'LUALIB_API void *isudata', '// helper function for pushing results'),
@@ -238,6 +242,7 @@ bindings = [
     'void MakeTableItem(lua_State *,const char *,double);\n',
     span('Utilities.cpp','void MakeTableItemBool (','/*'),
     span('scripting/lua_methods.cpp','static bool DoStyle (','static int L_GetStyleInfo ('),
+    legacy_hash.replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()',''),
     *wrappers,
     r"""static int L_QueueMspDownload(lua_State *L){
       auto *world=doc(L);
@@ -255,6 +260,7 @@ bindings = [
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
     'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{"QueueMspDownload",L_QueueMspDownload},\n{NULL,NULL}};',
     span('scripting/lua_methods.cpp', 'int world2string (', 'static flags_pair miniwindow_flags []'),
+    error_description.replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()',''),
 ]
 register = span('scripting/lua_methods.cpp', 'int RegisterLuaRoutines (lua_State *L)', '  // our print function')
 register = register.replace('RegisterLuaRoutines', 'RegisterNativeLuaRoutines')
@@ -283,7 +289,7 @@ palette+='long WorldOptions::AdjustColour(long colour,short method){return mushw
     span('scripting/methods/methods_miniwindows.cpp', 'long CMUSHclientDoc::FilterPixel(',
          'long CMUSHclientDoc::WindowMergeImageAlpha(') + '\n#include "miniwindow_pen.inc"\n#include "../display/miniwindow_bitmap.inc"\n#include "miniwindow_original.inc"\n}\n')
 (out / 'lua_bindings_original.cpp').write_text(
-    '#include "engine.h"\nnamespace mushworld {\n'
+    '#include "engine.h"\n#include <stdint.h>\nextern "C" {\n'+sha_header+'\n}\nnamespace mushworld {\n'
     '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define BSTR CString\n'
     '#define SysFreeString(value) (value).Empty()\n'
     '#define DOCUMENT_STATE "mushclient.document"\n#define WORLD_LIBRARY "world"\n'

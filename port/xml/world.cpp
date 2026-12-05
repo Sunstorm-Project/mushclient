@@ -19,6 +19,18 @@ CString GetUniqueID() {
 extern UINT iLineLastItemFound;
 namespace mushworld {
 extern UINT iErrorCount;
+CString WorldOptions::CreateGUID(){
+    unsigned char bytes[16];
+    if(getentropy(bytes,sizeof bytes)!=0)return {};
+    bytes[6]=(bytes[6]&0x0f)|0x40;
+    bytes[8]=(bytes[8]&0x3f)|0x80;
+    CString result;
+    for(unsigned i=0;i<sizeof bytes;++i){
+        if(i==4 || i==6 || i==8 || i==10)result+="-";
+        result+=CFormat("%02X",unsigned(bytes[i]));
+    }
+    return result;
+}
 NativeStringVariant WorldOptions::GetHostAddress(LPCTSTR name){
     if(!*name)return {};
     const hostent *host=gethostbyname(name);

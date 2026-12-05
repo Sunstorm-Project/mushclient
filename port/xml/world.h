@@ -658,6 +658,14 @@ public:
     long SendNoEcho(LPCTSTR);
     long LogSend(LPCTSTR);
     long Execute(LPCTSTR);
+    CString GetUniqueID(){return ::GetUniqueID();}
+    long GetUniqueNumber(){return long(App.GetUniqueNumber() & 0x7fffffff);}
+    CString CreateGUID();
+    CString Hash(LPCTSTR);
+    CString ErrorDesc(long);
+    double GetScriptTime(){
+        return App.m_iCounterFrequency>0?double(m_iScriptTimeTaken)/double(App.m_iCounterFrequency):0.0;
+    }
     CString Replace(LPCTSTR,LPCTSTR,LPCTSTR,BOOL);
     CString FixupEscapeSequences(LPCTSTR);
     CString FixupHTML(LPCTSTR);
