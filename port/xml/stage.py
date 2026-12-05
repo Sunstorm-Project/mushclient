@@ -662,10 +662,24 @@ WorldOptions::WorldOptions() {
 option_info=between('world_debug.cpp','else if (strcmp (Command, "option_info") == 0)',
                     '} // end of option_info')
 option_info=option_info[option_info.index('{'):]
+included_options=between('world_debug.cpp','else if (strcmp (Command, "included_options") == 0)',
+                         '} // end of option_info\n//-----------------------------------------------------------------------\n//          variables')
+included_options=included_options[included_options.index('{'):]
+included_options=included_options.replace(
+    'if (m_NumericConfiguration [i]->bInclude)',
+    'if (m_NumericConfiguration [i]->bInclude &&\n'
+    '          (!m_CurrentPlugin || !(OptionsTable [i].iFlags & OPT_PLUGIN_CANNOT_READ)))')
+included_options=included_options.replace(
+    'if (m_AlphaConfiguration [i]->bInclude)',
+    'if (m_AlphaConfiguration [i]->bInclude &&\n'
+    '          !(AlphaOptionsTable [i].iFlags & OPT_PASSWORD) &&\n'
+    '          (!m_CurrentPlugin || !(AlphaOptionsTable [i].iFlags & OPT_PLUGIN_CANNOT_READ)))')
+included_options=included_options.replace('"%s = %i"', '"%s = %ld"')
 chunks.append(
     between('world_debug.cpp','void CMUSHclientDoc::ShowOptions (void)',
             '//   This is called in response to hyperlinks')+
-    'void WorldOptions::ShowOptionInfo() '+option_info+'}\n')
+    'void WorldOptions::ShowOptionInfo() '+option_info+'}\n'+
+    'void WorldOptions::ShowIncludedOptions() '+included_options+'}\n')
 
 (out/'world_options.cpp').write_text('#include "world.h"\n#include "accelerator_key_ids.h"\n#include <cerrno>\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
 name_parser=between('NameGeneration.cpp','    // look for [start]','    bNamesRead = true;')

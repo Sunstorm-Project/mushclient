@@ -422,6 +422,7 @@ public:
     void ShowOptions();
     void ShowAlphaOptions();
     void ShowOptionInfo();
+    void ShowIncludedOptions();
     void SetNotes(LPCTSTR);
     CString GetWorldID();
     CString WorldName();

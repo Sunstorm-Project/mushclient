@@ -667,10 +667,13 @@ debug_cases=[
     ('triggers','options','triggers'),
     ('options','alpha_options','options'),
     ('alpha_options','global_options','alpha_options'),
+    ('global_options','option_info','global_options'),
     ('option_info','included_options','option_info'),
+    ('included_options','variables','included_options'),
     ('variables','arrays','variables'),
     ('arrays','plugins','arrays'),
     ('plugins','internal_commands','plugins'),
+    ('internal_commands','info','internal_commands'),
     ('info','summary','info'),
 ]
 
@@ -688,6 +691,25 @@ debug_cases_source='\n  else '.join(debug_case(command,following)
 option_case=debug_case('option_info','included_options')
 debug_cases_source=debug_cases_source.replace(option_case,
     debug_marker('option_info')+') ShowOptionInfo();')
+debug_cases_source=debug_cases_source.replace(debug_case('included_options','variables'),
+    debug_marker('included_options')+') ShowIncludedOptions();')
+debug_cases_source=debug_cases_source.replace(debug_case('global_options','option_info'), r'''if (strcmp (Command, "global_options") == 0) {
+      const auto names = GetGlobalOptionList();
+      if (names.array)
+        for (const auto &name : *names.array) {
+          CString text;
+          if (DebugInfoText(GetGlobalOption(name.bstrVal), text))
+            Note(CFormat("%35s = %s", (LPCTSTR)name.bstrVal, (LPCTSTR)text));
+        }
+    }''')
+debug_cases_source=debug_cases_source.replace(debug_case('internal_commands','info'), r'''if (strcmp (Command, "internal_commands") == 0) {
+      const auto names = GetInternalCommandsList();
+      if (names.array) {
+        for (const auto &name : *names.array) Note(name.bstrVal);
+        iCount = static_cast<int>(names.array->size());
+      }
+      Note(TFormat("%i internal command%s.", PLURAL (iCount)));
+    }''')
 for command,following,server in [('elements','server_elements','false'),('server_elements','actions','true')]:
     replacement=debug_marker(command)+") {\n"
     replacement+="      if(onMxpElementReport)\n"
