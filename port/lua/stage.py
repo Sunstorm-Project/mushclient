@@ -77,6 +77,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'ChatAcceptCalls', 'ChatStopAcceptingCalls', 'ChatCall', 'ChatCallzChat',
          'ChatDisconnect', 'ChatDisconnectAll', 'ChatGetID', 'ChatMessage', 'GetChatList',
          'ChatSendFile', 'ChatStopFileTransfer',
+         'ChatPing', 'ChatPeekConnections', 'ChatRequestConnections', 'GetChatOption', 'SetChatOption',
          'AddAlias', 'DeleteAlias', 'EnableAlias', 'GetAlias', 'GetAliasList',
          'IsAlias', 'GetAliasInfo', 'DeleteTemporaryAliases', 'EnableAliasGroup',
          'DeleteAliasGroup', 'GetAliasOption', 'SetAliasOption', 'GetAliasWildcard',

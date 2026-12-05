@@ -170,6 +170,29 @@ void chatSessionsDialog(){
     XtAddCallback(allowFiles,XmNvalueChangedCallback,[](Widget,XtPointer data,XtPointer){
         (*static_cast<std::function<void()>*>(data))();
     },&onAllowFiles);
+    Widget discovery=XtVaCreateManagedWidget("chatDiscovery",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+    Widget ping=mapButton(discovery,"pingPeer","Ping",[&]{
+        if(const auto picked=selected())world->ChatPing(picked->id);
+    });
+    Widget peek=mapButton(discovery,"peekPeers","Peek",[&]{
+        if(const auto picked=selected())world->ChatPeekConnections(picked->id);
+    });
+    Widget request=mapButton(discovery,"requestPeers","Request",[&]{
+        if(const auto picked=selected())world->ChatRequestConnections(picked->id);
+    });
+    Widget privacy=mapToggle(discovery,"privatePeer","Private",false);
+    Widget muted=mapToggle(discovery,"ignorePeer","Ignore",false);
+    auto setFlag=[&](Widget button,const char *option){
+        if(const auto picked=selected())
+            world->SetChatOption(picked->id,option,XmToggleButtonGetState(button)?"1":"0");
+    };
+    std::function<void()> onPrivacy=[&]{setFlag(privacy,"private");};
+    std::function<void()> onMute=[&]{setFlag(muted,"ignore");};
+    auto optionChanged=[](Widget,XtPointer data,XtPointer){
+        (*static_cast<std::function<void()>*>(data))();
+    };
+    XtAddCallback(privacy,XmNvalueChangedCallback,optionChanged,&onPrivacy);
+    XtAddCallback(muted,XmNvalueChangedCallback,optionChanged,&onMute);
     auto sensitivity=[&]{
         const auto picked=selected();
         XtSetSensitive(tell,picked && picked->open);
@@ -180,6 +203,9 @@ void chatSessionsDialog(){
         XtSetSensitive(sendFile,ready && !transfer);
         XtSetSensitive(cancelFile,transfer);
         XtSetSensitive(allowFiles,ready);
+        for(Widget button:{ping,peek,request,privacy,muted})XtSetSensitive(button,ready);
+        XmToggleButtonSetState(privacy,ready && world->GetChatOption(picked->id,"private").lVal,False);
+        XmToggleButtonSetState(muted,ready && world->GetChatOption(picked->id,"ignore").lVal,False);
         XmToggleButtonSetState(allowFiles,ready && chat.allowsFiles(picked->id),False);
     };
     std::function<void()> update=[&]{

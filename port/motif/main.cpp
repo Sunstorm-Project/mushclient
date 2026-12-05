@@ -41,6 +41,7 @@
 #include <iconv.h>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cwchar>
 #include <clocale>
 #include <functional>

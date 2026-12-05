@@ -24,7 +24,12 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         int fd;
         Phase phase;
         std::optional<mushchat::Wire> wire;
-        bool zchat=false,allowFiles=false;
+        bool zchat=false,allowFiles=false,privatePeer=false,ignore=false,served=false;
+        std::chrono::steady_clock::time_point discoveryUntil{};
+        long userOption=0;
+        unsigned remotePort=0;
+        string address,server,group;
+        std::chrono::steady_clock::time_point pingStarted{};
         std::shared_ptr<FileTransfer> transfer;
         XtInputId reader=0,writer=0;
         XtIntervalId timeout=0,requestQuiet=0;
@@ -138,6 +143,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         if(!id)id=App.GetUniqueNumber(); // The Lua lookup API reserves zero for no peer.
         auto peer=std::make_shared<Peer>(*this,id,fd,phase);
         peer->zchat=zchat;
+        peer->served=phase==Phase::request;
         peers.emplace(id,peer);
         watchRead(*peer);
         peer->timeout=XtAppAddTimeOut(context,30000,[](XtPointer data,XtIntervalId*){
@@ -198,6 +204,9 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         constexpr auto invalid=static_cast<decltype(in_addr{}.s_addr)>(-1);
         if(inet_addr(ip.c_str())==invalid || std::strspn(port.c_str(),"0123456789 ")!=port.size())return;
         peer.zchat=zchat;
+        peer.address=ip;
+        const long advertised=strtol(port.c_str(),nullptr,10);
+        peer.remotePort=advertised>=1 && advertised<=65535?advertised:0;
         peer.remoteName=peer.hello.substr(prefix,newline-prefix);
         peer.remoteName.resize(std::min(peer.remoteName.size(),peer.remoteName.find('\t')));
         peer.hello.clear();
@@ -221,6 +230,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
     }
 
     #include "chat-transfer.inc"
+    #include "chat-discovery.inc"
 
     void dispatch(Peer &peer,mushchat::Frame frame){
         using namespace mushchat;
@@ -230,7 +240,13 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         case CHAT_NAME_CHANGE:peer.remoteName=frame.text.str();break;
         case CHAT_VERSION:peer.version=frame.text.str();break;
         case CHAT_PING_REQUEST:sendFrame(peer,CHAT_PING_RESPONSE,frame.text);break;
+        case CHAT_PING_RESPONSE:pingResult(peer,frame.text);break;
+        case CHAT_PEEK_CONNECTIONS:queryPeers(peer,true);break;
+        case CHAT_REQUEST_CONNECTIONS:queryPeers(peer,false);break;
+        case CHAT_PEEK_LIST:receivePeerList(peer,frame.text,true);break;
+        case CHAT_CONNECTION_LIST:receivePeerList(peer,frame.text,false);break;
         case CHAT_TEXT_EVERYBODY:case CHAT_TEXT_PERSONAL:case CHAT_TEXT_GROUP:{
+            if(peer.ignore)break;
             peer.wire->GetStamp(frame.text);
             const short note=frame.command==CHAT_TEXT_PERSONAL?eChatIncomingPersonal:
                 frame.command==CHAT_TEXT_GROUP?eChatIncomingGroup:eChatIncomingEverybody;
@@ -241,7 +257,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
             doc.ChatNote(note,frame.text);
             break;
         }
-        case CHAT_MESSAGE:doc.ChatNote(eChatMessage,frame.text);break;
+        case CHAT_MESSAGE:if(!peer.ignore)doc.ChatNote(eChatMessage,frame.text);break;
         case CHAT_FILE_START:receiveOffer(peer,frame.text);break;
         case CHAT_FILE_BLOCK_REQUEST:sendFileBlock(peer);break;
         case CHAT_FILE_BLOCK:receiveFileBlock(peer,frame.text);break;
@@ -322,6 +338,11 @@ public:
         endpoint.sin_family=AF_INET;
         endpoint.sin_port=htons(port);
         memcpy(&endpoint.sin_addr,destination->h_addr_list[0],sizeof endpoint.sin_addr);
+        const string ip=inet_ntoa(endpoint.sin_addr);
+        for(const auto &entry:peers){
+            if(entry.second->address==ip && entry.second->remotePort==unsigned(port))
+                return eChatAlreadyConnected;
+        }
         const int fd=socket(AF_INET,SOCK_STREAM,0);
         if(fd<0)return eCannotCreateChatSocket;
         if(!setup(fd)){close(fd);return eCannotCreateChatSocket;}
@@ -329,6 +350,9 @@ public:
         if(result<0 && errno!=EINPROGRESS){close(fd);return eCannotCreateChatSocket;}
         auto peer=add(fd,Phase::connecting,zchat);
         peer->remoteName=host.str();
+        peer->server=host.str();
+        peer->address=ip;
+        peer->remotePort=port;
         if(!result)connected(*peer);
         else watchWrite(*peer);
         return eOK;
@@ -381,7 +405,7 @@ public:
 
     void allowFiles(long id,bool allow){
         auto entry=peers.find(id);
-        if(entry!=peers.end())entry->second->allowFiles=allow;
+        if(entry!=peers.end())setOption(id,"can_send_files",allow?"1":"0");
     }
 
     bool allowsFiles(long id) const {
