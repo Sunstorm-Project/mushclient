@@ -12,6 +12,11 @@ inline static string namePartsPath="names.txt";
 inline static unsigned parenMatchFlags=mushworld::defaultParenMatchFlags;
 inline static string printDestination;
 inline static int printFontSize=10,printLeftMargin=15,printTopMargin=15,printLinesPerPage=60;
+static CString directoryPreference(CString path){
+    path.Replace("\\","/");
+    if(!path.IsEmpty() && path.Right(1)!="/")path+="/";
+    return path;
+}
 void loadConnectionPreferences() {
     if(preferencesPath.empty()){
         const char *name="mushclient_prefs.sqlite";
@@ -26,7 +31,7 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','PluginsDirectory','StateFilesDirectory','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
                 if(key=="DefaultMacrosFile"){
@@ -44,6 +49,12 @@ void loadConnectionPreferences() {
                 if(key=="DefaultTriggersFile"){defaultTriggersFile=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));continue;}
                 if(key=="WorldList"){
                     startupWorlds=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
+                    continue;
+                }
+                if(key=="PluginsDirectory" || key=="StateFilesDirectory"){
+                    const auto *path=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
+                    CString &directory=key=="PluginsDirectory"?App.m_strPluginsDirectory:App.m_strDefaultStateFilesDirectory;
+                    directory=directoryPreference(path);
                     continue;
                 }
                 if(key=="DefaultNameGenerationFile"){

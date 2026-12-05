@@ -81,6 +81,8 @@ void startupListDialog(){
     defaultFile(timers,"chooseTimers","Choose timer set...","chooseTimersFile","*.mci","Default Timers File");
     Widget triggers=mapField(box,"defaultTriggersFile","Default triggers file",defaultTriggersFile);
     defaultFile(triggers,"chooseTriggers","Choose trigger set...","chooseTriggersFile","*.mct","Default Triggers File");
+    Widget pluginFolder=mapField(box,"pluginsDirectory","Plugins folder",App.m_strPluginsDirectory.str());
+    Widget stateFolder=mapField(box,"stateFilesDirectory","Plugin state folder",App.m_strDefaultStateFilesDirectory.str());
     unsigned matching=parenMatchFlags;
     mapButton(box,"braceMatching","Brace Matching...",[&]{braceMatchingOptions(dialog,matching);});
     styleDialog(dialog,"Global Preferences");
@@ -88,7 +90,12 @@ void startupListDialog(){
         string value;
         for(const string &path:paths){if(!value.empty())value+='*';value+=path;}
         string macroPath=mapValue(macros).str(),aliasPath=mapValue(aliases).str(),timerPath=mapValue(timers).str(),triggerPath=mapValue(triggers).str();
-        if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath},{"DefaultTimersFile",timerPath},{"DefaultTriggersFile",triggerPath},{"ParenMatchFlags",std::to_string(matching)}}))continue;
+        const CString pluginPath=directoryPreference(mapValue(pluginFolder));
+        const CString statePath=directoryPreference(mapValue(stateFolder));
+        if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath},{"DefaultTimersFile",timerPath},{"DefaultTriggersFile",triggerPath},{"ParenMatchFlags",std::to_string(matching)},
+                             {"PluginsDirectory",pluginPath.str()},{"StateFilesDirectory",statePath.str()}}))continue;
+        App.m_strPluginsDirectory=pluginPath;
+        App.m_strDefaultStateFilesDirectory=statePath;
         parenMatchFlags=matching;
         defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;defaultTimersFile=timerPath;defaultTriggersFile=triggerPath;
         startupWorlds=value;

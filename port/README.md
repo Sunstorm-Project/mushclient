@@ -330,6 +330,9 @@ working directory has no plugins directory. Name generation also finds the
 bundled list after checking local files and the directory beside the client.
 Saved name-file choices continue to apply. The Solaris client creates the
 working directory's private `state/` folder on the first plugin state save.
+File > Global Preferences saves the plugin and state folders using MUSHclient's
+original `PluginsDirectory` and `StateFilesDirectory` keys. Relative paths
+can use Windows or Solaris separators. A blank state folder disables saves.
 
 The private SVR4 preview passed `pkgadd`, `pkgchk` and `ldd -r` on
 Solaris 7 SPARC. The installed client opened an existing-format world in
