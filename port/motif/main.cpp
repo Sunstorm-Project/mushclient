@@ -655,9 +655,9 @@ public:
             CString path=filename;path.Replace("\\","/");
             return frameSound.play(path);
         };
-        d.onSoundSettings=[this](const CString &filename,int volume,int plays,int stream){
+        d.onSoundSettings=[this](const CString &filename,int volume,int plays,int stream,int priority){
             CString path=filename;path.Replace("\\","/");
-            return frameSound.play(path,volume,plays,stream);
+            return frameSound.play(path,volume,plays,stream,priority);
         };
         d.onStopSoundStream=[this](bool music){frameSound.stopStream(music);};
         d.onCancelSound=[this]{frameSound.cancel();};

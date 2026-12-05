@@ -94,14 +94,18 @@ function OnSound(name, line, wildcards)
   if filename:lower() == "off" then
     Sound("", 100, 1, music)
   elseif valid then
-    local volume, plays = 100, 1
+    local volume, plays, priority = 100, 1, 50
     for option in (wildcards[4] or ""):gmatch("%S+") do
-      local key, value = option:match("^([VL])=(-?%d+)$")
+      local key, value = option:match("^([VLP])=(-?%d+)$")
       local number = tonumber(value)
+      if key == "P" and number >= 0 and number <= 100 then priority = number end
       if key == "V" and number >= 0 and number <= 100 then volume = number end
       if key == "L" and (number == -1 or (number >= 1 and number <= 2147483647)) then plays = number end
     end
-    Sound(GetVariable("msp_path") .. filename, volume, plays, music)
+    if not filename:match("[^/]+%.[^/]+$") then
+      filename = filename .. (music and ".mid" or ".wav")
+    end
+    Sound(GetVariable("msp_path") .. filename, volume, plays, music, priority)
   end
   local surrounding = wildcards[1] .. wildcards[5]
   if surrounding ~= "" then

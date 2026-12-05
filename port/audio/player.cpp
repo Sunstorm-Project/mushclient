@@ -18,6 +18,7 @@ struct FrameSound::State {
     bool active();
     static void mix(void *,Uint8 *,int);
     Mix_Chunk *wave=nullptr;
+    int wavePriority=-1;
     Mix_Music *music=nullptr;
     bool open(){
         if(opened)return true;
@@ -60,7 +61,7 @@ void FrameSound::stopStream(bool music){
     else state->releaseWave();
     state->closeIdle();
 }
-bool FrameSound::play(const char *path,int volume,int plays,int stream){
+bool FrameSound::play(const char *path,int volume,int plays,int stream,int priority){
     const char *extension=std::strrchr(path,'.');
     bool wave=stream<0?(extension && strcasecmp(extension,".wav")==0):stream==0;
     const int loops=plays<0?-1:plays-1;
@@ -69,11 +70,12 @@ bool FrameSound::play(const char *path,int volume,int plays,int stream){
     if(!wave && stream<0)cancel();
     if(!state->open())return false;
     if(wave){
+        if(priority>=0 && state->wave && Mix_Playing(0) && priority<=state->wavePriority)return true;
         Mix_Chunk *next=Mix_LoadWAV(path);
         if(next){
             state->releaseWave();
             Mix_VolumeChunk(next,gain);
-            if(Mix_PlayChannel(0,next,loops)>=0){state->wave=next;return true;}
+            if(Mix_PlayChannel(0,next,loops)>=0){state->wave=next;state->wavePriority=priority;return true;}
             Mix_FreeChunk(next);
         }
     }else{
