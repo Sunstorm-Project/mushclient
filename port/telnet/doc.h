@@ -299,6 +299,7 @@ public:
     char  m_cLastChar            = 0;
     int   m_ttype_sequence       = 0;
     unsigned short m_nWrapColumn = 80;
+    int nawsHeight=24;
 
     // UTF-8 state.
     unsigned char m_UTF8Sequence[5] = {};   // up to 4 UTF8 bytes + null

@@ -278,6 +278,17 @@ public:
     std::function<OutputSelection()> readOutputSelection;
     std::function<void(long,long,long,long)> onSetSelection;
     std::function<void(long,bool)> onSetScroll;
+    struct TextArea {
+        long left=0,top=0,right=0,bottom=0,borderOffset=0,borderColour=0,borderWidth=0,fillColour=0,fillStyle=0;
+        bool active() const{return left || top || right || bottom;}
+    } textArea;
+    std::function<void()> onTextRectangle;
+    long TextRectangle(long left,long top,long right,long bottom,long offset,long border,long width,long fill,long style){
+        if(style<0 || style>12)return eBrushStyleNotValid;
+        textArea={left,top,right,bottom,offset,border,width,fill,style};
+        if(onTextRectangle)onTextRectangle();
+        return eOK;
+    }
     void SetSelection(long first,long last,long start,long end){
         if(onSetSelection)onSetSelection(first,last,start,end);
     }

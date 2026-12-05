@@ -149,10 +149,7 @@ void CMUSHclientDoc::SendPacket(const unsigned char * lpBuf, const int nBufLen) 
 
 void CMUSHclientDoc::SendWindowSizes(const int iNewWidth) {
     // RFC 1073: IAC SB NAWS WIDTH-HI WIDTH-LO HEIGHT-HI HEIGHT-LO IAC SE.
-    // Height is unknown to telnet_phases (it only passes width); fix at
-    // a sensible default so the server gets a complete frame. Real impl
-    // when the doc gets a real OutputView is iNewHeight from there.
-    const int height = 24;
+    const int height = nawsHeight;
     const unsigned char payload[]={
         static_cast<unsigned char>((iNewWidth>>8)&0xff),
         static_cast<unsigned char>(iNewWidth&0xff),

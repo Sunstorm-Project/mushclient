@@ -339,7 +339,7 @@ long CMiniWindow::ImageOp(short action,long l,long t,long r,long b,long pen,long
             });
     return eOK;
 }
-static MiniBrush miniBrush(long pen,long brush,long pattern) {
+MiniBrush miniBrush(long pen,long brush,long pattern) {
     if(pattern==1) return {};
     return [=](long x,long y)->long {
         if(!pattern) return brush&0xffffff;

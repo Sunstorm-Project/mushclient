@@ -129,7 +129,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetCustomColourName', 'SetCustomColourName', 'MapColour', 'MapColourList', 'GetMapColour', 'SetBackgroundColour', 'SetBackgroundImage', 'SetForegroundImage', 'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
          'EvaluateSpeedwalk', 'ReverseSpeedwalk', 'RemoveBacktracks', 'GetRemoveMapReverses', 'SetRemoveMapReverses',
          'Queue', 'GetQueue', 'DiscardQueue', 'GetSpeedWalkDelay', 'SetSpeedWalkDelay',
-         'GetNotes', 'SetNotes', 'Open', 'Activate', 'ActivateClient', 'SetTitle', 'SetMainTitle', 'SetStatus', 'Pause', 'Redraw', 'DeleteOutput', 'DeleteLines', 'SetScroll', 'SetSelection', 'EnableGroup', 'DeleteGroup', 'Save', 'SetChanged', 'GetClipboard', 'SetClipboard', 'GetWorldID', 'WorldName', 'WorldAddress', 'WorldPort', 'Version', 'IsConnected',
+         'GetNotes', 'SetNotes', 'Open', 'Activate', 'ActivateClient', 'SetTitle', 'SetMainTitle', 'SetStatus', 'Pause', 'Redraw', 'DeleteOutput', 'DeleteLines', 'SetScroll', 'SetSelection', 'TextRectangle', 'EnableGroup', 'DeleteGroup', 'Save', 'SetChanged', 'GetClipboard', 'SetClipboard', 'GetWorldID', 'WorldName', 'WorldAddress', 'WorldPort', 'Version', 'IsConnected',
          'GetReceivedBytes', 'GetSentBytes', 'Connect', 'Disconnect', 'GetConnectDuration', 'GetEchoInput', 'SetEchoInput',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
          'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'ShiftTabCompleteItem', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']

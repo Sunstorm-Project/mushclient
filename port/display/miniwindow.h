@@ -21,6 +21,7 @@ public:
     virtual long text(CMiniWindow *,const char *,bool,MiniRect,COLORREF)=0;
 };
 using MiniBrush=std::function<long(long,long)>;
+MiniBrush miniBrush(long pen,long brush,long pattern);
 struct MiniMenuItem {
     enum Kind {Command, Separator, Submenu} kind;
     int parent, command;

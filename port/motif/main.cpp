@@ -930,7 +930,26 @@ public:
     }
     static void scroll(Widget,XtPointer p,XtPointer data){auto *a=static_cast<Client*>(p);a->top=static_cast<XmScrollBarCallbackStruct*>(data)->value;a->redraw();}
     int total()const{return int(lines.size())+(!pending.empty());}
-    void resize(){if(!draw||!XtIsRealized(draw))return;bool follow=top+visibleRows>=total();Dimension h;XtVaGetValues(draw,XmNheight,&h,NULL);visibleRows=std::max(1,int(h)/lineHeight);if(follow)top=std::max(0,total()-visibleRows);updateScroll();redraw();}
+    mushworld::MiniRect outputTextRect(){
+        Dimension width=0,height=0;
+        XtVaGetValues(draw,XmNwidth,&width,XmNheight,&height,NULL);
+        if(!world || !world->textArea.active())return {0,0,width,height};
+        const auto &area=world->textArea;
+        const long left=std::clamp(area.left,0L,long(width)),topEdge=std::clamp(area.top,0L,long(height));
+        const long right=area.right<=0?std::max(left+20,width+area.right):area.right;
+        const long bottom=area.bottom<=0?std::max(topEdge+20,height+area.bottom):area.bottom;
+        return {left,topEdge,std::clamp(right,left,long(width)),std::clamp(bottom,topEdge,long(height))};
+    }
+    void resize(){
+        if(!draw||!XtIsRealized(draw))return;
+        const bool follow=top+visibleRows>=total();
+        const auto rect=outputTextRect();
+        visibleRows=std::max(1L,(rect.bottom-rect.top)/lineHeight);
+        if(telnet)telnet->nawsHeight=visibleRows;
+        if(follow)top=std::max(0,total()-visibleRows);
+        updateScroll();
+        redraw();
+    }
     void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
     void clearOutputBuffer(){
@@ -1067,26 +1086,76 @@ public:
         catch(const std::exception &error){message(shell,error.what());}
     }
     #include "output_images.inc"
+    void paintTextAreaFill(Window window,Dimension width,Dimension height){
+        const auto &area=world->textArea;
+        if(!area.active() || area.fillStyle==1)return;
+        auto pixel=[&](long colour){return outputColours->pixel(colour&0xffffff);};
+        XSetForeground(display,gc,pixel(area.fillColour));
+        if(area.fillStyle==0){
+            XFillRectangle(display,window,gc,0,0,width,height);
+            return;
+        }
+        const auto brush=mushworld::miniBrush(area.borderColour,area.fillColour,area.fillStyle);
+        char rows[8]{};
+        for(int y=0;y<8;++y)for(int x=0;x<8;++x)
+            if(brush(x,y)==(area.borderColour&0xffffff))rows[y]|=1<<x;
+        const Pixmap stipple=XCreateBitmapFromData(display,window,rows,8,8);
+        if(!stipple)return;
+        XSetForeground(display,gc,pixel(area.borderColour));
+        XSetBackground(display,gc,pixel(area.fillColour));
+        XSetStipple(display,gc,stipple);
+        XSetFillStyle(display,gc,FillOpaqueStippled);
+        XFillRectangle(display,window,gc,0,0,width,height);
+        XSetFillStyle(display,gc,FillSolid);
+        XFreePixmap(display,stipple);
+    }
     void paint(){if(!gc||!XtIsRealized(draw))return;Window window=XtWindow(draw);
         Dimension outputWidth,outputHeight;
         XtVaGetValues(draw,XmNwidth,&outputWidth,XmNheight,&outputHeight,NULL);
+        const auto textRect=outputTextRect();
+        const bool inset=world && world->textArea.active();
+        const long borderWidth=inset?std::clamp(world->textArea.borderWidth,0L,32767L):0;
+        const long padding=inset?std::clamp(world->textArea.borderOffset,0L,32767L):0;
+        const long fillInset=borderWidth+padding;
+        const long left=std::max(0L,textRect.left-fillInset),topEdge=std::max(0L,textRect.top-fillInset);
+        const long right=std::min(long(outputWidth),textRect.right+fillInset);
+        const long bottom=std::min(long(outputHeight),textRect.bottom+fillInset);
         if(world){
             if(syncOutputPalette() && !pending.empty() && telnet->m_pCurrentLine && telnet->m_pCurrentLine->len)
                 pending=spans(*telnet->m_pCurrentLine);
             XSetForeground(display,gc,outputColours->pixel(world->OutputBackgroundColour()));
-            XFillRectangle(display,window,gc,0,0,outputWidth,outputHeight);
+            if(inset && world->textArea.fillStyle!=1){
+                paintTextAreaFill(window,outputWidth,outputHeight);
+                XSetForeground(display,gc,outputColours->pixel(world->OutputBackgroundColour()));
+                XFillRectangle(display,window,gc,left,topEdge,right-left,bottom-topEdge);
+            }else XFillRectangle(display,window,gc,0,0,outputWidth,outputHeight);
         }else XClearWindow(display,window);
         paintOutputImage(world?world->backgroundImage:nullptr,world?world->m_iBackgroundMode:0,outputBackground);
+        if(borderWidth){
+            XSetForeground(display,gc,outputColours->pixel(world->textArea.borderColour&0xffffff));
+            const long horizontal=std::min(borderWidth,bottom-topEdge);
+            const long vertical=std::min(borderWidth,right-left);
+            XFillRectangle(display,window,gc,left,topEdge,right-left,horizontal);
+            XFillRectangle(display,window,gc,left,bottom-horizontal,right-left,horizontal);
+            XFillRectangle(display,window,gc,left,topEdge,vertical,bottom-topEdge);
+            XFillRectangle(display,window,gc,right-vertical,topEdge,vertical,bottom-topEdge);
+        }
         paintMiniwindows(world.get(),draw,form,gc,*outputColours,true);
+        if(inset){
+            XRectangle clip{short(textRect.left),short(textRect.top),
+                static_cast<unsigned short>(textRect.right-textRect.left),
+                static_cast<unsigned short>(textRect.bottom-textRect.top)};
+            XSetClipRectangles(display,gc,0,0,&clip,1,Unsorted);
+        }
         const auto textPixel=[this](COLORREF colour){
             return outputColours->pixel(world?world->TranslateOutputColour(colour):colour);
         };
-        for(int row=0;normal && row<visibleRows;++row){int index=top+row;std::vector<DisplaySpan> rendered;if(index<int(lines.size()))rendered=spans(*lines[index]);const std::vector<DisplaySpan> *runs=index<int(lines.size())?&rendered:(index==int(lines.size())?&pending:nullptr);if(!runs)break;int x=2,y=row*lineHeight+ascent;
+        for(int row=0;normal && row<visibleRows;++row){int index=top+row;std::vector<DisplaySpan> rendered;if(index<int(lines.size()))rendered=spans(*lines[index]);const std::vector<DisplaySpan> *runs=index<int(lines.size())?&rendered:(index==int(lines.size())?&pending:nullptr);if(!runs)break;int x=textRect.left+2,y=textRect.top+row*lineHeight+ascent;
             if(index<int(lines.size()) && (lines[index]->flags&HORIZ_RULE)){
                 const int inset=x+10;
-                const int width=int(outputWidth)-2*inset;
+                const int width=textRect.right-textRect.left-24;
                 if(width>0){
-                    const int middle=row*lineHeight+std::max(1,lineHeight/2);
+                    const int middle=textRect.top+row*lineHeight+std::max(1,lineHeight/2);
                     XSetForeground(display,gc,textPixel(RGB(132,132,132)));
                     XFillRectangle(display,window,gc,inset,middle,width,1);
                     XSetForeground(display,gc,textPixel(RGB(198,198,198)));
@@ -1121,6 +1190,7 @@ public:
                 column+=length;
             }
         }
+        if(inset)XSetClipMask(display,gc,None);
         paintOutputImage(world?world->foregroundImage:nullptr,world?world->m_iForegroundMode:0,outputForeground);
         paintMiniwindows(world.get(),draw,form,gc,*outputColours,false);
         XFlush(display);
@@ -1236,6 +1306,7 @@ public:
         d.onCancelSound=[this]{for(auto &download:mediaDownloads)download.cancel();frameSound.cancel();};
     }
     void bindProtocol(){
+        telnet->nawsHeight=visibleRows;
         telnet->mxpIdleSeconds=[this]{
             return world->m_bSendMXP_AFK_Response?long(activitySeconds()-world->lastPlayerActivity):-1L;
         };
@@ -1540,6 +1611,19 @@ public:
             case 114: world->SetUpVariantBool(value,outputPaused &&
                 (world->m_pActiveCommandView || world->m_pActiveOutputView));break;
             case 125: world->SetUpVariantBool(value,fullscreen);break;
+            case 272: world->SetUpVariantLong(value,world->textArea.left);break;
+            case 273: world->SetUpVariantLong(value,world->textArea.top);break;
+            case 274: world->SetUpVariantLong(value,world->textArea.right);break;
+            case 275: world->SetUpVariantLong(value,world->textArea.bottom);break;
+            case 276: world->SetUpVariantLong(value,world->textArea.borderOffset);break;
+            case 277: world->SetUpVariantLong(value,world->textArea.borderWidth);break;
+            case 278: world->SetUpVariantLong(value,world->textArea.fillColour);break;
+            case 279: world->SetUpVariantLong(value,world->textArea.fillStyle);break;
+            case 282: world->SetUpVariantLong(value,world->textArea.borderColour);break;
+            case 290: world->SetUpVariantLong(value,outputTextRect().left);break;
+            case 291: world->SetUpVariantLong(value,outputTextRect().top);break;
+            case 292: world->SetUpVariantLong(value,outputTextRect().right);break;
+            case 293: world->SetUpVariantLong(value,outputTextRect().bottom);break;
             case 201: world->SetUpVariantLong(value,telnet->m_total_lines);break;
             case 206: world->SetUpVariantLong(value,long(telnet->m_nTotalUncompressed));break;
             case 207: world->SetUpVariantLong(value,long(telnet->m_nTotalCompressed));break;
@@ -1609,6 +1693,19 @@ public:
             setScriptOutputSelection(first,last,start,end);
         };
         d.onSetScroll=[this](long position,bool visible){setScriptOutputScroll(position,visible);};
+        d.onTextRectangle=[this]{
+            resize();
+            if(world->m_bAutoWrapWindowWidth && normal){
+                const auto rect=outputTextRect();
+                const int pixels=std::max(1,XmbTextEscapement(normal,"M",1));
+                world->m_nWrapColumn=std::clamp<long>((rect.right-rect.left-2)/pixels,20,MAX_LINE_WIDTH);
+                prepareOutput();
+                updateInputWrap();
+                scheduleInputResize();
+            }
+            if(fd>=0 && !connecting && telnet->m_bNAWS_wanted)
+                telnet->SendWindowSizes(world->m_nWrapColumn);
+        };
         d.onScriptInputFont=[this](LPCTSTR name,short points,short weight,bool italic){
             scriptInputFont=resolveScriptFont(name,points,weight,italic);
             updateInputFont();
@@ -2460,10 +2557,11 @@ public:
     OutputPosition outputPosition(int x,int y,bool glyph=false){
         const int count=total();
         if(!count)return {-1,0};
-        const int row=std::clamp(top+y/lineHeight,0,count-1);
+        const auto rect=outputTextRect();
+        const int row=std::clamp(top+int(y-rect.top)/lineHeight,0,count-1);
         const auto runs=row<int(lines.size())?spans(*lines[row]):pending;
         size_t column=0;
-        int left=2;
+        int left=rect.left+2;
         for(const auto &run:runs){
             XFontSet font=outputFont(run);
             if(!font)return {row,column};
@@ -2484,9 +2582,11 @@ public:
         return {row,column};
     }
     std::optional<OutputLink> outputLinkAt(int x,int y){
-        if(!world || x<2 || y<0 || y>=visibleRows*lineHeight)return {};
+        const auto rect=outputTextRect();
+        if(!world || x<rect.left+2 || x>=rect.right || y<rect.top || y>=rect.bottom ||
+           y>=rect.top+visibleRows*lineHeight)return {};
         const auto point=outputPosition(x,y,true);
-        if(point.row<0 || point.row!=top+y/lineHeight)return {};
+        if(point.row<0 || point.row!=top+(y-rect.top)/lineHeight)return {};
         const CLine *line=world->GetOutputLine(point.row+1);
         if(!line || point.column>=line->len)return {};
         size_t offset=0;
@@ -2625,16 +2725,17 @@ public:
     }
     void updateOutputDrag(int x,int y){
         outputDragX=x;outputDragY=y;
-        const int height=visibleRows*lineHeight;
-        extendOutputSelection(x,std::clamp(y,0,height-1));
-        if((y<0 || y>=height) && !outputDragTimer)
+        const auto rect=outputTextRect();
+        if(rect.top>=rect.bottom)return;
+        extendOutputSelection(x,std::clamp(y,int(rect.top),int(rect.bottom)-1));
+        if((y<rect.top || y>=rect.bottom) && !outputDragTimer)
             outputDragTimer=XtAppAddTimeOut(context,70,[](XtPointer data,XtIntervalId *){
                 auto *client=static_cast<Client*>(data);
                 client->outputDragTimer=0;
                 if(!client->outputDragAnchor)return;
-                const int height=client->visibleRows*client->lineHeight;
-                if(client->outputDragY>=0 && client->outputDragY<height)return;
-                const int direction=client->outputDragY<0?-1:1;
+                const auto rect=client->outputTextRect();
+                if(client->outputDragY>=rect.top && client->outputDragY<rect.bottom)return;
+                const int direction=client->outputDragY<rect.top?-1:1;
                 client->scrollBy(direction);
                 client->updateOutputDrag(client->outputDragX,client->outputDragY);
             },this);
