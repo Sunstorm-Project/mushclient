@@ -1,7 +1,7 @@
 // Store application preferences outside individual world XML files, using
 // the original prefs table and option names.
 string preferencesPath,startupWorlds;
-inline static string defaultMacrosFile,defaultAliasesFile,defaultTimersFile,defaultTriggersFile;
+inline static string defaultMacrosFile,defaultAliasesFile,defaultTimersFile,defaultTriggersFile,defaultColoursFile;
 bool confirmItemRemoval=true;
 inline static bool showStartupTips=true;
 inline static int nextTipIndex=0;
@@ -31,7 +31,7 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','PluginsDirectory','StateFilesDirectory','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','DefaultColoursFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','PluginsDirectory','StateFilesDirectory','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
                 if(key=="DefaultMacrosFile"){
@@ -47,6 +47,7 @@ void loadConnectionPreferences() {
                     continue;
                 }
                 if(key=="DefaultTriggersFile"){defaultTriggersFile=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));continue;}
+                if(key=="DefaultColoursFile"){defaultColoursFile=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));continue;}
                 if(key=="WorldList"){
                     startupWorlds=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
                     continue;

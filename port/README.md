@@ -333,6 +333,9 @@ working directory's private `state/` folder on the first plugin state save.
 File > Global Preferences saves the plugin and state folders using MUSHclient's
 original `PluginsDirectory` and `StateFilesDirectory` keys. Relative paths
 can use Windows or Solaris separators. A blank state folder disables saves.
+Global Preferences also selects the original default colour set (`.mcc`).
+New worlds use it when configured. Existing worlds follow their saved
+`use_default_colours` option, and File > Reload Defaults reapplies it.
 
 The private SVR4 preview passed `pkgadd`, `pkgchk` and `ldd -r` on
 Solaris 7 SPARC. The installed client opened an existing-format world in

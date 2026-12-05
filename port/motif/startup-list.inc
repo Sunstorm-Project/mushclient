@@ -81,6 +81,8 @@ void startupListDialog(){
     defaultFile(timers,"chooseTimers","Choose timer set...","chooseTimersFile","*.mci","Default Timers File");
     Widget triggers=mapField(box,"defaultTriggersFile","Default triggers file",defaultTriggersFile);
     defaultFile(triggers,"chooseTriggers","Choose trigger set...","chooseTriggersFile","*.mct","Default Triggers File");
+    Widget colours=mapField(box,"defaultColoursFile","Default colours file",defaultColoursFile);
+    defaultFile(colours,"chooseColours","Choose colour set...","chooseColoursFile","*.mcc","Default Colours File");
     Widget pluginFolder=mapField(box,"pluginsDirectory","Plugins folder",App.m_strPluginsDirectory.str());
     Widget stateFolder=mapField(box,"stateFilesDirectory","Plugin state folder",App.m_strDefaultStateFilesDirectory.str());
     unsigned matching=parenMatchFlags;
@@ -93,10 +95,11 @@ void startupListDialog(){
         const CString pluginPath=directoryPreference(mapValue(pluginFolder));
         const CString statePath=directoryPreference(mapValue(stateFolder));
         if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath},{"DefaultTimersFile",timerPath},{"DefaultTriggersFile",triggerPath},{"ParenMatchFlags",std::to_string(matching)},
-                             {"PluginsDirectory",pluginPath.str()},{"StateFilesDirectory",statePath.str()}}))continue;
+                             {"DefaultColoursFile",mapValue(colours).str()},{"PluginsDirectory",pluginPath.str()},{"StateFilesDirectory",statePath.str()}}))continue;
         App.m_strPluginsDirectory=pluginPath;
         App.m_strDefaultStateFilesDirectory=statePath;
         parenMatchFlags=matching;
+        defaultColoursFile=mapValue(colours).str();
         defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;defaultTimersFile=timerPath;defaultTriggersFile=triggerPath;
         startupWorlds=value;
         if(windows)for(auto &client:windows->clients)client->startupWorlds=value;

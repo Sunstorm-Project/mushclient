@@ -416,6 +416,39 @@ void testTrigger(){
     displaySimulatedInput(std::move(bytes));
 }
 
+bool usesDefaultColours() const{
+    return world && world->m_bUseDefaultColours && !defaultColoursFile.empty();
+}
+
+bool loadDefaultColours(Widget owner,bool markModified){
+    using namespace mushworld;
+    auto copyPalette=[](const WorldOptions &from,WorldOptions &to){
+        std::copy_n(from.m_normalcolour,8,to.m_normalcolour);
+        std::copy_n(from.m_boldcolour,8,to.m_boldcolour);
+        std::copy_n(from.m_customtext,MAX_CUSTOM,to.m_customtext);
+        std::copy_n(from.m_customback,MAX_CUSTOM,to.m_customback);
+        std::copy_n(from.m_strCustomColourName,MAX_CUSTOM,to.m_strCustomColourName);
+    };
+    try{
+        WorldOptions palette;
+        copyPalette(*world,palette);
+        CFile file(Make_Absolute_Path(defaultColoursFile.c_str()),CFile::modeRead);
+        CArchive archive(&file,CArchive::load);
+        if(!IsArchiveXML(archive)){message(owner,"File does not have a valid MUSHclient XML signature.");return false;}
+        const unsigned count=palette.Load_World_XML(archive,XML_COLOURS|XML_NO_PLUGINS|XML_IMPORT_MAIN_FILE_ONLY,0);
+        if(!palette.errors.empty()){message(owner,palette.errors.front());return false;}
+        if(!count){message(owner,"The default file contains no colours.");return false;}
+        copyPalette(palette,*world);
+        if(markModified)world->SetModifiedFlag();
+        prepareOutput();
+        pending=spans(*telnet->m_pCurrentLine);
+        redraw();
+        return true;
+    }catch(CException *error){message(owner,error->what());error->Delete();}
+    catch(const std::exception &error){message(owner,error.what());}
+    return false;
+}
+
 void colourSettings(bool custom){
     if(!world)return;
     auto &doc=*world;
@@ -471,7 +504,8 @@ void colourSettings(bool custom){
     }
     Widget mode=custom?mapToggle(page,"paletteMode","Use Custom 16 as the default colour",doc.m_bCustom16isDefaultColour):
         mapToggle(page,"paletteMode","Use alternative inverse colours",doc.m_bAlternativeInverse);
-    mapButton(page,"defaultPalette","Restore default colours",[&]{
+    Widget defaults=mapToggle(page,"useDefaultColours","Override with default colours",doc.m_bUseDefaultColours);
+    Widget restore=mapButton(page,"defaultPalette","Restore built-in colours",[&]{
         COLORREF first[MAX_CUSTOM],second[MAX_CUSTOM];
         if(custom)mushworld::SetDefaultCustomColours(first,second);
         else mushworld::SetDefaultAnsiColours(first,second);
@@ -481,32 +515,49 @@ void colourSettings(bool custom){
         }
     });
 
+    struct PaletteControls {Widget groups,restore;bool hasDefault;};
+    PaletteControls controls{groups,restore,!defaultColoursFile.empty()};
+    auto updatePalette=+[](Widget toggle,XtPointer data,XtPointer){
+        const auto &controls=*static_cast<PaletteControls*>(data);
+        const bool editable=!(controls.hasDefault&&XmToggleButtonGetState(toggle));
+        XtSetSensitive(controls.groups,editable);
+        XtSetSensitive(controls.restore,editable);
+    };
+    XtAddCallback(defaults,XmNvalueChangedCallback,updatePalette,&controls);
+    updatePalette(defaults,&controls,nullptr);
+
     styleDialog(dialog,title);
     while(dialogAccepted(dialog)){
-        COLORREF first[MAX_CUSTOM],second[MAX_CUSTOM];
-        bool valid=true;
-        for(int i=0;i<count;++i){
-            if(!parseRgb(rows[i].first,first[i]) || !parseRgb(rows[i].second,second[i])){
-                message(dialog,("Enter both colours in row "+std::to_string(i+1)+" as #RRGGBB.").c_str());
-                valid=false;
-                break;
+        const bool useDefault=XmToggleButtonGetState(defaults);
+        if(useDefault&&!defaultColoursFile.empty()){
+            if(!doc.m_bUseDefaultColours&&!loadDefaultColours(dialog,true))continue;
+        }else{
+            COLORREF first[MAX_CUSTOM],second[MAX_CUSTOM];
+            bool valid=true;
+            for(int i=0;i<count;++i){
+                if(!parseRgb(rows[i].first,first[i]) || !parseRgb(rows[i].second,second[i])){
+                    message(dialog,("Enter both colours in row "+std::to_string(i+1)+" as #RRGGBB.").c_str());
+                    valid=false;
+                    break;
+                }
             }
-        }
-        if(!valid)continue;
-        bool changedPalette=false;
-        for(int i=0;i<count;++i){
-            COLORREF &before=custom?doc.m_customtext[i]:doc.m_normalcolour[i];
-            COLORREF &after=custom?doc.m_customback[i]:doc.m_boldcolour[i];
-            changedPalette|=before!=first[i] || after!=second[i];
-            before=first[i];after=second[i];
-            if(custom){
-                CString name=mapValue(rows[i].name);
-                changedPalette|=name!=doc.m_strCustomColourName[i];
-                doc.m_strCustomColourName[i]=name;
+            if(!valid)continue;
+            bool changedPalette=false;
+            for(int i=0;i<count;++i){
+                COLORREF &before=custom?doc.m_customtext[i]:doc.m_normalcolour[i];
+                COLORREF &after=custom?doc.m_customback[i]:doc.m_boldcolour[i];
+                changedPalette|=before!=first[i] || after!=second[i];
+                before=first[i];after=second[i];
+                if(custom){
+                    CString name=mapValue(rows[i].name);
+                    changedPalette|=name!=doc.m_strCustomColourName[i];
+                    doc.m_strCustomColourName[i]=name;
+                }
             }
+            if(changedPalette)doc.SetModifiedFlag();
         }
+        doc.SetOption("use_default_colours",useDefault);
         doc.SetOption(custom?"custom_16_is_default_colour":"alternative_inverse",XmToggleButtonGetState(mode));
-        if(changedPalette)doc.SetModifiedFlag();
         prepareOutput();
         pending=spans(*telnet->m_pCurrentLine);
         redraw();
