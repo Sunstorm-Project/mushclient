@@ -282,7 +282,12 @@ public:
         if(onBookmark)onBookmark(number-1,set);
     }
     long m_new_lines=0;
-    void SetUnseenLines(long count){m_new_lines=count;}
+    std::function<void()> onUnseenLinesChanged;
+    void SetUnseenLines(long count){
+        if(m_new_lines==count)return;
+        m_new_lines=count;
+        if(onUnseenLinesChanged)onUnseenLinesChanged();
+    }
     long discardedOutputLines=0;
     long OutputLineNumber(long index,const CLine &line) const {
         return outputLineAt?discardedOutputLines+index:line.m_nLineNumber;
@@ -542,7 +547,18 @@ public:
     void ChatNote(short,LPCTSTR);
     void PortCommandBuffer(const CString &);
     void PortNotepad(const CString &,const CString &,bool,bool);
-    void ShowStatusLine(bool=false){if(onStatus)onStatus(m_strStatusMessage);}
+    void ShowStatusLine(bool=false){
+        if(m_bShowingMapperStatus){
+            m_bShowingMapperStatus=false;
+            return;
+        }
+        m_tStatusDisplayed=CTime::GetCurrentTime();
+        if(onStatus)onStatus(m_strStatusMessage);
+    }
+    void SetStatus(LPCTSTR message){
+        m_strStatusMessage=message;
+        ShowStatusLine(true);
+    }
     void WriteToLog(const char *,size_t);
     void WriteToLog(const CString &);
     CString FormatTime(CTime,LPCTSTR,bool=false);

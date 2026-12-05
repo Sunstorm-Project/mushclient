@@ -414,10 +414,7 @@ public:
     }
     void syncActiveView(Widget pane){
         if(!world)return;
-        if(shellFocused && world->m_new_lines){
-            world->SetUnseenLines(0);
-            refreshPeerToolbarActivity();
-        }
+        if(shellFocused)world->SetUnseenLines(0);
         world->m_pActiveOutputView=shellFocused && pane==draw ? draw : nullptr;
         world->m_pActiveCommandView=shellFocused && pane!=draw ? input : nullptr;
     }
@@ -1504,6 +1501,10 @@ public:
         d.commandView.editor.Write();
         scheduleInputResize();
         d.onStatus=[this](const CString &s){setLabel(fields[0],s.str());};
+        d.onUnseenLinesChanged=[this]{
+            refreshPeerToolbarActivity();
+            if(windows)windows->updateActivity();
+        };
         d.onNotepad=[this](const CString &title,const CString &text,bool replace,bool fresh){note(title.str(),text.str(),replace,fresh);};
         d.onPacketDebugNotepad=[this](const CString &title,const CString &text){
             note(title.str(),text.str(),false,false,true,false,false);
