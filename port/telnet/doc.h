@@ -356,6 +356,7 @@ public:
         std::vector<std::unique_ptr<MxpAtom>> atoms;
     };
     std::map<std::string,std::shared_ptr<MxpElement>> mxpElements;
+    std::vector<CString> MxpElementReport(bool server) const;
     void DefineMxpElement(CString,CString);
     void ExtendMxpAttributes(CString,CString);
     void ApplyMxpAtom(const CString &,CArgumentList &,CActiveTag *);

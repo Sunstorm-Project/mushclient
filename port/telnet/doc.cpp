@@ -236,6 +236,62 @@ static const tMXP_element *findMxpTag(const CString &name){
     return tag==end?nullptr:tag;
 }
 
+std::vector<CString> CMUSHclientDoc::MxpElementReport(bool server) const {
+    std::vector<CString> lines;
+    size_t count=0;
+    if(!server){
+        for(const auto &tag:MXP_elements){
+            if(!tag.pName || !*tag.pName)continue;
+            CString line=TFormat("%-25s %3i",tag.pName,tag.iAction);
+            if(tag.iFlags&TAG_OPEN)line+=" open";
+            if(tag.iFlags&TAG_COMMAND)line+=" empty";
+            if(tag.iFlags&TAG_NO_RESET)line+=" no_reset";
+            if(tag.iFlags&TAG_NOT_IMP)line+=" not_imp";
+            if(tag.pArgs && *tag.pArgs)line+=TFormat(" (%s)",tag.pArgs);
+            lines.push_back(std::move(line));
+            ++count;
+        }
+    }else{
+        count=mxpElements.size();
+        for(const auto &entry:mxpElements){
+            const auto &element=*entry.second;
+            CString name=entry.first.c_str();
+            if(element.open)name+=" open";
+            if(element.command)name+=" empty";
+            if(element.tagNumber)name+=TFormat(" tag=%i",element.tagNumber);
+            if(!element.variable.IsEmpty())name+=TFormat(" flag=%s",(LPCTSTR)element.variable);
+            lines.push_back(std::move(name));
+
+            if(!element.attributes.IsEmpty()){
+                lines.emplace_back("  Attributes:");
+                for(POSITION pos=element.attributes.GetHeadPosition();pos;){
+                    const auto *argument=element.attributes.GetNext(pos);
+                    if(argument->strName.IsEmpty())
+                        lines.push_back(TFormat("    %s=''",(LPCTSTR)argument->strValue));
+                    else
+                        lines.push_back(TFormat("    %s='%s'",(LPCTSTR)argument->strName,(LPCTSTR)argument->strValue));
+                }
+            }
+            for(const auto &atom:element.atoms){
+                CString line=TFormat("  <%s",(LPCTSTR)atom->name);
+                for(POSITION pos=atom->arguments.GetHeadPosition();pos;){
+                    const auto *argument=atom->arguments.GetNext(pos);
+                    if(argument->strName.IsEmpty())
+                        line+=TFormat(" %s",(LPCTSTR)argument->strValue);
+                    else
+                        line+=TFormat(" %s='%s'",(LPCTSTR)argument->strName,(LPCTSTR)argument->strValue);
+                }
+                line+=">";
+                lines.push_back(std::move(line));
+            }
+            lines.emplace_back("");
+        }
+    }
+    lines.push_back(TFormat("%lu %selement%s.",static_cast<unsigned long>(count),
+                            server?"server ":"",count==1?"":"s"));
+    return lines;
+}
+
 void CMUSHclientDoc::DefineMxpElement(CString name,CString text){
     name.MakeLower();
     if(findMxpTag(name)){

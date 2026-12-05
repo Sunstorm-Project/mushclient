@@ -1395,6 +1395,7 @@ public:
         telnet->onPluginText=[this](const string &name,const char *text,bool stop){return world->SendToAllPluginCallbacks(name,text,stop);};
         telnet->onPluginNumberText=[this](const string &name,long argument,const string &text,bool yes,bool no){return world->SendToAllPluginCallbacks(name,argument,text,yes,no);};
         telnet->globalEntities=&App.m_EntityMap;telnet->customEntities=&world->m_CustomEntityMap;
+        world->onMxpElementReport=[this](bool server){return telnet->MxpElementReport(server);};
         telnet->m_iUseMXP=world->m_iUseMXP;
         telnet->puebloDetectionEnabled=[this]{return world && world->m_bPueblo;};
         telnet->puebloNonce=[]{

@@ -657,6 +657,10 @@ debug_cases=[
     ('colours256','ansi','colours256 (or colors256)'),
     ('ansi','custom_colours','ansi'),
     ('custom_colours','entities','custom_colours (or custom_colors)'),
+    ('entities','server_entities','entities'),
+    ('server_entities','elements','server_entities'),
+    ('elements','server_elements','elements'),
+    ('server_elements','actions','server_elements'),
     ('aliases','triggers','aliases'),
     ('triggers','options','triggers'),
     ('options','alpha_options','options'),
@@ -681,10 +685,17 @@ debug_cases_source='\n  else '.join(debug_case(command,following)
 option_case=debug_case('option_info','included_options')
 debug_cases_source=debug_cases_source.replace(option_case,
     debug_marker('option_info')+') ShowOptionInfo();')
+for command,following,server in [('elements','server_elements','false'),('server_elements','actions','true')]:
+    replacement=debug_marker(command)+") {\n"
+    replacement+="      if(onMxpElementReport)\n"
+    replacement+="        for(const auto &line:onMxpElementReport("+server+"))Note(line);\n"
+    replacement+="    }"
+    debug_cases_source=debug_cases_source.replace(debug_case(command,following),replacement)
 debug_cases_source=(debug_cases_source
     .replace('std::basic_string<TCHAR>(strColourName)','strColourName.str()')
     .replace('PLURAL (iCount)','iCount, iCount == 1 ? "" : "s"')
     .replace('PLURALES (iCount)','iCount, iCount == 1 ? "" : "es"')
+    .replace('PLURALIE (iCount)','iCount, iCount == 1 ? "y" : "ies"')
     .replace('SHOW_TRUE (p->m_bEnabled)','p->m_bEnabled ? "yes" : "NO"')
     .replace('multimap<COLORREF, string, colour_less>','std::multimap<COLORREF, string, colour_less>')
     .replace('i + 1, m_strCustomColourName [i]','i + 1, (LPCTSTR) m_strCustomColourName [i]'))

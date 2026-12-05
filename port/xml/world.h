@@ -774,6 +774,7 @@ public:
     NativeStringVariant GetInternalCommandsList(){return onInternalCommands?onInternalCommands():NativeStringVariant{};}
     void SendTo(unsigned short,CString,bool,bool,CString,CString,CString &);
     CMapStringToString m_CustomEntityMap;
+    std::function<std::vector<CString>(bool)> onMxpElementReport;
     long ImportXML(LPCTSTR);
     CString ExportXML(short,LPCTSTR);
     long ColourNameToRGB(LPCTSTR name);
