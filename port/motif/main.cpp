@@ -325,6 +325,7 @@ public:
     XtIntervalId outputDragTimer=0;
     int outputDragX=0,outputDragY=0;
     int outputDispatchDepth=0;
+    bool clearOutputAfterDispatch=false;
     bool processingRetainedLine=false;
     std::deque<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
     std::unique_ptr<OutputColours> outputColours,inputColours;
@@ -877,6 +878,12 @@ public:
     void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
     void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
     void clearOutputBuffer(){
+        if(!world)return;
+        if(outputDispatchDepth){
+            clearOutputAfterDispatch=true;
+            return;
+        }
+        clearOutputAfterDispatch=false;
         outputFindLine=0;
         stopOutputDrag();
         selectedOutputLine=-1;highlightOutputLine=false;outputSelection.reset();
@@ -939,7 +946,13 @@ public:
             explicit Dispatch(Client &c):client(c),previous(c.processingRetainedLine){
                 ++client.outputDispatchDepth;client.processingRetainedLine=true;
             }
-            ~Dispatch(){client.processingRetainedLine=previous;--client.outputDispatchDepth;client.trimOutput();}
+            ~Dispatch(){
+                client.processingRetainedLine=previous;
+                --client.outputDispatchDepth;
+                if(!client.outputDispatchDepth && client.clearOutputAfterDispatch)
+                    client.clearOutputBuffer();
+                else client.trimOutput();
+            }
         } dispatch(*this);
         bool hard=line->hard_return;if(hard)pending.clear();unsigned flags=line->flags;lines.push_back(std::move(line));
         if(world && !shellFocused){
@@ -1501,6 +1514,11 @@ public:
         d.commandView.editor.Write();
         scheduleInputResize();
         d.onStatus=[this](const CString &s){setLabel(fields[0],s.str());};
+        d.onPauseOutput=[this](bool paused){
+            outputPaused=paused;
+            refreshMenus();
+        };
+        d.onDeleteOutput=[this]{clearOutputBuffer();};
         d.onUnseenLinesChanged=[this]{
             refreshPeerToolbarActivity();
             if(windows)windows->updateActivity();

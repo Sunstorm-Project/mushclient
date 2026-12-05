@@ -192,6 +192,11 @@ public:
     void ExecuteHotspotScript(DISPID &,LPCTSTR,long,LPCTSTR);
     std::function<void()> onRepaint;
     void Repaint(){if(onRepaint)onRepaint();}
+    std::function<void(bool)> onPauseOutput;
+    std::function<void()> onDeleteOutput;
+    void Pause(BOOL paused){if(onPauseOutput)onPauseOutput(paused!=0);}
+    void Redraw(){Repaint();}
+    void DeleteOutput(){if(onDeleteOutput)onDeleteOutput();}
     void SortWindows();
     void LayoutMiniWindows(MiniRect,MiniRect,bool);
     COLORREF m_normalcolour[8]{},m_boldcolour[8]{},m_customtext[MAX_CUSTOM]{},m_customback[MAX_CUSTOM]{};
