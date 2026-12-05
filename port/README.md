@@ -438,6 +438,10 @@ text style, pause, and Telnet settings. Choose Font lists installed Xsun
 fixed-width fonts and stores the selected font name with the world. The CDE
 font applies when requested or when a saved font is unavailable.
 
+Game > Configure > Commands edits the world defaults for stacking,
+speedwalk pacing, command history, and tab completion. Active worlds
+apply speedwalk delay changes to the command queue immediately.
+
 Lua `Simulate()` uses the same input path. `GetInfo(123)` reports when a
 callback is handling simulated input, including nested calls. The port
 also returns original `GetInfo` values for connected document properties,

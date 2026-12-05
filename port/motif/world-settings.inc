@@ -597,10 +597,7 @@ void outputSettings(){
         bool valid=true;
         for(size_t i=0;i<sizeof numbers/sizeof numbers[0];++i){
             const auto &number=numbers[i];
-            const string input=getText(number.field);
-            char *end=nullptr;
-            values[i]=strtol(input.c_str(),&end,10);
-            if(end==input.c_str() || *end || values[i]<number.min || values[i]>number.max){
+            if(!transferNumber(number.field,number.min,values[i],number.max)){
                 message(dialog,(string(number.label)+" must be between "+std::to_string(number.min)+
                     " and "+std::to_string(number.max)+".").c_str());
                 valid=false;
@@ -616,6 +613,102 @@ void outputSettings(){
         if(mapValue(font)!=doc.m_font_name)doc.SetAlphaOption("output_font_name",mapValue(font));
         if(installedOutputFont(doc.m_font_name.str()))
             doc.SetOption("use_default_output_font",XmToggleButtonGetState(defaultFont));
+        break;
+    }
+    XtDestroyWidget(dialog);
+    refreshMenus();
+}
+
+void commandSettings(){
+    if(!world)return;
+    auto &doc=*world;
+    Widget dialog=mapDialog(shell,"commandSettings","World Commands");
+    Widget columns=XtVaCreateManagedWidget("commandPage",xmRowColumnWidgetClass,dialog,
+        XmNorientation,XmHORIZONTAL,XmNspacing,16,NULL);
+    Widget send=XtVaCreateManagedWidget("sendOptions",xmRowColumnWidgetClass,columns,NULL);
+    Widget typing=XtVaCreateManagedWidget("typingOptions",xmRowColumnWidgetClass,columns,NULL);
+
+    struct Number { const char *key,*label; long min,max; Widget parent,field; };
+    Number numbers[]={
+        {"speed_walk_delay","Speedwalk delay (milliseconds)",0,30000,send,nullptr},
+        {"spam_line_count","Repeated commands before anti-spam step",5,500,send,nullptr},
+        {"history_lines","Command history lines",20,5000,typing,nullptr},
+        {"tab_completion_lines","Output lines searched for completion",1,500000,typing,nullptr},
+    };
+    for(auto &number:numbers){
+        number.field=mapField(number.parent,number.key,number.label,std::to_string(doc.GetOption(number.key)));
+        XtVaSetValues(number.field,XmNcolumns,12,NULL);
+    }
+    Widget delimiter=mapField(send,"stackCharacter","Command stack character",doc.m_strCommandStackCharacter.str());
+    XtVaSetValues(delimiter,XmNcolumns,4,XmNmaxLength,1,NULL);
+    Widget prefix=mapField(send,"speedwalkPrefix","Speedwalk prefix",doc.m_speed_walk_prefix.str());
+    Widget filler=mapField(send,"speedwalkFiller","Speedwalk filler command",doc.m_strSpeedWalkFiller.str());
+    Widget spam=mapField(send,"spamCommand","Anti-spam command",doc.m_strSpamMessage.str());
+    CString completions=doc.m_strTabCompletionDefaults;
+    completions.Replace("\r\n","\n");
+    Widget words=mapField(typing,"completionDefaults","Tab completion defaults",completions.str(),4);
+
+    Widget stacking=mapToggle(send,"enable_command_stack","Enable command stacking",doc.m_enable_command_stack);
+    Widget speedwalk=mapToggle(send,"enable_speed_walk","Enable speedwalks",doc.m_enable_speed_walk);
+    struct Toggle { const char *key,*label; Widget parent,field; };
+    Toggle toggles[]={
+        {"enable_spam_prevention","Enable spam prevention",send,nullptr},
+        {"display_my_input","Echo commands",send,nullptr},
+        {"translate_german","Translate German characters",send,nullptr},
+        {"translate_backslash_sequences","Translate backslash sequences",send,nullptr},
+        {"no_echo_off","Ignore server requests to turn echo off",send,nullptr},
+        {"auto_repeat","Keep command in input after sending",typing,nullptr},
+        {"always_record_command_history","Always record command history",typing,nullptr},
+        {"arrows_change_history","Arrow keys browse command history",typing,nullptr},
+        {"arrow_keys_wrap","Wrap command history navigation",typing,nullptr},
+        {"lower_case_tab_completion","Lowercase tab completions",typing,nullptr},
+        {"tab_completion_space","Add a space after tab completion",typing,nullptr},
+    };
+    for(auto &toggle:toggles)
+        toggle.field=mapToggle(toggle.parent,toggle.key,toggle.label,doc.GetOption(toggle.key)!=0);
+
+    styleDialog(dialog,"World Commands");
+    while(dialogAccepted(dialog)){
+        const CString stack=mapValue(delimiter),walk=mapValue(prefix);
+        if((XmToggleButtonGetState(stacking) && stack.IsEmpty()) ||
+            (!stack.IsEmpty() && (stack.GetLength()!=1 || !std::isgraph(static_cast<unsigned char>(stack[0]))))){
+            message(dialog,"Enter one printable, non-space command stack character.");
+            continue;
+        }
+        if(XmToggleButtonGetState(speedwalk) && walk.IsEmpty()){
+            message(dialog,"Enter a prefix for enabled speedwalks.");
+            continue;
+        }
+        long values[sizeof numbers/sizeof numbers[0]];
+        bool valid=true;
+        for(size_t i=0;i<sizeof numbers/sizeof numbers[0];++i){
+            const auto &number=numbers[i];
+            if(!transferNumber(number.field,number.min,values[i],number.max)){
+                message(dialog,(string(number.label)+" must be between "+std::to_string(number.min)+
+                    " and "+std::to_string(number.max)+".").c_str());
+                valid=false;
+                break;
+            }
+        }
+        if(!valid)continue;
+        if(stack!=doc.m_strCommandStackCharacter){
+            doc.m_strCommandStackCharacter=stack;
+            doc.SetModifiedFlag();
+        }
+        doc.SetOption("enable_command_stack",XmToggleButtonGetState(stacking));
+        doc.SetOption("enable_speed_walk",XmToggleButtonGetState(speedwalk));
+        doc.SetAlphaOption("speed_walk_prefix",walk);
+        doc.SetAlphaOption("speed_walk_filler",mapValue(filler));
+        doc.SetAlphaOption("spam_message",mapValue(spam));
+        CString edited=mapValue(words);
+        if(edited!=completions){
+            edited.Replace("\n","\r\n");
+            doc.SetAlphaOption("tab_completion_defaults",edited);
+        }
+        for(const auto &toggle:toggles)
+            doc.SetOption(toggle.key,XmToggleButtonGetState(toggle.field));
+        for(size_t i=0;i<sizeof numbers/sizeof numbers[0];++i)
+            doc.SetOption(numbers[i].key,values[i]);
         break;
     }
     XtDestroyWidget(dialog);
