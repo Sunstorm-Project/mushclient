@@ -270,3 +270,67 @@ CString promptLoginPassword(const CString &player){
     XtDestroyWidget(dialog);
     return password;
 }
+
+void transferSettings(bool file){
+    if(!world)return;
+    auto &doc=*world;
+    const char *title=file?"Send File Settings":"Paste to World Settings";
+    Widget dialog=mapDialog(shell,file?"sendFileSettings":"pasteWorldSettings",title);
+    Widget columns=XtVaCreateManagedWidget("transferPage",xmRowColumnWidgetClass,dialog,
+        XmNorientation,XmHORIZONTAL,XmNspacing,16,NULL);
+    Widget text=XtVaCreateManagedWidget("text",xmRowColumnWidgetClass,columns,NULL);
+    Widget options=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,columns,NULL);
+
+    struct Field { const char *key; const char *name; const char *label; int rows; Widget widget; };
+    Field fields[]={
+        {file?"send_to_world_file_preamble":"paste_preamble","preamble","Preamble",3,nullptr},
+        {file?"send_to_world_line_preamble":"paste_line_preamble","linePreamble","Line preamble",1,nullptr},
+        {file?"send_to_world_line_postamble":"paste_line_postamble","linePostamble","Line postamble",1,nullptr},
+        {file?"send_to_world_file_postamble":"paste_postamble","postamble","Postamble",3,nullptr},
+    };
+    for(auto &field:fields){
+        CString value=doc.GetAlphaOptionItem(doc.GetAlphaOptionIndex(field.key));
+        if(field.rows>1)value.Replace("\r\n","\n");
+        field.widget=mapField(text,field.name,field.label,value.str(),field.rows);
+    }
+
+    const char *delayKey=file?"send_file_delay":"paste_delay";
+    const char *batchKey=file?"send_file_delay_per_lines":"paste_delay_per_lines";
+    Widget delay=mapField(options,"delay","Delay in milliseconds",std::to_string(doc.GetOption(delayKey)));
+    Widget batch=mapField(options,"linesPerBatch","Lines per delay",std::to_string(doc.GetOption(batchKey)));
+    XtVaSetValues(delay,XmNcolumns,12,NULL);
+    XtVaSetValues(batch,XmNcolumns,12,NULL);
+    struct Toggle { const char *key; const char *name; const char *label; Widget widget; };
+    Toggle toggles[]={
+        {file?"confirm_on_send":"confirm_on_paste","confirm","Confirm before sending",nullptr},
+        {file?"send_echo":"paste_echo","echo","Echo commands",nullptr},
+        {file?"send_file_commented_softcode":"paste_commented_softcode","softcode","Commented softcode",nullptr},
+    };
+    for(auto &toggle:toggles)
+        toggle.widget=mapToggle(options,toggle.name,toggle.label,doc.GetOption(toggle.key)!=0);
+
+    styleDialog(dialog,title);
+    while(dialogAccepted(dialog)){
+        long millis=0,linesPerDelay=0;
+        if(!transferNumber(delay,0,millis) || !transferNumber(batch,1,linesPerDelay)){
+            message(dialog,"Enter a delay from 0 to 100000 and a line count from 1 to 100000.");
+            continue;
+        }
+        doc.SetOption(delayKey,millis);
+        doc.SetOption(batchKey,linesPerDelay);
+        for(const auto &toggle:toggles)
+            doc.SetOption(toggle.key,XmToggleButtonGetState(toggle.widget));
+        for(const auto &field:fields){
+            CString value=mapValue(field.widget);
+            if(field.rows>1){
+                CString previous=doc.GetAlphaOptionItem(doc.GetAlphaOptionIndex(field.key));
+                previous.Replace("\r\n","\n");
+                if(value==previous)continue;
+                value.Replace("\n","\r\n");
+            }
+            doc.SetAlphaOption(field.key,value);
+        }
+        break;
+    }
+    XtDestroyWidget(dialog);
+}

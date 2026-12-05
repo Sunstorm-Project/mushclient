@@ -420,6 +420,10 @@ Game > Configure > Scripting configures the world Lua file, command prefix,
 reload policy, and world and MXP callback names. Applying a new script file
 loads it through the existing Lua engine and updates file monitoring.
 
+Game > Configure > Paste to World and Send File edit independent defaults
+for transfer framing, echo, confirmation, commented softcode and pacing.
+Multiline preambles and postambles are sent as separate world commands.
+
 Typed commands now enter the original `Execute`, `EvaluateCommand` and
 `ProcessOneAliasSequence` routines. The original `SendTo` dispatcher routes
 actions to the sender, output, variables, status, queue and native UI services.
