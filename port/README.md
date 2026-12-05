@@ -601,7 +601,10 @@ beside the executable and a writable `sounds` subdirectory. The test checks
 slot allocation, failure and replacement ordering, loop adjustment and stop.
 The captured device samples reached (4000, 200) when the looping file played
 at full volume on the left and the memory buffer at -20 dB on the right.
-The bundled MSP plugin's VBScript runtime remains pending.
+The bundled MSP plugin uses Lua on Solaris. It handles inline SOUND and MUSIC
+directives with local files through the same Sound API. Use `set_msp_path`
+to select the media directory. The plugin uses manual server activation and
+ignores optional per-directive playback parameters.
 
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.
