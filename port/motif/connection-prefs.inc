@@ -43,7 +43,7 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','DefaultColoursFile','DefaultInputFont','DefaultOutputFont','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','PluginsDirectory','StateFilesDirectory','DefaultWorldFileDirectory','DefaultLogFileDirectory','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','DefaultColoursFile','DefaultInputFont','DefaultOutputFont','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','PluginsDirectory','StateFilesDirectory','DefaultWorldFileDirectory','DefaultLogFileDirectory','AppendToLogFiles','ConfirmLogFileClose','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
                 if(key=="DefaultMacrosFile"){
@@ -106,7 +106,9 @@ void loadConnectionPreferences() {
                 if(key=="PrinterTopMargin"){printTopMargin=std::clamp(number,0,100);continue;}
                 if(key=="PrinterLinesPerPage"){printLinesPerPage=std::clamp(number,5,120);continue;}
                 bool value=sqlite3_column_int(stmt,1)!=0;
-                if(key=="AutoConnectWorlds")autoConnect=value;
+                if(key=="AppendToLogFiles")App.m_bAppendToLogFiles=value;
+                else if(key=="ConfirmLogFileClose")App.m_bConfirmLogFileClose=value;
+                else if(key=="AutoConnectWorlds")autoConnect=value;
                 else if(key=="TriggerRemoveCheck")confirmItemRemoval=value;
                 else App.m_bReconnectOnLinkFailure=value;
             }

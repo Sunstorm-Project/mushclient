@@ -9,6 +9,7 @@ void startupListDialog(){
     auto paths=startupPaths();
     CString worldFolder=App.m_strDefaultWorldFileDirectory,logFolder=App.m_strDefaultLogFileDirectory;
     CString pluginFolder=App.m_strPluginsDirectory,stateFolder=App.m_strDefaultStateFilesDirectory;
+    bool appendLogs=App.m_bAppendToLogFiles,confirmLogClose=App.m_bConfirmLogFileClose;
     auto refresh=[&](int index){
         XmListDeleteAllItems(list);
         for(const auto &path:paths){
@@ -92,12 +93,16 @@ void startupListDialog(){
         Widget logs=mapField(rows,"logsDirectory","Logs folder",logFolder.str());
         Widget plugins=mapField(rows,"pluginsDirectory","Plugins folder",pluginFolder.str());
         Widget state=mapField(rows,"stateFilesDirectory","Plugin state folder",stateFolder.str());
+        Widget append=mapToggle(rows,"appendToLogFiles","Append to existing log files by default",appendLogs);
+        Widget confirm=mapToggle(rows,"confirmLogFileClose","Confirm before closing log files",confirmLogClose);
         styleDialog(folders,"File Locations");
         if(dialogAccepted(folders)){
             worldFolder=directoryPreference(mapValue(worlds));
             logFolder=directoryPreference(mapValue(logs));
             pluginFolder=directoryPreference(mapValue(plugins));
             stateFolder=directoryPreference(mapValue(state));
+            appendLogs=XmToggleButtonGetState(append);
+            confirmLogClose=XmToggleButtonGetState(confirm);
         }
         XtDestroyWidget(folders);
     });
@@ -126,11 +131,14 @@ void startupListDialog(){
         if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath},{"DefaultTimersFile",timerPath},{"DefaultTriggersFile",triggerPath},{"ParenMatchFlags",std::to_string(matching)},
                              {"DefaultColoursFile",mapValue(colours).str()},{"PluginsDirectory",pluginFolder.str()},{"StateFilesDirectory",stateFolder.str()},
                              {"DefaultWorldFileDirectory",worldFolder.str()},{"DefaultLogFileDirectory",logFolder.str()},
+                             {"AppendToLogFiles",appendLogs?"1":"0"},{"ConfirmLogFileClose",confirmLogClose?"1":"0"},
                              {"DefaultInputFont",inputFontPreference},{"DefaultOutputFont",outputFontPreference}}))continue;
         App.m_strPluginsDirectory=pluginFolder;
         App.m_strDefaultStateFilesDirectory=stateFolder;
         App.m_strDefaultWorldFileDirectory=worldFolder;
         App.m_strDefaultLogFileDirectory=logFolder;
+        App.m_bAppendToLogFiles=appendLogs;
+        App.m_bConfirmLogFileClose=confirmLogClose;
         parenMatchFlags=matching;
         defaultColoursFile=mapValue(colours).str();
         defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;defaultTimersFile=timerPath;defaultTriggersFile=triggerPath;
