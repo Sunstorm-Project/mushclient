@@ -29,6 +29,7 @@ local userdict = "userdict.txt"
 -- stuff below used internally
 local make_upper  -- this becomes the upper-case conversion function, see below
 local db          -- SQLite3 dictionary database
+local insert_word_statement
 local cancelmessage = "spell check cancelled"
 local previousword  --> not used right now
 local change, ignore  -- tables of change-all, ignore-all words
@@ -73,6 +74,19 @@ local function execute (sql)
   assert (result == sqlite3.OK, db:errmsg ())
 end
 
+local function insert_key (word, key, user)
+  if insert_word_statement:bind_values (word, key, user) ~= sqlite3.OK then
+    error (db:errmsg ())
+  end
+  local result = insert_word_statement:step ()
+  if result ~= sqlite3.DONE then
+    local message = db:errmsg ()
+    insert_word_statement:reset ()
+    error (message)
+  end
+  insert_word_statement:reset ()
+end
+
 -- insert a word into our metaphone table - called by reading dictionaries
 -- and also by adding a word during the spellcheck
 local function insert_word (word, user)
@@ -84,15 +98,11 @@ local function insert_word (word, user)
               
   -- get both metaphones
   local m1, m2 = utils.metaphone (word, METAPHONE_LENGTH)
-  local fixed_word = string.gsub (word, "'", "''")  -- convert ' to ''
-  
-  execute (string.format ("INSERT INTO words VALUES (NULL, '%s', '%s', %i)",
-            fixed_word, m1, user))
+  insert_key (word, m1, user)
     
   -- do 2nd metaphone, if any
    if m2 then
-    execute (string.format ("INSERT INTO words VALUES (NULL, '%s', '%s', %i)",
-              fixed_word, m2, user))
+    insert_key (word, m2, user)
    end -- having alternative      
   
 end -- insert_word
@@ -355,6 +365,8 @@ local function init ()
     ]]
   end -- if 
     
+  insert_word_statement = assert (db:prepare ("INSERT INTO words VALUES (NULL, ?, ?, ?)"))
+
   -- check if table empty
   for row in db:rows('SELECT COUNT(*) FROM words') do 
     count = row [1] 
