@@ -115,7 +115,7 @@ void buildToolbars(){
     toolbarCommand(file,"copy","Copy",ID_EDIT_COPY);
     toolbarCommand(file,"paste","Paste",ID_EDIT_PASTE);
     toolbarCommand(file,"about","About",ID_APP_ABOUT);
-    mapButton(file,"help","Help",[this]{openOutputUrl(helpAddress(ID_HELP_CONTENTS));});
+    mapButton(file,"help","Context Help",[this]{pickContextHelp();});
 
     Widget settings=toolbarRow(game,"worldSettingsToolbar");
     toolbarCommand(settings,"wrap","Wrap",ID_GAME_WRAPLINES,true);

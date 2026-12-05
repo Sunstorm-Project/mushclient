@@ -104,3 +104,51 @@ void showTip(){
         if(accepted)showStartupTips=show;
     }
 }
+
+const char *contextHelpAddress(Widget widget){
+    using namespace mushmenu;
+    for(;widget;widget=XtParent(widget)){
+        if(widget==input)return "https://www.gammon.com.au/mushclient/doc/general/send.html";
+        for(const auto &entry:menuItems){
+            const auto &items=entry.second;
+            if(std::find(items.begin(),items.end(),widget)==items.end())continue;
+            switch(entry.first){
+            case ID_GAME_CONFIGURE_TRIGGERS:case ID_DISPLAY_HIGHLIGHTPHRASE:case ID_DISPLAY_MULTILINETRIGGER:
+                return "https://www.gammon.com.au/mushclient/doc/general/triggers.html";
+            case ID_GAME_CONFIGURE_ALIASES:
+                return "https://www.gammon.com.au/mushclient/doc/general/aliases.html";
+            case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_RESETALLTIMERS:
+                return "https://www.gammon.com.au/mushclient/doc/general/timers.html";
+            case ID_GAME_CONFIGURE_SCRIPTING:case ID_GAME_RELOAD_SCRIPT_FILE:case ID_GAME_EDITSCRIPTFILE:
+                return "https://www.gammon.com.au/mushclient/doc/general/scripting.html";
+            case ID_FILE_LOGSESSION:case ID_GAME_CONFIGURE_LOGGING:
+                return "https://www.gammon.com.au/mushclient/doc/general/logging.html";
+            case ID_FILE_PLUGINS:case ID_FILE_PLUGINWIZARD:
+                return "https://www.gammon.com.au/mushclient/doc/general/plugins.html";
+            case ID_GAME_FUNCTIONSLIST:return helpAddress(ID_HELP_FUNCTIONSWEBPAGE);
+            default:
+                if(const char *address=helpAddress(entry.first))return address;
+                break;
+            }
+        }
+        if(widget==shell)break;
+    }
+    return helpAddress(ID_HELP_CONTENTS);
+}
+
+void pickContextHelp(){
+    if(!XtIsRealized(shell))return;
+    XmString statusText=nullptr;
+    XtVaGetValues(fields[0],XmNlabelString,&statusText,NULL);
+    setLabel(fields[0],"Select a control for help. Press Escape to cancel.");
+    Cursor helpCursor=XCreateFontCursor(display,XC_question_arrow);
+    XEvent event{};
+    Widget widget=XmTrackingEvent(shell,helpCursor,False,&event);
+    XFreeCursor(display,helpCursor);
+    if(statusText){
+        XtVaSetValues(fields[0],XmNlabelString,statusText,NULL);
+        XmStringFree(statusText);
+    }
+    if(widget && event.type==ButtonRelease)
+        openOutputUrl(contextHelpAddress(widget));
+}

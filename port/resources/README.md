@@ -42,3 +42,7 @@ The original bitmap strips are used in a fixed top dock.
 
 Motif supplies the toolbar background and bevel colors. The remaining icon
 colors use the existing X11 colormap adapter, including on 8-bit displays.
+
+The Context Help toolbar button uses Motif control selection. Controls with
+an assigned topic open the corresponding MUSHclient documentation page.
+Other controls open the documentation index. Escape dismisses selection.
