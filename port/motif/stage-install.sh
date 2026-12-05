@@ -23,3 +23,7 @@ install -m 0644 "$source_dir/names.txt" "$data/names.txt"
 for directory in lua plugins names docs; do
     cp -R "$source_dir/$directory" "$data/"
 done
+
+# Solaris 7 pkgmap paths are whitespace-delimited. Keep the license texts.
+mv "$data/docs/JSON License.txt" "$data/docs/JSON-License.txt"
+mv "$data/docs/Lua Colors LICENSE.txt" "$data/docs/Lua-Colors-LICENSE.txt"

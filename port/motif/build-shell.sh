@@ -1,7 +1,7 @@
 #!/bin/bash
 # Canonical direct Xt/Motif Solaris 7 SPARC shell build. No wx dependency.
 set -euo pipefail
-source /opt/cross-build-userland/common.sh
+source "${MUSHCLIENT_BUILD_COMMON:-/opt/cross-build-userland/common.sh}"
 prepare_sysroot
 ensure_staged openssl libpng libsolcompat libgcc libstdcxx zlib libiconv sdl2 sdl2-mixer
 root=$(cd "$(dirname "$0")/../.." && pwd)
