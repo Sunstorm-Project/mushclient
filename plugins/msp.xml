@@ -46,7 +46,7 @@ msp on
 <triggers>
   <trigger
    enabled="y"
-   match="^(.*?)!!(SOUND|MUSIC)\(([A-Za-z0-9_./-]+)([ \t][^)]*)?\)(.*)$"
+   match="^(.*?)!!(SOUND|MUSIC)\(([A-Za-z0-9_./*?-]+)([ \t][^)]*)?\)(.*)$"
    name="sound"
    omit_from_output="y"
    regexp="y"
@@ -83,19 +83,46 @@ function OnPluginTelnetRequest(option, request)
   return option == 90 and request == "WILL"
 end
 
+-- Resolve registered media classes without making the server's class a path.
+local function media_path(root, filename, class)
+  local basename = filename:match("[^/]+$")
+  if not basename then return nil end
+  local candidates = {root .. filename}
+  if class and basename == filename then
+    candidates = {root .. class .. "/" .. basename, root .. filename}
+  elseif basename ~= filename then
+    candidates[2] = root .. basename
+  end
+  for _, candidate in ipairs(candidates) do
+    local prefix = candidate:match("^(.*[/\\])") or ""
+    local matches = {}
+    for name, attributes in pairs(utils.readdir(candidate) or {}) do
+      if not attributes.directory then matches[#matches + 1] = name end
+    end
+    if #matches > 0 then
+      return prefix .. matches[#matches == 1 and 1 or math.random(#matches)]
+    end
+  end
+  if not basename:find("[*?]") then return root .. filename end
+end
+
 -- Use the world sound device for both sound effects and music.
 function OnSound(name, line, wildcards)
   local music = wildcards[2] == "MUSIC"
   local filename = wildcards[3]
-  local valid = filename:sub(1, 1) ~= "/"
+  local directory = filename:match("^(.*)/") or ""
+  local valid = filename:sub(1, 1) ~= "/" and not directory:find("[*?]")
   for component in filename:gmatch("[^/]+") do
     if component == ".." then valid = false end
   end
   if filename:lower() == "off" then
     Sound("", 100, 1, music)
   elseif valid then
+    local class
     local volume, plays, priority = 100, 1, 50
     for option in (wildcards[4] or ""):gmatch("%S+") do
+      local group = option:match("^T=([%w_-]+)$")
+      if group then class = group:lower() end
       local key, value = option:match("^([VLP])=(-?%d+)$")
       local number = tonumber(value)
       if key == "P" and number >= 0 and number <= 100 then priority = number end
@@ -105,7 +132,8 @@ function OnSound(name, line, wildcards)
     if not filename:match("[^/]+%.[^/]+$") then
       filename = filename .. (music and ".mid" or ".wav")
     end
-    Sound(GetVariable("msp_path") .. filename, volume, plays, music, priority)
+    local path = media_path(GetVariable("msp_path"), filename, class)
+    if path then Sound(path, volume, plays, music, priority) end
   end
   local surrounding = wildcards[1] .. wildcards[5]
   if surrounding ~= "" then
