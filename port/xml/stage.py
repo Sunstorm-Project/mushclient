@@ -498,6 +498,12 @@ WorldOptions::WorldOptions() {
 }
 '''
 (out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
+name_parser=between('NameGeneration.cpp','    // look for [start]','    bNamesRead = true;')
+name_parser=name_parser.replace('bOK = f.ReadString (sBuf)','(bOK = readNameLine())')
+for part in ('FirstNames','MiddleNames','LastNames'):
+    name_parser=name_parser.replace(part+'.Add (sBuf);',part+'.push_back(sBuf);')
+(out/'name_parser.inc').write_text(name_parser)
+
 quote=between('Utilities.cpp','CString QuoteForumCodes(const CString & strText)',
     '  if (::UMessageBox (TFormat ("Clipboard converted for use with the Forum')
 quote=quote.replace('const CString & strText)','const CString & strText, int & iChanges)').replace('int iChanges = 0;','iChanges = 0;')

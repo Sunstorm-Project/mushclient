@@ -394,6 +394,8 @@ public:
     long SaveNotepad(LPCTSTR,LPCTSTR,BOOL);
     long CloseNotepad(LPCTSTR,BOOL);
     long NotepadReadOnly(LPCTSTR,BOOL);
+    NativeStringVariant GenerateName();
+    long ReadNamesFile(LPCTSTR);
     bool m_bTrace=false;
     bool m_bDebugIncomingPackets=false,packetDebugActive=false;
     long long m_iInputPacketCount=0,m_iOutputPacketCount=0;
@@ -666,6 +668,9 @@ CString TFormat(const char *,...);
 CString ColourToName(COLORREF);
 void SetDefaultAnsiColours(COLORREF *,COLORREF *);
 void SetDefaultCustomColours(COLORREF *,COLORREF *);
+void LoadNameParts(LPCTSTR);
+const CString &LoadedNamesSource();
+CString GenerateCharacterName();
 CString QuoteForumCodes(const CString &,int &);
 CString FixHTMLString(CString);
 CString FixHTMLMultilineString(CString);

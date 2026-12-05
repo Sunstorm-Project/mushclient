@@ -1734,6 +1734,7 @@ public:
             case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
                 enabled=windows?windows->canCloseNotepads():!notepads.empty();break;
             case ID_EDIT_UNDO:enabled=world&&world->commandView.editor.CanUndo();break;
+            case ID_EDIT_GENERATECHARACTERNAME:case ID_EDIT_RELOADNAMESFILE:
             case ID_EDIT_COLOURPICKER:case ID_EDIT_GENERATEUNIQUEID:case ID_INPUT_KEYNAME:enabled=true;break;
             case ID_EDIT_CONVERTCLIPBOARDFORUMCODES:enabled=canPaste();break;
             case ID_INPUT_GLOBALCHANGE:enabled=world&&input&&XmTextGetLastPosition(input)>0;break;
@@ -2131,6 +2132,8 @@ public:
             else closeAllNotepads();
             break;
         case ID_EDIT_UNDO:if(world)world->commandView.editor.Undo();break;
+        case ID_EDIT_GENERATECHARACTERNAME:characterNameDialog();break;
+        case ID_EDIT_RELOADNAMESFILE:chooseNamesFile(shell);break;
         case ID_EDIT_COLOURPICKER:colourPicker();break;
         case ID_EDIT_GENERATEUNIQUEID:uniqueIdDialog();break;
         case ID_EDIT_CONVERTCLIPBOARDFORUMCODES:convertClipboardForumCodes();break;
@@ -2174,6 +2177,7 @@ public:
 WorldWindows *active=nullptr;
 }
 int main(int argc,char **argv){sst_sol7_run_init_array();signal(SIGPIPE,SIG_IGN);
+    std::srand(std::time(nullptr));
     mushworld::init_genrand(std::time(nullptr));
     WorldWindows windows;active=&windows;
     try{Client &app=windows.create();app.initialize(argc,argv);

@@ -138,3 +138,65 @@ void colourPicker(){
     XtDestroyWidget(dialog);
     inputToolOpen=false;
 }
+
+bool chooseNamesFile(Widget owner){
+    Widget dialog=XmCreateFileSelectionDialog(owner,const_cast<char*>("namesFile"),nullptr,0);
+    XmString pattern=label("*");
+    XtVaSetValues(dialog,XmNpattern,pattern,NULL);
+    XmStringFree(pattern);
+    XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+    Widget path=XmFileSelectionBoxGetChild(dialog,XmDIALOG_TEXT);
+    setText(path,namePartsPath);
+    styleDialog(dialog,"Select Names File");
+    bool loaded=false;
+    const bool previous=inputToolOpen;
+    inputToolOpen=true;
+    while(dialogAccepted(dialog)){
+        const string file=Make_Absolute_Path(getText(path).c_str()).str();
+        try{
+            mushworld::LoadNameParts(file.c_str());
+            namePartsPath=file;
+            savePreferences({{"DefaultNameGenerationFile",file}});
+            loaded=true;
+            break;
+        }catch(CException *error){
+            message(dialog,error->what());error->Delete();
+        }
+    }
+    XtDestroyWidget(dialog);
+    inputToolOpen=previous;
+    return loaded;
+}
+
+void characterNameDialog(){
+    if(inputToolOpen)return;
+    if(mushworld::GenerateCharacterName().IsEmpty()){
+        string path=namePartsPath;
+        if(path=="names.txt" && access(path.c_str(),R_OK)!=0){
+            const string executable=App.m_strMUSHclientFileName.str();
+            const auto slash=executable.rfind('/');
+            if(slash!=string::npos)path=executable.substr(0,slash+1)+path;
+        }
+        try{mushworld::LoadNameParts(path.c_str());}
+        catch(CException *error){error->Delete();if(!chooseNamesFile(shell))return;}
+    }
+    Widget dialog=mapDialog(shell,"characterName","Generate Character Name");
+    Widget box=XtVaCreateManagedWidget("fields",xmRowColumnWidgetClass,dialog,NULL);
+    Widget name=mapField(box,"generatedName","Name",mushworld::GenerateCharacterName().str());
+    Widget file=mapField(box,"sourceFile","Names file",mushworld::LoadedNamesSource().str(),1,false);
+    Widget buttons=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+    mapButton(buttons,"again","Try Again",[&]{setText(name,encoding(mushworld::GenerateCharacterName().str(),"UTF-8",nl_langinfo(CODESET)));});
+    mapButton(buttons,"copy","Copy",[&]{copyEditToolText(mapValue(name));});
+    Widget send=mapButton(buttons,"send","Send to World",[&]{
+        if(canSendToWorld())world->SendMsg(mapValue(name),world->m_display_my_input,false,world->LoggingInput());
+    });
+    XtSetSensitive(send,canSendToWorld());
+    mapButton(buttons,"browse","Browse...",[&]{if(chooseNamesFile(dialog))setText(file,encoding(mushworld::LoadedNamesSource().str(),"UTF-8",nl_langinfo(CODESET)));});
+    setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Close");
+    XtUnmanageChild(XmSelectionBoxGetChild(dialog,XmDIALOG_CANCEL_BUTTON));
+    styleDialog(dialog,"Generate Character Name");
+    inputToolOpen=true;
+    dialogAccepted(dialog,name);
+    XtDestroyWidget(dialog);
+    inputToolOpen=false;
+}

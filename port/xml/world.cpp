@@ -2,6 +2,7 @@
 #include "../../version.h"
 #include <unistd.h>
 #include <fcntl.h>
+#include <fstream>
 extern "C" int getentropy(void *,std::size_t);
 // Native replacement for the Windows GUID service; retain its 24-hex-digit ID contract.
 CString GetUniqueID() {
@@ -15,6 +16,58 @@ extern UINT iLineLastItemFound;
 namespace mushworld {
 extern UINT iErrorCount;
 #include "find_matching_brace.inc"
+
+namespace {
+std::vector<CString> nameStarts,nameMiddles,nameEnds;
+CString namesSource;
+}
+
+void LoadNameParts(LPCTSTR path){
+    std::ifstream file(path);
+    if(!file)ThrowErrorException("Cannot open names file");
+    std::vector<CString> FirstNames,MiddleNames,LastNames;
+    CString sBuf;
+    bool bOK;
+    auto readNameLine=[&]{
+        std::string line;
+        if(!std::getline(file,line))return false;
+        sBuf=line.c_str();
+        return true;
+    };
+#include "name_parser.inc"
+    if(FirstNames.empty() || MiddleNames.empty() || LastNames.empty())
+        ThrowErrorException("Each names file section must contain a name part");
+    namesSource=path;
+    nameStarts.swap(FirstNames);
+    nameMiddles.swap(MiddleNames);
+    nameEnds.swap(LastNames);
+}
+
+const CString &LoadedNamesSource(){return namesSource;}
+
+CString GenerateCharacterName(){
+    if(nameStarts.empty())return "";
+    CString name=nameStarts[std::rand()%nameStarts.size()];
+    name+=nameMiddles[std::rand()%nameMiddles.size()];
+    name+=nameEnds[std::rand()%nameEnds.size()];
+    return name;
+}
+
+long WorldOptions::ReadNamesFile(LPCTSTR path){
+    if(!path || !*path)return eNoNameSpecified;
+    try{LoadNameParts(path);}
+    catch(CException *error){error->Delete();return eCouldNotOpenFile;}
+    return eOK;
+}
+
+NativeStringVariant WorldOptions::GenerateName(){
+    NativeStringVariant result;
+    const auto name=GenerateCharacterName();
+    if(name.IsEmpty())result.vt=VT_NULL;
+    else SetUpVariantString(result,name);
+    return result;
+}
+
 
 CString WorldOptions::RecallText(const CString &query, bool bMatchCase, bool bRegexp,
     bool bCommands, bool bOutput, bool bNotes, long lines, const CString &strRecallLinePreamble,

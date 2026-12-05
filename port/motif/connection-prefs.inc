@@ -3,6 +3,7 @@
 string preferencesPath,startupWorlds;
 inline static string defaultMacrosFile,defaultAliasesFile,defaultTimersFile,defaultTriggersFile;
 bool confirmItemRemoval=true;
+inline static string namePartsPath="names.txt";
 inline static unsigned parenMatchFlags=mushworld::defaultParenMatchFlags;
 inline static string printDestination;
 inline static int printFontSize=10,printLeftMargin=15,printTopMargin=15,printLinesPerPage=60;
@@ -20,7 +21,7 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
                 if(key=="DefaultMacrosFile"){
@@ -38,6 +39,11 @@ void loadConnectionPreferences() {
                 if(key=="DefaultTriggersFile"){defaultTriggersFile=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));continue;}
                 if(key=="WorldList"){
                     startupWorlds=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
+                    continue;
+                }
+                if(key=="DefaultNameGenerationFile"){
+                    const auto *path=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
+                    if(path&&*path)namePartsPath=path;
                     continue;
                 }
                 if(key=="SolarisPrinter"){
