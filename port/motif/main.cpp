@@ -316,7 +316,8 @@ public:
     int outputDispatchDepth=0;
     bool processingRetainedLine=false;
     std::deque<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
-    std::unique_ptr<OutputColours> outputColours;
+    std::unique_ptr<OutputColours> outputColours,inputColours;
+    Pixel inputThemeText=0,inputThemeBackground=0;
     bool autoConnect=true;
     bool outputPaused=false;
     bool shellFocused=false;
@@ -358,8 +359,9 @@ public:
         releaseWorldFonts();
         for(const auto &entry:infoFonts)if(entry.second)XFreeFontSet(display,entry.second);
         if(infoGC)XFreeGC(display,infoGC);
-        outputColours.reset();
         if(shell)XtDestroyWidget(shell);
+        inputColours.reset();
+        outputColours.reset();
         if(inputFont)XFreeFontSet(display,inputFont);
         for(Pixmap image:toolbarPixmaps)XFreePixmap(display,image);
         if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
@@ -398,6 +400,11 @@ public:
         XGetWindowAttributes(display,XtWindow(draw),&outputAttributes);
         miniDrawing=std::make_unique<XMiniDrawing>(display,XtWindow(draw));
         outputColours.reset(new OutputColours(display,outputAttributes));
+        XWindowAttributes inputAttributes{};
+        XGetWindowAttributes(display,XtWindow(input),&inputAttributes);
+        if(inputAttributes.colormap!=outputAttributes.colormap || inputAttributes.visual!=outputAttributes.visual)
+            inputColours.reset(new OutputColours(display,inputAttributes));
+        XtVaGetValues(input,XmNforeground,&inputThemeText,XmNbackground,&inputThemeBackground,NULL);
         loadToolbarIcons();
         XtAddEventHandler(shell,FocusChangeMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
             if(event->xfocus.detail==NotifyInferior || event->xfocus.mode!=NotifyNormal)return;
@@ -455,6 +462,12 @@ public:
         applyFontSet(input,font);
         if(inputFont)XFreeFontSet(display,inputFont);
         inputFont=font;
+    }
+    void updateInputColours(){
+        auto &colours=inputColours?*inputColours:*outputColours;
+        const Pixel text=world?colours.pixel(world->m_input_text_colour):inputThemeText;
+        const Pixel background=world?colours.pixel(world->m_input_background_colour):inputThemeBackground;
+        XtVaSetValues(input,XmNforeground,text,XmNbackground,background,NULL);
     }
     bool usesDefaultFonts() const{
         return world && ((world->m_bUseDefaultInputFont && !defaultInputFont.empty()) ||
@@ -1113,6 +1126,7 @@ public:
         d.onUdpWatch=[this](int fd,bool open){watchUdp(fd,open);};
         d.onUdpMessage=[&d](const CString &plugin,const CString &script,const char *text){d.CallPlugin(plugin,script,text);};
         updateInputFont();
+        updateInputColours();
         updateOutputFont();
         lineHeight=baseLineHeight+d.m_iLineSpacing;
         resize();
@@ -1152,6 +1166,8 @@ public:
                            defaultFontOption=d.GetOptionIndex("use_default_output_font"),
                            inputFontOption=d.GetAlphaOptionIndex("input_font_name"),
                            defaultInputOption=d.GetOptionIndex("use_default_input_font"),
+                           inputTextOption=d.GetOptionIndex("input_text_colour"),
+                           inputBackgroundOption=d.GetOptionIndex("input_background_colour"),
                            speedwalkDelayOption=d.GetOptionIndex("speed_walk_delay"),
                            noEchoOption=d.GetOptionIndex("no_echo_off")](int option,bool alpha){
             if(alpha){
@@ -1162,6 +1178,7 @@ public:
             }
             if(option==defaultFontOption)updateOutputFont();
             if(option==defaultInputOption)updateInputFont();
+            if(option==inputTextOption || option==inputBackgroundOption)updateInputColours();
             if(option==speedwalkDelayOption && fd>=0 && !connecting && queueRate!=world->m_iSpeedWalkDelay)
                 world->queueTimer.ChangeTimerRate(world->m_iSpeedWalkDelay);
             if(option==noEchoOption)telnet->m_bNoEchoOff=world->m_bNoEchoOff;
@@ -2304,7 +2321,7 @@ public:
         if(toolbar>=0){toggleToolbar(toolbar);return;}
         if(const char *address=helpAddress(id)){openOutputUrl(address);return;}
         switch(id){case ID_EDIT_NOTESWORKAREA:openWorldNotepad(true);break;case ID_EDIT_FLIPTONOTEPAD:openWorldNotepad(false);break;case ID_GAME_SENDTOALLWORLDS:if(windows)windows->sendToWorlds(*this);break;case ID_FILE_IMPORT:importWorldDialog();break;case ID_GAME_CONFIGURE_COMMANDS:commandSettings();break;case ID_GAME_CONFIGURE_OUTPUT:outputSettings();break;case ID_GAME_CONFIGURE_COLOURS:colourSettings(false);break;case ID_GAME_CONFIGURE_CUSTOM_COLOURS:colourSettings(true);break;case ID_DEBUG_WORLD_INPUT:testTrigger();break;case ID_GAME_CONFIGURE_SENDFILE:transferSettings(true);break;case ID_GAME_CONFIGURE_PASTETOWORLD:transferSettings(false);break;case ID_GAME_CONFIGURE_LOGGING:loggingSettings();break;case ID_GAME_CONFIGURE_SCRIPTING:scriptSettings();break;case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:loginSettings();break;case ID_GAME_CONFIGURE_NOTES:worldNotes();break;case ID_GAME_CONFIGURE_MXPPUEBLO:mxpSettings();break;case ID_GAME_CONFIGURE_TRIGGERS:triggerSettings();break;case ID_GAME_CONFIGURE_TIMERS:timerSettings();break;case ID_GAME_CONFIGURE_ALIASES:aliasSettings();break;case ID_GAME_CONFIGURE_VARIABLES:variableSettings();break;case ID_FILE_RELOADDEFAULTS:if(usesDefaultFonts()){updateInputFont();updateOutputFont();}if(usesDefaultColours())loadDefaultColours(shell,true);if(usesDefaultTriggers())loadItemSet(shell,XML_TRIGGERS,defaultTriggersFile,true,true);if(usesDefaultTimers())loadItemSet(shell,XML_TIMERS,defaultTimersFile,true,true);if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,true);if(usesDefaultMacros()&&loadMacroSet(shell,defaultMacrosFile))world->SetModifiedFlag();break;case ID_GAME_CONFIGURE_MACROS:macroSettings();break;case ID_GAME_CONFIGURE_AUTOSAY:autoSaySettings();break;case ID_GAME_CONFIGURE_KEYPAD:keypadSettings();break;case ID_FILE_NEW:worldSettings(true,false);break;case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:worldSettings(false,false);break;case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows)windows->exit();else closeWindow();break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
-        case ID_FILE_CLOSE:if(hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();++notepadWorldInstance;updateInputFont();updateOutputFont();lastTestInput.clear();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
+        case ID_FILE_CLOSE:if(hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();++notepadWorldInstance;updateInputFont();updateInputColours();updateOutputFont();lastTestInput.clear();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
         case ID_EDIT_DEBUGINCOMINGPACKETS:
             if(world)world->m_bDebugIncomingPackets=!world->m_bDebugIncomingPackets;
             break;

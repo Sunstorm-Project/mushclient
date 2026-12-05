@@ -720,6 +720,12 @@ void commandSettings(){
     mapButton(typing,"chooseInputFont","Choose Font...",[this,dialog,font,defaultFont]{
         if(chooseFont(dialog,font,"Choose Input Font"))XmToggleButtonSetState(defaultFont,False,False);
     });
+    Widget colours=XtVaCreateManagedWidget("inputColours",xmRowColumnWidgetClass,typing,
+        XmNorientation,XmHORIZONTAL,NULL);
+    Widget inputText=mapField(colours,"inputTextColour","Text (#RRGGBB)",formatRgb(doc.m_input_text_colour));
+    Widget inputBackground=mapField(colours,"inputBackgroundColour","Background (#RRGGBB)",formatRgb(doc.m_input_background_colour));
+    for(Widget field:{inputText,inputBackground})
+        XtVaSetValues(field,XmNcolumns,9,XmNmaxLength,7,NULL);
     Widget stacking=mapToggle(send,"enable_command_stack","Enable command stacking",doc.m_enable_command_stack);
     Widget speedwalk=mapToggle(send,"enable_speed_walk","Enable speedwalks",doc.m_enable_speed_walk);
     struct Toggle { const char *key,*label; Widget parent,field; };
@@ -741,6 +747,11 @@ void commandSettings(){
 
     styleDialog(dialog,"World Commands");
     while(dialogAccepted(dialog)){
+        COLORREF textColour,backgroundColour;
+        if(!parseRgb(inputText,textColour) || !parseRgb(inputBackground,backgroundColour)){
+            message(dialog,"Enter both command input colours as #RRGGBB.");
+            continue;
+        }
         const CString stack=mapValue(delimiter),walk=mapValue(prefix);
         if((XmToggleButtonGetState(stacking) && stack.IsEmpty()) ||
             (!stack.IsEmpty() && (stack.GetLength()!=1 || !std::isgraph(static_cast<unsigned char>(stack[0]))))){
@@ -774,6 +785,8 @@ void commandSettings(){
         doc.SetAlphaOption("spam_message",mapValue(spam));
         if(mapValue(font)!=doc.m_input_font_name)doc.SetAlphaOption("input_font_name",mapValue(font));
         doc.SetOption("use_default_input_font",XmToggleButtonGetState(defaultFont));
+        doc.SetOption("input_text_colour",textColour);
+        doc.SetOption("input_background_colour",backgroundColour);
         CString edited=mapValue(words);
         if(edited!=completions){
             edited.Replace("\n","\r\n");
