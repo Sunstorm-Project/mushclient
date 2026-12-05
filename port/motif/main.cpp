@@ -321,7 +321,7 @@ public:
     struct OutputPosition {int row;size_t column;};
     std::optional<std::pair<OutputPosition,OutputPosition>> outputSelection;
     std::optional<OutputPosition> outputDragAnchor;
-    struct OutputLink {unsigned action;string command,hint;};
+    struct OutputLink {unsigned action;string command,hint;bool note;};
     std::optional<OutputLink> pressedLink;
     int linkPressX=0,linkPressY=0;
     Widget outputLinkMenu=nullptr;
@@ -793,7 +793,7 @@ public:
                         auto pressed=client->pressedLink;
                         auto link=client->outputLinkAt(event->xbutton.x,event->xbutton.y);
                         client->stopOutputDrag();
-                        if(pressed && link && pressed->action==link->action && pressed->command==link->command &&
+                        if(pressed && link && pressed->action==link->action && pressed->command==link->command && pressed->note==link->note &&
                            std::abs(event->xbutton.x-client->linkPressX)<=3 &&
                            std::abs(event->xbutton.y-client->linkPressY)<=3)
                             client->activateOutputLink(*link);
@@ -2750,7 +2750,7 @@ public:
             if((action!=ACTION_SEND && action!=ACTION_PROMPT && action!=ACTION_HYPERLINK) || !style->pAction)return {};
             const string command=style->pAction->m_strAction.str();
             if(command.empty() || command.find("&text;")!=string::npos)return {};
-            return OutputLink{action,command,style->pAction->m_strHint.str()};
+            return OutputLink{action,command,style->pAction->m_strHint.str(),bool(line->flags&COMMENT)};
         }
         return {};
     }
@@ -2784,8 +2784,8 @@ public:
             if(commands[index].empty())continue;
             const size_t hint=hintStart+index;
             const string caption=hint<hints.size()&&!hints[hint].empty()?hints[hint]:commands[index];
-            mapButton(outputLinkMenu,"mxpAction",caption.c_str(),[this,epoch,action=link->action,text=commands[index]]{
-                if(epoch==generation)activateOutputLink(OutputLink{action,text,{}});
+            mapButton(outputLinkMenu,"mxpAction",caption.c_str(),[this,epoch,action=link->action,note=link->note,text=commands[index]]{
+                if(epoch==generation)activateOutputLink(OutputLink{action,text,{},note});
             });
         }
         XmMenuPosition(outputLinkMenu,&event);
@@ -2856,11 +2856,15 @@ public:
         if(!world)return;
         world->lastPlayerActivity=activitySeconds();
         if(link.action==ACTION_HYPERLINK){openOutputUrl(link.command);return;}
-        if(fd<0 || connecting)return;
         const CString command(link.command.substr(0,link.command.find('|')).c_str());
         if(command.IsEmpty())return;
+        const bool local = link.note && link.action == ACTION_SEND;
+        if(!local && (fd<0 || connecting))return;
         const auto epoch=generation;
-        if(link.action==ACTION_PROMPT){
+        if(local){
+            if(world->m_bUnpauseOnSend && outputPaused)world->commandView.onUnpause();
+            world->ExecuteNoteHyperlink(command);
+        }else if(link.action==ACTION_PROMPT){
             if(world->commandView.CheckTyping(world.get(),command) || epoch!=generation || !world)return;
             world->commandView.SetCommand(command);
         }else{

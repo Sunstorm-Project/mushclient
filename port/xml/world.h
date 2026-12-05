@@ -736,6 +736,7 @@ public:
     long SendNoEcho(LPCTSTR);
     long LogSend(LPCTSTR);
     long Execute(LPCTSTR);
+    void ExecuteNoteHyperlink(CString action);
     std::function<void(LPCTSTR,short,short,bool)> onScriptInputFont;
     std::function<void(LPCTSTR,short)> onScriptOutputFont;
     void SetInputFont(LPCTSTR name,short points,short weight,BOOL italic){

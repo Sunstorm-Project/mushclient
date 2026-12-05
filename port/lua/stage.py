@@ -750,7 +750,25 @@ debug_cases_source=(debug_cases_source
     .replace('SHOW_TRUE (p->m_bEnabled)','p->m_bEnabled ? "yes" : "NO"')
     .replace('multimap<COLORREF, string, colour_less>','std::multimap<COLORREF, string, colour_less>')
     .replace('i + 1, m_strCustomColourName [i]','i + 1, (LPCTSTR) m_strCustomColourName [i]'))
+# Note hyperlinks use the original local-command and plugin-call grammar.
+# Motif identifies note lines independently of links received from the MUD.
+note_link_validators=span('Utilities.cpp','bool IsPluginID (','// find the last occurrence of c')
+note_link_validators=note_link_validators.replace('bool IsPluginID','static bool IsPluginID')
+note_link_validators=note_link_validators.replace('bool IsSubName','static bool IsSubName')
+note_link_validators=note_link_validators.replace('isxdigit (*p)','isxdigit ((unsigned char) *p)')
+note_link_validators=note_link_validators.replace('isalnum (*p)','isalnum ((unsigned char) *p)')
+link_constants='\n'.join(re.findall(r'^#define (?:PLUGIN_UNIQUE_ID_LENGTH|DEBUG_PLUGIN_ID) +(?:[0-9]+|"[a-f0-9]+")',
+                                    (root/'stdafx.h').read_text(),re.M))+'\n'
+assert link_constants.count('#define') == 2
+note_link_action=span('mushview.cpp','          if (strAction.GetLength () >= PLUGIN_UNIQUE_ID_LENGTH + 5',
+                      '          } // end of note hyperlink')
+note_link_action=note_link_action.replace('pDoc->','').replace('DebugHelper (strScriptName, strArg);',
+    'Note ("Debug link unavailable.");')
+note_link_action=link_constants+note_link_validators+(
+    'void WorldOptions::ExecuteNoteHyperlink(CString strAction) {\n'+note_link_action+'}\n'
+    '#undef PLUGIN_UNIQUE_ID_LENGTH\n#undef DEBUG_PLUGIN_ID\n')
 debug_helpers=(
+    note_link_action+
     span('world_debug.cpp','static char * sColourNames','static char * sMxpModes')
         .replace('static char *','static const char *')+
     span('world_debug.cpp','// compare-less for colours','VARIANT CMUSHclientDoc::Debug')
