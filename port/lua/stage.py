@@ -77,7 +77,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'ShowInfoBar','InfoClear','InfoBackground','InfoColour','InfoFont','Info',
          'GetNotepadWindowPosition','MoveNotepadWindow',
          'GetMainWindowPosition','GetWorldWindowPosition','MoveMainWindow','MoveWorldWindow','SetWorldWindowStatus','NotepadSaveMethod','NotepadColour','NotepadFont',
-         'Simulate', 'GetInfo', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
+         'Simulate', 'GetInfo', 'GetGlobalOption', 'GetGlobalOptionList', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
          'NoteStyle', 'GetNoteStyle', 'AnsiNote', 'NoteHr',
          'GetNoteColour', 'SetNoteColour', 'GetNoteColourFore', 'SetNoteColourFore', 'GetNoteColourBack', 'SetNoteColourBack', 'ChatNote', 'GetPluginID', 'GetPluginName',
          'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',
@@ -216,7 +216,63 @@ for name in names:
 error_description=span('scripting/methods/methods_info.cpp','BSTR CMUSHclientDoc::ErrorDesc(','}  // end of CMUSHclientDoc::ErrorDesc')+'}'
 legacy_hash=span('scripting/methods/methods_utilities.cpp','BSTR CMUSHclientDoc::Hash(','}   // end of CMUSHclientDoc::Hash')+'}'
 sha_header=(root/'scripting/shs.h').read_text().replace('unsigned long','uint32_t').replace('#define LITTLE_ENDIAN','')
+
+# Keep the original global preference names, types, defaults and list order.
+global_options = (root / 'globalregistryoptions.cpp').read_text()
+global_rows = re.findall(r'^\{ GLB_(?:ALPHA_)?OPT\s*\([^)]*\),\s*("[^"]+"),\s*(.*?)\s*\},', global_options, re.M)
+assert global_rows and len(global_rows) == len(re.findall(r'^\{ GLB_', global_options, re.M))
+# Numeric values of the original Win32 font weight and application enums.
+global_constants = {'FW_NORMAL': '400', 'ICON_PLACEMENT_TASKBAR': '0',
+                    'CMUSHclientApp::eRefreshBoth': '2',
+                    'PAREN_NEST_BRACES | PAREN_BACKSLASH_ESCAPES | PAREN_PERCENT_ESCAPES': 'mushworld::defaultParenMatchFlags'}
+global_entries = []
+for name, value in global_rows:
+    value = global_constants.get(value, value)
+    if value.startswith('"'):
+        global_entries.append(f'    {{{name}, {value}, 0}},')
+    else:
+        global_entries.append(f'    {{{name}, nullptr, {value}}},')
+
+global_methods = r"""
+namespace {
+struct GlobalOption {
+    const char *name;
+    const char *textDefault;
+    long numberDefault;
+};
+constexpr GlobalOption globalOptions[] = {
+""" + '\n'.join(global_entries) + r"""
+};
+}
+NativeStringVariant WorldOptions::GetGlobalOption(LPCTSTR name) {
+    for(const auto &option : globalOptions) {
+        if(strcasecmp(name, option.name) != 0) continue;
+        CString stored;
+        const bool found = onGlobalOption && onGlobalOption(option.name, stored);
+        if(option.textDefault)
+            return NativeStringVariant(found ? stored : CString(option.textDefault));
+        NativeStringVariant value;
+        SetUpVariantLong(value, found ? std::strtol(stored, nullptr, 10) : option.numberDefault);
+        return value;
+    }
+    return {};
+}
+
+NativeStringVariant WorldOptions::GetGlobalOptionList() {
+    NativeValueArray result;
+    result.CreateOneDim(VT_VARIANT, std::size(globalOptions));
+    long index = 0;
+    for(const auto &option : globalOptions) {
+        const NativeStringVariant name{CString(option.name)};
+        result.PutElement(&index, &name);
+        ++index;
+    }
+    return result.Detach();
+}
+"""
+
 bindings = [
+    global_methods,
     span('scripting/lua_methods.cpp', 'const char mushclient_typename[]', '/*---'),
     span('scripting/lua_methods.cpp', 'LUALIB_API void *isudata', '// helper function for pushing results'),
     span('scripting/lua_methods.cpp', 'string concatArgs (', '//----- My checking routines'),
@@ -289,7 +345,7 @@ palette+='long WorldOptions::AdjustColour(long colour,short method){return mushw
     span('scripting/methods/methods_miniwindows.cpp', 'long CMUSHclientDoc::FilterPixel(',
          'long CMUSHclientDoc::WindowMergeImageAlpha(') + '\n#include "miniwindow_pen.inc"\n#include "../display/miniwindow_bitmap.inc"\n#include "miniwindow_original.inc"\n}\n')
 (out / 'lua_bindings_original.cpp').write_text(
-    '#include "engine.h"\n#include <stdint.h>\nextern "C" {\n'+sha_header+'\n}\nnamespace mushworld {\n'
+    '#include "engine.h"\n#include <stdint.h>\n#include <strings.h>\n#include <iterator>\nextern "C" {\n'+sha_header+'\n}\nnamespace mushworld {\n'
     '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define BSTR CString\n'
     '#define SysFreeString(value) (value).Empty()\n'
     '#define DOCUMENT_STATE "mushclient.document"\n#define WORLD_LIBRARY "world"\n'

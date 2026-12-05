@@ -1,6 +1,7 @@
 // Store application preferences outside individual world XML files, using
 // the original prefs table and option names.
 string preferencesPath,startupWorlds;
+inline static std::map<string,string> storedPreferences;
 inline static string defaultMacrosFile,defaultAliasesFile,defaultTimersFile,defaultTriggersFile,defaultColoursFile;
 inline static string defaultInputFont,defaultOutputFont;
 bool confirmItemRemoval=true;
@@ -43,9 +44,15 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','DefaultColoursFile','DefaultInputFont','DefaultOutputFont','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','PluginsDirectory','StateFilesDirectory','DefaultWorldFileDirectory','DefaultLogFileDirectory','AppendToLogFiles','ConfirmLogFileClose','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
-            while(sqlite3_step(stmt)==SQLITE_ROW){
-                string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs",-1,&stmt,nullptr)==SQLITE_OK){
+            std::map<string,string> loadedPreferences;
+            int step;
+            while((step=sqlite3_step(stmt))==SQLITE_ROW){
+                const auto *name=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
+                const auto *stored=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
+                if(!name || !stored)continue;
+                string key=name;
+                loadedPreferences.emplace(key,stored);
                 if(key=="DefaultMacrosFile"){
                     defaultMacrosFile=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
                     continue;
@@ -109,14 +116,45 @@ void loadConnectionPreferences() {
                 if(key=="AppendToLogFiles")App.m_bAppendToLogFiles=value;
                 else if(key=="ConfirmLogFileClose")App.m_bConfirmLogFileClose=value;
                 else if(key=="AutoConnectWorlds")autoConnect=value;
+                else if(key=="AllowLoadingDlls")App.m_bEnablePackageLibrary=value;
+                else if(key=="ConfirmBeforeClosingWorld")App.m_bConfirmBeforeClosingWorld=value;
+                else if(key=="ConfirmBeforeSavingVariables")App.m_bConfirmBeforeSavingVariables=value;
                 else if(key=="TriggerRemoveCheck")confirmItemRemoval=value;
-                else App.m_bReconnectOnLinkFailure=value;
+                else if(key=="ReconnectOnLinkFailure")App.m_bReconnectOnLinkFailure=value;
             }
+            if(step==SQLITE_DONE)storedPreferences=std::move(loadedPreferences);
         }
         sqlite3_finalize(stmt);
         loadRecentWorlds(db);
     }
     sqlite3_close(db);
+}
+bool globalPreferenceValue(const string &name,CString &value) const{
+    if(name=="AutoConnectWorlds")value=autoConnect?"1":"0";
+    else if(name=="ReconnectOnLinkFailure")value=App.m_bReconnectOnLinkFailure?"1":"0";
+    else if(name=="AppendToLogFiles")value=App.m_bAppendToLogFiles?"1":"0";
+    else if(name=="ConfirmLogFileClose")value=App.m_bConfirmLogFileClose?"1":"0";
+    else if(name=="AllowLoadingDlls")value=App.m_bEnablePackageLibrary?"1":"0";
+    else if(name=="ConfirmBeforeClosingWorld")value=App.m_bConfirmBeforeClosingWorld?"1":"0";
+    else if(name=="ConfirmBeforeSavingVariables")value=App.m_bConfirmBeforeSavingVariables?"1":"0";
+    else if(name=="TriggerRemoveCheck")value=confirmItemRemoval?"1":"0";
+    else if(name=="ParenMatchFlags")value=CString(std::to_string(parenMatchFlags));
+    else if(name=="PrinterFontSize")value=CString(std::to_string(printFontSize));
+    else if(name=="PrinterLeftMargin")value=CString(std::to_string(printLeftMargin));
+    else if(name=="PrinterTopMargin")value=CString(std::to_string(printTopMargin));
+    else if(name=="PrinterLinesPerPage")value=CString(std::to_string(printLinesPerPage));
+    else if(name=="DefaultInputFont")value=CString(defaultInputFont);
+    else if(name=="DefaultOutputFont")value=CString(defaultOutputFont);
+    else if(name=="PluginsDirectory")value=App.m_strPluginsDirectory;
+    else if(name=="StateFilesDirectory")value=App.m_strDefaultStateFilesDirectory;
+    else if(name=="DefaultWorldFileDirectory")value=App.m_strDefaultWorldFileDirectory;
+    else if(name=="DefaultLogFileDirectory")value=App.m_strDefaultLogFileDirectory;
+    else {
+        const auto found=storedPreferences.find(name);
+        if(found==storedPreferences.end())return false;
+        value=CString(found->second);
+    }
+    return true;
 }
 bool savePreferences(const std::map<string,string> &values) {
     sqlite3 *db=nullptr;
@@ -138,6 +176,8 @@ bool savePreferences(const std::map<string,string> &values) {
     if(rc==SQLITE_OK)rc=sqlite3_exec(db,"COMMIT",nullptr,nullptr,nullptr);
     if(rc!=SQLITE_OK)message(shell,string("Cannot save preference: ")+(db?sqlite3_errmsg(db):"out of memory"));
     sqlite3_finalize(stmt);sqlite3_close(db);
+    if(rc==SQLITE_OK)
+        for(const auto &entry:values)storedPreferences[entry.first]=entry.second;
     return rc==SQLITE_OK;
 }
 bool savePreference(const char *key,const string &value){return savePreferences({{key,value}});}

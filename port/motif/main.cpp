@@ -1601,6 +1601,7 @@ public:
         d.onFlushOutstandingNotes=[this]{prepareOutput();syncNoteState();telnet->OutputOutstandingLines();};
         d.onPacket=[this](const string &s){wire(s.data(),s.size());};
         d.onResetMxp=[this]{telnet->MXP_Off();};
+        d.onGlobalOption=[this](LPCTSTR name,CString &value){return globalPreferenceValue(name,value);};
         d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};
         d.onSimulate=[this](string bytes){displaySimulatedInput(std::move(bytes));};
         d.onLiveInfo=[this](long id){
