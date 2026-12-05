@@ -76,7 +76,8 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'ShowInfoBar','InfoClear','InfoBackground','InfoColour','InfoFont','Info',
          'GetNotepadWindowPosition','MoveNotepadWindow','NotepadSaveMethod','NotepadColour','NotepadFont',
          'Simulate', 'GetInfo', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
-         'NoteStyle', 'GetNoteStyle', 'AnsiNote', 'ChatNote', 'GetPluginID', 'GetPluginName',
+         'NoteStyle', 'GetNoteStyle', 'AnsiNote', 'NoteHr',
+         'GetNoteColour', 'SetNoteColour', 'GetNoteColourFore', 'SetNoteColourFore', 'GetNoteColourBack', 'SetNoteColourBack', 'ChatNote', 'GetPluginID', 'GetPluginName',
          'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',
          'UnloadPlugin', 'EnablePlugin', 'PluginSupports', 'IsPluginInstalled',
          'SaveState', 'BroadcastPlugin', 'CallPlugin', 'GetPluginList', 'GetPluginInfo',
@@ -137,6 +138,8 @@ for name in names:
     end = '} // end of L_' + name
     if name=='SetUnseenLines': end='\n//----------------------------------------'
     if name in ('GetNormalColour','SetNormalColour','GetBoldColour','SetBoldColour','GetSpeedWalkDelay','SetSpeedWalkDelay'):
+        end='} // end of ' + name
+    if name in ('GetNoteColour','SetNoteColour','GetNoteColourFore','SetNoteColourFore','GetNoteColourBack','SetNoteColourBack'):
         end='} // end of ' + name
     if name=='WindowTextWidth': end='} // end of WindowTextWidth'
     if name=='SpellCheckCommand': end='} // end of SpellCheckCommand'

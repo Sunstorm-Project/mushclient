@@ -630,6 +630,17 @@ void CMUSHclientDoc::DisplayByte(unsigned char c) {
 // AddToLine/wrapping remain original; notes do not enter Telnet/MXP phases.
 void CMUSHclientDoc::DisplayMsg(LPCTSTR lpszText,int size,int flags) {
     if(!displayEnabled)return;
+    if(flags==HORIZ_RULE){
+        if(m_pCurrentLine->len){
+            StartNewLine(true,0);
+            DispatchDisplayLines();
+        }
+        m_pCurrentLine->flags=HORIZ_RULE;
+        StartNewLine(true,0);
+        DispatchDisplayLines();
+        if(onDisplayChanged)onDisplayChanged();
+        return;
+    }
     if(!(flags&NOTE_OR_COMMAND))throw std::runtime_error("MUD input must use FilterTelnet");
     CString strOriginalText;
 #include "note_message_prefix.inc"

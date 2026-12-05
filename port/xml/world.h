@@ -544,6 +544,7 @@ public:
     }
     void SetNewLineColour(int flags){if(onNewLineColour)onNewLineColour(flags);}
     void ColourTell(LPCTSTR,LPCTSTR,LPCTSTR);
+    void NoteHr(){DisplayMsg("",0,HORIZ_RULE);}
     short GetNoteColour();void SetNoteColour(short);
     long GetNoteColourFore();void SetNoteColourFore(long);
     long GetNoteColourBack();void SetNoteColourBack(long);
