@@ -27,7 +27,7 @@ for popup,label,item,value,block in tokens:
         m=re.fullmatch(r'("(?:[^"\\]|\\.)*")\s*,\s*(\w+)(?:\s*,\s*GRAYED)?',value)
         caption,command=m.groups()
         if command not in commands:commands.append(command)
-        kind='Toggle' if command in {'ID_CONNECTION_AUTOCONNECT','ID_CONNECTION_RECONNECTONDISCONNECT','ID_GAME_MAPPER','ID_GAME_AUTOSAY','ID_GAME_TRACE','ID_GAME_WRAPLINES','ID_DISPLAY_FREEZEOUTPUT','ID_FILE_LOGSESSION','ID_VIEW_STATUS_BAR','ID_VIEW_FULLSCREENMODE','ID_DISPLAY_NOCOMMANDECHO'} else 'Command'
+        kind='Toggle' if command in {'ID_CONNECTION_AUTOCONNECT','ID_CONNECTION_RECONNECTONDISCONNECT','ID_GAME_MAPPER','ID_GAME_AUTOSAY','ID_GAME_TRACE','ID_EDIT_DEBUGINCOMINGPACKETS','ID_GAME_WRAPLINES','ID_DISPLAY_FREEZEOUTPUT','ID_FILE_LOGSESSION','ID_VIEW_STATUS_BAR','ID_VIEW_FULLSCREENMODE','ID_DISPLAY_NOCOMMANDECHO'} else 'Command'
         entries.append((stack[-1],kind,caption,command))
 if stack or pending:raise RuntimeError('Unbalanced menu resource')
 out=Path(sys.argv[1]);out.parent.mkdir(parents=True,exist_ok=True)

@@ -813,6 +813,10 @@ public:
         d.onCancelSound=[this]{for(auto &download:mediaDownloads)download.cancel();frameSound.cancel();};
     }
     void bindProtocol(){
+        telnet->onPacketDebug=[this](const char *data,int size){
+            if(world->m_bDebugIncomingPackets)
+                world->Debug_Packets("Incoming",data,size,world->m_iInputPacketCount);
+        };
         telnet->carriageReturnClearsLine=[this]{return bool(world->m_bCarriageReturnClearsLine);};
         telnet->onBell=[this]{
             if(!world->m_enable_beeps)return;
@@ -1082,6 +1086,9 @@ public:
         d.commandView.editor.Write();
         d.onStatus=[this](const CString &s){setLabel(fields[0],s.str());};
         d.onNotepad=[this](const CString &title,const CString &text,bool replace,bool fresh){note(title.str(),text.str(),replace,fresh);};
+        d.onPacketDebugNotepad=[this](const CString &title,const CString &text){
+            note(title.str(),text.str(),false,false,true,false,false);
+        };
         d.onNotepadText=[this](const CString &title){
             auto *pad=findNotepad(title.str());
             return pad?CString(encoding(getText(pad->editor),nl_langinfo(CODESET),"UTF-8").c_str()):CString();
@@ -1416,6 +1423,7 @@ public:
         hostent *resolved=gethostbyname(peerHost.c_str());if(!resolved||resolved->h_addrtype!=AF_INET){message(shell,"Cannot resolve connection host.");return;}
         sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(peerPort);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
         disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;d.m_nTotalLinesSent=0;
+        d.m_iInputPacketCount=d.m_iOutputPacketCount=0;
         d.m_iConnectPhase=useProxy?mushworld::eConnectConnectingToProxy:mushworld::eConnectConnectingToMud;
         if(d.m_bUseSSL)tlsHost=host;
         proxyStage=useProxy?ProxyStage::tcp:ProxyStage::none;
@@ -1584,7 +1592,18 @@ public:
         if(a->tls && a->connecting){a->advanceTls();return;}
         if(a->tlsRetry==TlsRetry::readOnWrite){a->receive();return;}
         if(a->connecting && (a->proxyStage==ProxyStage::none || a->proxyStage==ProxyStage::tcp)){int error=0;socklen_t length=sizeof error;if(getsockopt(a->fd,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&length)<0)error=errno;if(error){a->disconnect(true);message(a->shell,strerror(error));return;}a->transportReady();}else a->flush();}
-    void wire(const char *data,size_t size){if(fd<0||connecting)return;output.append(data,size);flush();}
+    void wire(const char *data,size_t size){
+        if(fd<0||connecting)return;
+        const auto epoch=generation;
+        if(world){
+            ++world->m_iOutputPacketCount;
+            if(world->m_bDebugIncomingPackets)
+                world->Debug_Packets("Sent ",data,size,world->m_iOutputPacketCount);
+        }
+        if(epoch!=generation)return;
+        output.append(data,size);
+        flush();
+    }
     void flush(){
         if(fd<0 || (connecting&&(proxyStage==ProxyStage::none||proxyStage==ProxyStage::tcp)) ||
            tlsRetry==TlsRetry::readOnWrite)return;
@@ -1633,6 +1652,7 @@ public:
             if(count>0){
                 if(tlsRetry==TlsRetry::readOnWrite){tlsRetry=TlsRetry::none;stopWrite();}
                 if(world){world->m_iNoteStyle=NORMAL;telnet->m_bDisableCompression=world->m_bDisableCompression;}
+                if(world)++world->m_iInputPacketCount;
                 telnet->Receive(data,count);
                 if(epoch!=generation)return;
                 got=true;
@@ -1681,7 +1701,7 @@ public:
             case ID_EDIT_UNDO:enabled=world&&world->commandView.editor.CanUndo();break;
             case ID_INPUT_KEYNAME:enabled=true;break;
             case ID_INPUT_GLOBALCHANGE:enabled=world&&input&&XmTextGetLastPosition(input)>0;break;
-            case ID_DISPLAY_MULTILINETRIGGER:case ID_GAME_TRACE:enabled=bool(world);break;
+            case ID_DISPLAY_MULTILINETRIGGER:case ID_GAME_TRACE:case ID_EDIT_DEBUGINCOMINGPACKETS:enabled=bool(world);break;
             case ID_GAME_IMMEDIATE:enabled=world && world->m_ScriptEngine && !immediateOpen;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
             case ID_REPEAT_LAST_WORD:enabled=world&&(world->m_bCtrlBackspaceDeletesLastWord?XmTextGetLastPosition(input)>0:!world->commandView.m_msgList.IsEmpty());break;
@@ -1690,6 +1710,7 @@ public:
             case ID_INPUT_DISCARDQUEUEDCOMMANDS:enabled=world&&!world->m_QueuedCommandsList.IsEmpty();break;case ID_DISPLAY_GOTOLINE:case ID_DISPLAY_RECALLTEXT:enabled=world&&world->GetLinesInBufferCount()>0;break;case ID_DISPLAY_FIND:enabled=bool(world);break;case ID_DISPLAY_FINDAGAIN:enabled=world&&!outputFindText.empty();break;case ID_DISPLAY_BOOKMARKSELECTION:case ID_DISPLAY_GOTOBOOKMARK:enabled=world && world->GetLinesInBufferCount()>0;break;case ID_DISPLAY_CLEAR_OUTPUT:enabled=!lines.empty();break;}
             for(Widget item:pair.second){XtSetSensitive(item,enabled);if(id==ID_CONNECTION_AUTOCONNECT)XmToggleButtonSetState(item,autoConnect,False);
                 if(id==ID_CONNECTION_RECONNECTONDISCONNECT)XmToggleButtonSetState(item,App.m_bReconnectOnLinkFailure,False);
+                if(id==ID_EDIT_DEBUGINCOMINGPACKETS)XmToggleButtonSetState(item,world&&world->m_bDebugIncomingPackets,False);
                 if(id==ID_GAME_TRACE)XmToggleButtonSetState(item,world&&world->m_bTrace,False);
                 if(id==ID_GAME_WRAPLINES)XmToggleButtonSetState(item,world&&world->m_wrap,False);
                 if(id==ID_GAME_AUTOSAY)XmToggleButtonSetState(item,world&&world->m_bEnableAutoSay,False);
@@ -2047,6 +2068,9 @@ public:
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
         switch(id){case ID_EDIT_NOTESWORKAREA:openWorldNotepad(true);break;case ID_EDIT_FLIPTONOTEPAD:openWorldNotepad(false);break;case ID_GAME_SENDTOALLWORLDS:if(windows)windows->sendToWorlds(*this);break;case ID_FILE_IMPORT:importWorldDialog();break;case ID_GAME_CONFIGURE_COMMANDS:commandSettings();break;case ID_GAME_CONFIGURE_OUTPUT:outputSettings();break;case ID_GAME_CONFIGURE_COLOURS:colourSettings(false);break;case ID_GAME_CONFIGURE_CUSTOM_COLOURS:colourSettings(true);break;case ID_DEBUG_WORLD_INPUT:testTrigger();break;case ID_GAME_CONFIGURE_SENDFILE:transferSettings(true);break;case ID_GAME_CONFIGURE_PASTETOWORLD:transferSettings(false);break;case ID_GAME_CONFIGURE_LOGGING:loggingSettings();break;case ID_GAME_CONFIGURE_SCRIPTING:scriptSettings();break;case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:loginSettings();break;case ID_GAME_CONFIGURE_NOTES:worldNotes();break;case ID_GAME_CONFIGURE_MXPPUEBLO:mxpSettings();break;case ID_GAME_CONFIGURE_TRIGGERS:triggerSettings();break;case ID_GAME_CONFIGURE_TIMERS:timerSettings();break;case ID_GAME_CONFIGURE_ALIASES:aliasSettings();break;case ID_GAME_CONFIGURE_VARIABLES:variableSettings();break;case ID_FILE_RELOADDEFAULTS:if(usesDefaultTriggers())loadItemSet(shell,XML_TRIGGERS,defaultTriggersFile,true,true);if(usesDefaultTimers())loadItemSet(shell,XML_TIMERS,defaultTimersFile,true,true);if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,true);if(usesDefaultMacros()&&loadMacroSet(shell,defaultMacrosFile))world->SetModifiedFlag();break;case ID_GAME_CONFIGURE_MACROS:macroSettings();break;case ID_GAME_CONFIGURE_AUTOSAY:autoSaySettings();break;case ID_GAME_CONFIGURE_KEYPAD:keypadSettings();break;case ID_FILE_NEW:worldSettings(true,false);break;case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:worldSettings(false,false);break;case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows)windows->exit();else closeWindow();break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
         case ID_FILE_CLOSE:if(hasModalTool() || (windows && windows->exitPending))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();++notepadWorldInstance;updateOutputFont();lastTestInput.clear();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
+        case ID_EDIT_DEBUGINCOMINGPACKETS:
+            if(world)world->m_bDebugIncomingPackets=!world->m_bDebugIncomingPackets;
+            break;
         case ID_GAME_TRACE:if(world)world->OnGameTrace();break;
         case ID_GAME_IMMEDIATE:runImmediate();break;
         case ID_CONNECTION_AUTOCONNECT:setConnectionPreference("AutoConnectWorlds",autoConnect);break;

@@ -161,6 +161,13 @@ chunks += [
  between('TimerWnd.cpp','void CTimerWnd::OnTimer(','void CTimerWnd::OnDestroy'),
  between('TimerWnd.cpp','void CTimerWnd::ChangeTimerRate (','// end of ChangeTimerRate')+'// end of ChangeTimerRate',
  '#include "plugin_names.inc"',
+ between('doc.cpp','void CMUSHclientDoc::Debug_Packets (','void CMUSHclientDoc::SendWindowSizes')
+    .replace('const __int64 iNumber','long long iNumber')
+    .replace('COleDateTime tNow = COleDateTime::GetCurrentTime();','CTime tNow = CTime::GetCurrentTime();')
+    .replace('%#I','%I').replace('%I64d','%lld')
+    .replace('  // one for each ascii byte,','  if (packetDebugActive) return;\n'
+             '  struct Restore { bool &active; ~Restore(){active=false;} } restore{packetDebugActive};\n'
+             '  packetDebugActive=true;'),
  between('scripting/methods/methods_tracing.cpp','void CMUSHclientDoc::Trace (','BOOL CMUSHclientDoc::GetTrace()')
     .replace('ASSERT(AfxIsValidString(lpszFormat, FALSE));','')
     .replace('Trace (Message);','Trace ("%s", Message);'),
@@ -365,7 +372,7 @@ session+='void WorldOptions::WriteSessionHeader(CLineList &m_LineList,int iLines
 # Preserve the upstream case numbers and value types for native world state.
 info=between('scripting/methods/methods_info.cpp','VARIANT CMUSHclientDoc::GetInfo(', '}  // CMUSHclientDoc::GetInfo')
 info_cases=set(range(1,52))|{53,54,56,57,58,60,65,66,67,68,72,73,85,106,107,108,110,111,112,
-    118,119,123,124,203,218,219,220,221,222,223,224,226,227,230}
+    118,119,123,124,203,204,205,218,219,220,221,222,223,224,226,227,230}
 cases=re.findall(r'^    case +([0-9]+):.*?\bbreak;',info,re.M|re.S)
 assert info_cases<=set(map(int,cases))
 case_start=list(re.finditer(r'^    case +([0-9]+):',info,re.M))

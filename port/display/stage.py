@@ -69,7 +69,7 @@ assert pump.count('WriteToLog (')==2
 assert pump.count('DisplayMsg (')==2
 pump=pump.replace('App.m_iCounterFrequency','m_iCounterFrequency')
 pump=pump.replace('if (m_logfile && m_bLogRaw)', 'if (onRawLog)').replace('WriteToLog (','onRawLog (').replace('TMessageBox (','UMessageBox (')
-pump=pump.replace('DisplayMsg (buff, count, 0);','FilterTelnet (buff, count);').replace('DisplayMsg ((LPCTSTR) m_CompressOutput, iLength, 0);','FilterTelnet ((char *) m_CompressOutput, iLength);')
+pump=pump.replace('DisplayMsg (buff, count, 0);','FilterReceivedPacket (buff, count);').replace('DisplayMsg ((LPCTSTR) m_CompressOutput, iLength, 0);','FilterReceivedPacket ((char *) m_CompressOutput, iLength);')
 (out/'mccp_receive.inc').write_text(pump)
 transition=between('doc.cpp','        case HAVE_COMPRESS_WILL:  ','        // MXP phases')
 assert transition.count('return;  // done with this loop')==2

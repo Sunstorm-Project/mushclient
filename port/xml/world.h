@@ -393,6 +393,10 @@ public:
     long CloseNotepad(LPCTSTR,BOOL);
     long NotepadReadOnly(LPCTSTR,BOOL);
     bool m_bTrace=false;
+    bool m_bDebugIncomingPackets=false,packetDebugActive=false;
+    long long m_iInputPacketCount=0,m_iOutputPacketCount=0;
+    void Debug_Packets(LPCTSTR,LPCTSTR,int,long long);
+    std::function<void(const CString &,const CString &)> onPacketDebugNotepad;
     CString m_strLastImmediateExpression;
     std::function<void()> onTraceStart;
     void OnGameTrace();
@@ -627,7 +631,11 @@ public:
     void CheckUsed(CXMLelement &);
     void Load_Comments_XML(CXMLelement &);
     void Load_General_XML(CXMLelement &,unsigned long);
-    void AppendToTheNotepad(const char *title,const char *text,bool replace,int) {if(onNotepad)onNotepad(title,text,replace,false);else importNotes.emplace_back(title,text);}
+    void AppendToTheNotepad(const char *title,const char *text,bool replace,int type) {
+        if(type==eNotepadPacketDebug && onPacketDebugNotepad)onPacketDebugNotepad(title,text);
+        else if(onNotepad)onNotepad(title,text,replace,false);
+        else importNotes.emplace_back(title,text);
+    }
     BOOL ActivateNotepad(LPCTSTR title);
     long SetOptionItem(int,long,bool,bool);
     long SetAlphaOptionItem(int,const char *,bool,bool);

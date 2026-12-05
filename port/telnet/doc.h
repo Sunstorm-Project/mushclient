@@ -192,7 +192,11 @@ public:
     std::size_t FilterTelnet(char *data, std::size_t size);
     void Receive(const char *,std::size_t);
     void ReceivePacket(char *,int);
-    std::function<void(const char *,int)> onRawLog;
+    std::function<void(const char *,int)> onRawLog,onPacketDebug;
+    void FilterReceivedPacket(char *data,int size){
+        if(onPacketDebug)onPacketDebug(data,size);
+        FilterTelnet(data,size);
+    }
 
     // Optional native display sink; ANSI interpretation uses the original engine.
     void EnableDisplay();
