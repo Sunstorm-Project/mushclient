@@ -13,7 +13,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         bool zchat=false;
         XtInputId reader=0,writer=0;
         XtIntervalId timeout=0,requestQuiet=0;
-        string hello,output,remoteName,localAddress;
+        string hello,output,remoteName,localAddress,version;
         size_t sent=0;
         Peer(ChatSessions &owner,long id,int fd,Phase phase):owner(owner),id(id),fd(fd),phase(phase){}
     };
@@ -29,7 +29,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
     }
 
     string localName() const {
-        const string name=doc.m_name.str();
+        const string name=doc.m_strOurChatName.IsEmpty()?doc.m_name.str():doc.m_strOurChatName.str();
         return name.empty() || name.find_first_of("\r\n\t")!=string::npos?"Name-not-set":name;
     }
 
@@ -196,7 +196,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         XtRemoveInput(peer.reader);
         peer.reader=0;
         if(!doc.SendToAllPluginCallbacks(mushworld::ON_PLUGIN_CHAT_ACCEPT,offer.c_str(),true) ||
-           peer.fd<0 || (confirm && !confirm(peer.remoteName,actual))){
+           peer.fd<0 || (doc.m_bValidateIncomingCalls && confirm && !confirm(peer.remoteName,actual))){
             if(peer.fd>=0){queue(peer,"NO");closePeer(peer);}
             return;
         }
@@ -211,6 +211,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
             peer.id,frame.command,frame.text.str(),false,true) || peer.fd<0)return;
         switch(frame.command){
         case CHAT_NAME_CHANGE:peer.remoteName=frame.text.str();break;
+        case CHAT_VERSION:peer.version=frame.text.str();break;
         case CHAT_PING_REQUEST:sendFrame(peer,CHAT_PING_RESPONSE,frame.text);break;
         case CHAT_TEXT_EVERYBODY:case CHAT_TEXT_PERSONAL:case CHAT_TEXT_GROUP:
             peer.wire->GetStamp(frame.text);
@@ -269,7 +270,7 @@ public:
         context(context),doc(doc),confirm(std::move(confirm)){}
 
     ~ChatSessions() override {
-        stopListening();
+        closeListener();
         while(!peers.empty()){
             auto peer=peers.begin()->second;
             closePeer(*peer,false);
@@ -293,6 +294,7 @@ public:
         const int result=connect(fd,reinterpret_cast<sockaddr*>(&endpoint),sizeof endpoint);
         if(result<0 && errno!=EINPROGRESS){close(fd);return eCannotCreateChatSocket;}
         auto peer=add(fd,Phase::connecting,zchat);
+        peer->remoteName=host.str();
         if(!result)connected(*peer);
         else watchWrite(*peer);
         return eOK;
@@ -301,7 +303,7 @@ public:
     long listen(long port) override {
         using namespace mushworld;
         if(listener>=0)return eChatAlreadyListening;
-        if(!port)port=DEFAULT_CHAT_PORT;
+        if(!port)port=doc.m_IncomingChatPort?doc.m_IncomingChatPort:DEFAULT_CHAT_PORT;
         if(port<1 || port>65535)return eBadParameter;
         const int fd=socket(AF_INET,SOCK_STREAM,0);
         if(fd<0)return eCannotCreateChatSocket;
@@ -319,15 +321,63 @@ public:
         listenPort=port;
         listenerWatch=XtAppAddInput(context,listener,reinterpret_cast<XtPointer>(XtInputReadMask),
             [](XtPointer data,int *,XtInputId *){static_cast<ChatSessions*>(data)->acceptOne();},this);
+        if(!doc.m_bAcceptIncomingChatConnections || doc.m_IncomingChatPort!=port)doc.SetModifiedFlag();
+        doc.m_bAcceptIncomingChatConnections=true;
+        doc.m_IncomingChatPort=port;
         return eOK;
     }
 
-    void stopListening() override {
+    void closeListener(){
         if(listener<0)return;
         XtRemoveInput(listenerWatch);
         close(listener);
         listener=-1;
         listenPort=0;
+    }
+
+    void stopListening() override {
+        closeListener();
+        if(doc.m_bAcceptIncomingChatConnections){
+            doc.m_bAcceptIncomingChatConnections=false;
+            doc.SetModifiedFlag();
+        }
+    }
+
+    unsigned listeningPort() const {return listenPort;}
+
+    void setName(const CString &name){
+        if(doc.m_strOurChatName==name)return;
+        doc.m_strOurChatName=name;
+        doc.SetModifiedFlag();
+        for(const auto &entry:sessionRows())
+            if(entry.open)message(entry.id,mushchat::CHAT_NAME_CHANGE,localName().c_str());
+    }
+
+    struct SessionRow {
+        long id;
+        string name;
+        string version;
+        bool zchat,open;
+        bool operator==(const SessionRow &row) const {
+            return id==row.id && name==row.name && version==row.version && zchat==row.zchat && open==row.open;
+        }
+    };
+
+    std::vector<SessionRow> sessionRows() const {
+        std::vector<SessionRow> rows;
+        for(const auto &entry:peers){
+            const auto &p=*entry.second;
+            rows.push_back({p.id,p.remoteName,p.version,p.zchat,p.phase==Phase::open});
+        }
+        return rows;
+    }
+
+    long tell(long id,const CString &text,bool emote){
+        const string name=localName();
+        const CString line=emote
+            ? mushworld::CFormat("\nTo you, %s %s\n",name.c_str(),(LPCTSTR)text)
+            : mushworld::CFormat("\n%s chats to you, '%s'\n",name.c_str(),(LPCTSTR)text);
+        return message(id,mushchat::CHAT_TEXT_PERSONAL,line);
     }
 
     long disconnect(long id) override {

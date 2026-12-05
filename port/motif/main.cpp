@@ -1297,6 +1297,7 @@ public:
     #include "input-tools.inc"
     #include "edit-tools.inc"
     #include "help-menu.inc"
+    #include "chat-dialogs.inc"
     #include "world-info.inc"
     #include "info-bar.inc"
     void updateWorldTitleAndAddress(){
@@ -1316,6 +1317,11 @@ public:
         if(!path.empty())append("World loaded: "+path);for(const auto &error:world->errors)append(error);for(const auto &n:world->importNotes)append(n.second);
         if(world->m_bEnableScripts)world->CreateScriptEngine();
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
+        if(world->m_bAcceptIncomingChatConnections){
+            const long result=world->ChatAcceptCalls(world->m_IncomingChatPort);
+            if(result!=mushworld::eOK && result!=mushworld::eChatAlreadyListening)
+                world->Note("Could not start the chat listener for this world.");
+        }
         append(world->m_ScriptEngine?"Aliases, triggers, timers and Lua scripting are active.":
             (world->m_bEnableScripts?"Scripting could not be started. Check the script errors above.":"Scripting is disabled for this world."));
         refreshMenus();
@@ -1838,6 +1844,7 @@ public:
                 enabled=selectedOutputRange().has_value();break;
             case ID_HELP_TIPOFTHEDAY:case ID_GAME_FUNCTIONSLIST:case ID_VIEW_INFOBAR:
             case ID_VIEW_TOOLBAR:case ID_VIEW_GAME_TOOLBAR:case ID_VIEW_ACTIVITYTOOLBAR:enabled=true;break;
+            case ID_GAME_CONFIGURE_CHAT:case ID_GAME_CHATSESSIONS:
             case ID_GAME_CONFIGURE_INFO:enabled=bool(world);break;
             case ID_GAME_EDITSCRIPTFILE:enabled=world&&!world->m_strScriptFilename.IsEmpty();break;
             case ID_DISPLAY_ACTIVITYLIST:enabled=windows!=nullptr;break;
@@ -2268,6 +2275,8 @@ public:
             break;
         case ID_EDIT_GOTOMATCHINGBRACE:case ID_EDIT_SELECTTOMATCHINGBRACE:
             matchBrace(input,id==ID_EDIT_SELECTTOMATCHINGBRACE);break;
+        case ID_GAME_CONFIGURE_CHAT:chatSettingsDialog();break;
+        case ID_GAME_CHATSESSIONS:chatSessionsDialog();break;
         case ID_GAME_CONFIGURE_INFO:worldInfo();break;
         case ID_DISPLAY_ACTIVITYLIST:if(windows)windows->showActivity(*this);break;
         case ID_WINDOW_CASCADE:case ID_WINDOW_TILE_HORZ:case ID_WINDOW_TILE_VERT:
