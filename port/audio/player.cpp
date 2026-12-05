@@ -55,23 +55,33 @@ void FrameSound::reap(){
     if(state->music&&!Mix_PlayingMusic())state->releaseMusic();
     state->closeIdle();
 }
-bool FrameSound::play(const char *path){
+void FrameSound::stopStream(bool music){
+    if(music)state->releaseMusic();
+    else state->releaseWave();
+    state->closeIdle();
+}
+bool FrameSound::play(const char *path,int volume,int plays,int stream){
     const char *extension=std::strrchr(path,'.');
-    bool wave=extension && strcasecmp(extension,".wav")==0;
+    bool wave=stream<0?(extension && strcasecmp(extension,".wav")==0):stream==0;
+    const int loops=plays<0?-1:plays-1;
+    const int gain=volume*MIX_MAX_VOLUME/100;
     // The original frame cancels previous playback before opening a non-WAV.
-    if(!wave)cancel();
+    if(!wave && stream<0)cancel();
     if(!state->open())return false;
     if(wave){
         Mix_Chunk *next=Mix_LoadWAV(path);
         if(next){
             state->releaseWave();
-            if(Mix_PlayChannel(0,next,0)>=0){state->wave=next;return true;}
+            Mix_VolumeChunk(next,gain);
+            if(Mix_PlayChannel(0,next,loops)>=0){state->wave=next;return true;}
             Mix_FreeChunk(next);
         }
     }else{
         Mix_Music *next=Mix_LoadMUS(path);
         if(next){
-            if(Mix_PlayMusic(next,0)==0){state->music=next;return true;}
+            state->releaseMusic();
+            Mix_VolumeMusic(gain);
+            if(Mix_PlayMusic(next,loops)==0){state->music=next;return true;}
             Mix_FreeMusic(next);
         }
     }

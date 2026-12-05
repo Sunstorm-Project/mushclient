@@ -444,7 +444,10 @@ public:
     long GetSoundStatus(short);
     long StopSound(short);
     long Sound(LPCTSTR);
-    bool PlaySoundFile(CString);
+    bool PlaySoundFile(CString,int volume=100,int plays=1,int stream=-1);
+    long SoundWithSettings(LPCTSTR,int volume,int plays,int stream);
+    std::function<bool(const CString &,int,int,int)> onSoundSettings;
+    std::function<void(bool)> onStopSoundStream;
     void CancelSound();
     void GetStyleRGB(CStyle *,COLORREF &,COLORREF &) const;
     bool FindStyle(const CLine *,int,int &,CStyle *&,POSITION &) const;

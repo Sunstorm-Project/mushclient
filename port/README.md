@@ -604,7 +604,9 @@ at full volume on the left and the memory buffer at -20 dB on the right.
 The bundled MSP plugin uses Lua on Solaris. It handles inline SOUND and MUSIC
 directives with local files through the same Sound API. Use `set_msp_path`
 to select the media directory. The plugin accepts Telnet WILL MSP when
-enabled and ignores optional per-directive playback parameters.
+enabled. It supports V (volume), L (play count), and independent Off commands
+for sound effects and music. P (priority), C (continuation), T (class), and
+U (download URL) are unimplemented.
 
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.

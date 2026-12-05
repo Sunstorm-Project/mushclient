@@ -15,7 +15,7 @@
    save_state="y"
    date_written="2002-08-09 12:58:11"
    requires="3.24"
-   version="1.2"
+   version="1.3"
    >
 <description trim="y">
 <![CDATA[
@@ -46,7 +46,7 @@ msp on
 <triggers>
   <trigger
    enabled="y"
-   match="^(.*?)!!(?:SOUND|MUSIC)\(([A-Za-z0-9_./-]+)(?:[ \t][^)]*)?\)(.*)$"
+   match="^(.*?)!!(SOUND|MUSIC)\(([A-Za-z0-9_./-]+)([ \t][^)]*)?\)(.*)$"
    name="sound"
    omit_from_output="y"
    regexp="y"
@@ -85,15 +85,25 @@ end
 
 -- Use the world sound device for both sound effects and music.
 function OnSound(name, line, wildcards)
-  local filename = wildcards[2]
+  local music = wildcards[2] == "MUSIC"
+  local filename = wildcards[3]
   local valid = filename:sub(1, 1) ~= "/"
   for component in filename:gmatch("[^/]+") do
     if component == ".." then valid = false end
   end
-  if valid then
-    Sound(GetVariable("msp_path") .. filename)
+  if filename:lower() == "off" then
+    Sound("", 100, 1, music)
+  elseif valid then
+    local volume, plays = 100, 1
+    for option in (wildcards[4] or ""):gmatch("%S+") do
+      local key, value = option:match("^([VL])=(-?%d+)$")
+      local number = tonumber(value)
+      if key == "V" and number >= 0 and number <= 100 then volume = number end
+      if key == "L" and (number == -1 or (number >= 1 and number <= 2147483647)) then plays = number end
+    end
+    Sound(GetVariable("msp_path") .. filename, volume, plays, music)
   end
-  local surrounding = wildcards[1] .. wildcards[3]
+  local surrounding = wildcards[1] .. wildcards[5]
   if surrounding ~= "" then
     ColourNote("white", "black", surrounding)
   end

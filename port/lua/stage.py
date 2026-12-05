@@ -115,6 +115,16 @@ for name in names:
     wrapper=span('scripting/lua_methods.cpp', start, end) + end
     if name=='CallPlugin':
         wrapper=wrapper.replace('pPlugin->m_ScriptEngine->L', 'static_cast<CScriptEngine*>(pPlugin->m_ScriptEngine)->L')
+    if name=='Sound':
+        wrapper=wrapper.replace('  lua_pushnumber (L, pDoc->Sound (',
+            '  if(lua_gettop(L)>1){\n'
+            '    const char *filename=my_checkstring(L,1);\n'
+            '    const auto volume=my_optnumber(L,2,100), plays=my_optnumber(L,3,1);\n'
+            '    const bool valid=volume>=0 && volume<=100 && plays>=-1 && plays<=2147483647.0 && '
+            'volume==int(volume) && plays==int(plays);\n'
+            '    lua_pushnumber(L,valid?pDoc->SoundWithSettings(filename,int(volume),int(plays),'
+            'lua_toboolean(L,4)?1:0):eBadParameter);\n'
+            '    return 1;\n  }\n  lua_pushnumber (L, pDoc->Sound (')
     if name in ('GetLineInfo','GetStyleInfo'):
         wrapper=wrapper.replace('pDoc->m_LineList.GetCount ()','pDoc->GetLinesInBufferCount ()').replace('pDoc->m_LineList.GetAt (pDoc->GetLinePosition (iLine - 1))','pDoc->GetOutputLine(iLine)')
         wrapper=wrapper.replace('pLine->m_nLineNumber','pDoc->OutputLineNumber(iLine,*pLine)')
