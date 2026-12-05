@@ -125,8 +125,18 @@ for name in names:
             'volume==int(volume) && plays==int(plays) && '
             'priority>=-1 && priority<=100 && priority==int(priority) && '
             '(continuation==-1 || continuation==0 || continuation==1);\n'
+            '    std::vector<std::string> alternatives;\n'
+            '    if(valid && lua_istable(L,7)){\n'
+            '      const size_t count=lua_objlen(L,7);\n'
+            '      for(size_t i=1;i<=count;++i){\n'
+            '        lua_rawgeti(L,7,i);size_t length=0;\n'
+            '        const char *path=lua_tolstring(L,-1,&length);\n'
+            '        if(path && length && strlen(path)==length)alternatives.emplace_back(path,length);\n'
+            '        lua_pop(L,1);\n'
+            '      }\n'
+            '    }\n'
             '    lua_pushnumber(L,valid?pDoc->SoundWithSettings(filename,int(volume),int(plays),'
-            'lua_toboolean(L,4)?1:0,int(priority),int(continuation)):eBadParameter);\n'
+            'lua_toboolean(L,4)?1:0,int(priority),int(continuation),alternatives):eBadParameter);\n'
             '    return 1;\n  }\n  lua_pushnumber (L, pDoc->Sound (')
     if name in ('GetLineInfo','GetStyleInfo'):
         wrapper=wrapper.replace('pDoc->m_LineList.GetCount ()','pDoc->GetLinesInBufferCount ()').replace('pDoc->m_LineList.GetAt (pDoc->GetLinePosition (iLine - 1))','pDoc->GetOutputLine(iLine)')

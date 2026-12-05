@@ -7,6 +7,7 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <random>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -20,6 +21,8 @@ struct FrameSound::State {
     static void mix(void *,Uint8 *,int);
     Mix_Chunk *wave=nullptr;
     int wavePriority=-1;
+    int waveRepeats=0;
+    std::vector<std::string> wavePaths,musicPaths;
     Mix_Music *music=nullptr;
     std::string mspMusicPath;
     int musicRepeats=0;
@@ -35,11 +38,28 @@ struct FrameSound::State {
     }
     void releaseWave(){
         if(wave){Mix_HaltChannel(0);Mix_FreeChunk(wave);wave=nullptr;}
+        wavePaths.clear();
+        waveRepeats=0;
     }
     void releaseMusic(){
         if(music){Mix_HaltMusic();Mix_FreeMusic(music);music=nullptr;}
         mspMusicPath.clear();
+        musicPaths.clear();
         musicRepeats=0;
+    }
+    template<class Media,class Loader>
+    static Media *pick(const std::vector<std::string> &paths,Loader load,std::string *chosen=nullptr){
+        if(paths.empty())return nullptr;
+        static std::mt19937 random(static_cast<unsigned>(SDL_GetPerformanceCounter()));
+        const size_t start=std::uniform_int_distribution<size_t>(0,paths.size()-1)(random);
+        for(size_t i=0;i<paths.size();++i){
+            const auto &path=paths[(start+i)%paths.size()];
+            if(auto *next=load(path.c_str())){
+                if(chosen)*chosen=path;
+                return next;
+            }
+        }
+        return nullptr;
     }
     void closeIdle(){
         if(opened&&!wave&&!music&&!active()){Mix_SetPostMix(nullptr,nullptr);Mix_CloseAudio();opened=false;}
@@ -57,22 +77,40 @@ void FrameSound::cancel(){
     state->releaseWave();state->releaseMusic();state->closeIdle();
 }
 void FrameSound::reap(){
-    if(state->wave&&!Mix_Playing(0))state->releaseWave();
+    if(state->wave&&!Mix_Playing(0)){
+        if(state->waveRepeats){
+            if(auto *next=State::pick<Mix_Chunk>(state->wavePaths,
+                    [](const char *path){return Mix_LoadWAV(path);})){
+                Mix_VolumeChunk(next,state->wave->volume);
+                Mix_FreeChunk(state->wave);
+                state->wave=next;
+            }
+            if(Mix_PlayChannel(0,state->wave,0)>=0){
+                if(state->waveRepeats>0)--state->waveRepeats;
+            }else state->releaseWave();
+        }else state->releaseWave();
+    }
     if(state->music&&!Mix_PlayingMusic()){
-        if(state->musicRepeats && Mix_PlayMusic(state->music,0)==0){
-            if(state->musicRepeats>0)--state->musicRepeats;
+        if(state->musicRepeats){
+            if(auto *next=State::pick<Mix_Music>(state->musicPaths,Mix_LoadMUS,&state->mspMusicPath)){
+                Mix_FreeMusic(state->music);
+                state->music=next;
+            }
+            if(Mix_PlayMusic(state->music,0)==0){
+                if(state->musicRepeats>0)--state->musicRepeats;
+            }else state->releaseMusic();
         }else state->releaseMusic();
     }
     state->closeIdle();
 }
-bool FrameSound::hasMusicRepeat() const{return state->musicRepeats!=0;}
+bool FrameSound::hasRepeats() const{return state->waveRepeats || state->musicRepeats;}
 
 void FrameSound::stopStream(bool music){
     if(music)state->releaseMusic();
     else state->releaseWave();
     state->closeIdle();
 }
-bool FrameSound::play(const char *path,int volume,int plays,int stream,int priority,int continuation){
+bool FrameSound::play(const char *path,int volume,int plays,int stream,int priority,int continuation,const std::vector<std::string> &alternatives){
     const char *extension=std::strrchr(path,'.');
     bool wave=stream<0?(extension && strcasecmp(extension,".wav")==0):stream==0;
     const int loops=plays<0?-1:plays-1;
@@ -81,12 +119,20 @@ bool FrameSound::play(const char *path,int volume,int plays,int stream,int prior
     if(!wave && stream<0)cancel();
     if(!state->open())return false;
     if(wave){
-        if(priority>=0 && state->wave && Mix_Playing(0) && priority<=state->wavePriority)return true;
+        if(priority>=0 && state->wave && (Mix_Playing(0)||state->waveRepeats) && priority<=state->wavePriority)return true;
         Mix_Chunk *next=Mix_LoadWAV(path);
         if(next){
             state->releaseWave();
             Mix_VolumeChunk(next,gain);
-            if(Mix_PlayChannel(0,next,loops)>=0){state->wave=next;state->wavePriority=priority;return true;}
+            if(Mix_PlayChannel(0,next,alternatives.empty()?loops:0)>=0){
+                state->wave=next;
+                state->wavePriority=priority;
+                if(!alternatives.empty()){
+                    state->wavePaths=alternatives;
+                    state->waveRepeats=loops;
+                }
+                return true;
+            }
             Mix_FreeChunk(next);
         }
     }else{
@@ -94,6 +140,7 @@ bool FrameSound::play(const char *path,int volume,int plays,int stream,int prior
         if(managed && continuation && state->mspMusicPath==path && Mix_PlayingMusic()){
             Mix_VolumeMusic(gain);
             state->musicRepeats=loops;
+            state->musicPaths=alternatives;
             return true;
         }
         Mix_Music *next=Mix_LoadMUS(path);
@@ -104,6 +151,7 @@ bool FrameSound::play(const char *path,int volume,int plays,int stream,int prior
                 state->music=next;
                 if(managed){
                     state->mspMusicPath=path;
+                    state->musicPaths=alternatives;
                     state->musicRepeats=loops;
                 }
                 return true;

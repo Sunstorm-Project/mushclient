@@ -97,10 +97,10 @@ local function media_path(root, filename, class)
     local prefix = candidate:match("^(.*[/\\])") or ""
     local matches = {}
     for name, attributes in pairs(utils.readdir(candidate) or {}) do
-      if not attributes.directory then matches[#matches + 1] = name end
+      if not attributes.directory then matches[#matches + 1] = prefix .. name end
     end
     if #matches > 0 then
-      return prefix .. matches[#matches == 1 and 1 or math.random(#matches)]
+      return matches[#matches == 1 and 1 or math.random(#matches)], #matches > 1 and matches or nil
     end
   end
   if not basename:find("[*?]") then return root .. filename end
@@ -133,8 +133,8 @@ function OnSound(name, line, wildcards)
     if not filename:match("[^/]+%.[^/]+$") then
       filename = filename .. (music and ".mid" or ".wav")
     end
-    local path = media_path(GetVariable("msp_path"), filename, class)
-    if path then Sound(path, volume, plays, music, priority, continuation) end
+    local path, matches = media_path(GetVariable("msp_path"), filename, class)
+    if path then Sound(path, volume, plays, music, priority, continuation, matches) end
   end
   local surrounding = wildcards[1] .. wildcards[5]
   if surrounding ~= "" then

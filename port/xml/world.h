@@ -451,9 +451,9 @@ public:
     long GetSoundStatus(short);
     long StopSound(short);
     long Sound(LPCTSTR);
-    bool PlaySoundFile(CString,int volume=100,int plays=1,int stream=-1,int priority=-1,int continuation=-1);
-    long SoundWithSettings(LPCTSTR,int volume,int plays,int stream,int priority,int continuation);
-    std::function<bool(const CString &,int,int,int,int,int)> onSoundSettings;
+    bool PlaySoundFile(CString,int volume=100,int plays=1,int stream=-1,int priority=-1,int continuation=-1,const std::vector<std::string> &alternatives={});
+    long SoundWithSettings(LPCTSTR,int volume,int plays,int stream,int priority,int continuation,const std::vector<std::string> &alternatives);
+    std::function<bool(const CString &,int,int,int,int,int,const std::vector<std::string> &)> onSoundSettings;
     std::function<void(bool)> onStopSoundStream;
     void CancelSound();
     void GetStyleRGB(CStyle *,COLORREF &,COLORREF &) const;

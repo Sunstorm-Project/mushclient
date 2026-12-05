@@ -1,6 +1,8 @@
 // Frame-owned audio used by world.Sound and trigger sounds.
 #pragma once
 #include <memory>
+#include <string>
+#include <vector>
 #include "buffers.h"
 class FrameSound {
     struct Bank;
@@ -9,11 +11,11 @@ class FrameSound {
 public:
     FrameSound();
     ~FrameSound();
-    bool play(const char *path,int volume=100,int plays=1,int stream=-1,int priority=-1,int continuation=-1);
+    bool play(const char *path,int volume=100,int plays=1,int stream=-1,int priority=-1,int continuation=-1,const std::vector<std::string> &alternatives={});
     void stopStream(bool music);
     void cancel();
     void reap();
-    bool hasMusicRepeat() const;
+    bool hasRepeats() const;
     std::unique_ptr<SoundBuffers> createBank();
     void setFocused(bool);
 };
