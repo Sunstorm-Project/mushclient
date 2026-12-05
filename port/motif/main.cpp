@@ -768,6 +768,9 @@ public:
             unsigned modifiers=state&(ControlMask|ShiftMask|Mod1Mask);
             if(key==XK_Return || key==XK_KP_Enter){a->sendInput();*dispatch=False;return;}
             if(!a->world)return;
+            if((key==XK_Tab || key==XK_ISO_Left_Tab) && modifiers==ShiftMask){
+                a->completeFunction();*dispatch=False;return;
+            }
             if(key==XK_Tab&&modifiers==0){a->world->commandView.OnKeysTab();*dispatch=False;return;}
             if(key==XK_BackSpace&&modifiers==ControlMask){a->world->commandView.OnRepeatLastWord();*dispatch=False;return;}
             // Index zero retains keypad identity even with NumLock disabled.

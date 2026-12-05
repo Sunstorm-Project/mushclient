@@ -15,12 +15,96 @@ static const char *helpAddress(int id){
     }
 }
 
+struct ScriptFunction {const char *name; const char *signature;};
+inline static constexpr ScriptFunction scriptFunctionTable[]={
+#include "script_functions.inc"
+};
+
+void completeFunction(){
+    if(!world || inputToolOpen)return;
+    auto &editor=world->commandView.editor;
+    editor.Read();
+    const CString original=editor.text;
+    CString search=original;
+    int first=editor.first,last=editor.last;
+    const CString word=mushworld::GetSelectedFunction(search,first,last);
+    if(word.IsEmpty())return;
+
+    std::map<string,string> candidates;
+    if(world->m_bTabCompleteFunctions){
+        const bool lua=world->m_ScriptEngine && world->m_ScriptEngine->IsLua();
+        if(lua){
+            for(const auto &name:mushworld::LuaFunctionsSet)candidates.emplace(name,"( )");
+            for(const auto &name:mushworld::LuaTablesSet)candidates.emplace(name,"");
+        }
+        for(const auto &item:scriptFunctionTable)candidates[item.name]=item.signature;
+    }
+    for(const auto &name:world->m_ExtraShiftTabCompleteItems)candidates.emplace(name,"");
+
+    Widget dialog=mapDialog(shell,"completeFunction","Complete Function");
+    Widget fields=XtVaCreateManagedWidget("completion",xmRowColumnWidgetClass,dialog,NULL);
+    Widget filter=mapField(fields,"filter","Filter by function name",word.str());
+    Widget list=XmCreateScrolledList(fields,const_cast<char*>("completionList"),nullptr,0);
+    XtVaSetValues(list,XmNvisibleItemCount,10,XmNselectionPolicy,XmBROWSE_SELECT,NULL);
+    XtManageChild(list);
+    std::vector<decltype(candidates)::const_iterator> matches;
+    std::function<void()> refill=[&]{
+        CString prefix=mapValue(filter);
+        prefix.TrimLeft();prefix.TrimRight();prefix.MakeLower();
+        matches.clear();
+        XmListDeleteAllItems(list);
+        for(auto item=candidates.cbegin();item!=candidates.cend();++item){
+            CString name=item->first.c_str();
+            name.MakeLower();
+            if(name.Left(prefix.GetLength())!=prefix)continue;
+            matches.push_back(item);
+            XmString text=label(item->first);
+            XmListAddItemUnselected(list,text,0);
+            XmStringFree(text);
+        }
+        if(!matches.empty())XmListSelectPos(list,1,False);
+        XtSetSensitive(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),!matches.empty());
+    };
+    XtAddCallback(filter,XmNvalueChangedCallback,[](Widget,XtPointer data,XtPointer){
+        (*static_cast<std::function<void()>*>(data))();
+    },&refill);
+    XtAddCallback(list,XmNdefaultActionCallback,[](Widget,XtPointer data,XtPointer){
+        XtCallCallbacks(static_cast<Widget>(data),XmNokCallback,nullptr);
+    },dialog);
+    styleDialog(dialog,"Complete Function");
+    refill();
+    inputToolOpen=true;
+    const bool accepted=dialogAccepted(dialog,list);
+    int *positions=nullptr,count=0;
+    const bool selected=accepted && XmListGetSelectedPos(list,&positions,&count);
+    const unsigned index=selected?positions[0]-1:matches.size();
+    if(positions)XtFree(reinterpret_cast<char*>(positions));
+    XtDestroyWidget(dialog);
+    inputToolOpen=false;
+
+    if(index>=matches.size())return;
+    editor.Read();
+    if(editor.text!=original)return;
+    const auto &item=*matches[index];
+    string replacement=item.first;
+    int next=last;
+    while(next<original.GetLength() && next-last<30 &&
+          std::isspace(static_cast<unsigned char>(original[next])))++next;
+    const bool addArguments=!item.second.empty() &&
+        (next==original.GetLength() || original[next]!='(' || next-last==30);
+    if(addArguments)replacement+=" "+item.second;
+    editor.SetSel(first,last);
+    editor.ReplaceSel(replacement.c_str());
+    if(addArguments){
+        const int caret=first+item.first.size()+2;
+        editor.SetSel(caret,caret);
+    }
+    XmProcessTraversal(input,XmTRAVERSE_CURRENT);
+}
+
 void scriptFunctions(){
     if(inputToolOpen)return;
-    struct Entry {const char *name; const char *signature;};
-    static constexpr Entry functions[]={
-#include "script_functions.inc"
-    };
+    using Entry=ScriptFunction;
     Widget dialog=mapDialog(shell,"scriptFunctions","Functions List");
     Widget box=XtVaCreateManagedWidget("functions",xmRowColumnWidgetClass,dialog,NULL);
     Widget filter=mapField(box,"filter","Filter by function name","");
@@ -45,7 +129,7 @@ void scriptFunctions(){
         query.MakeLower();
         shown.clear();
         XmListDeleteAllItems(list);
-        for(const auto &item:functions){
+        for(const auto &item:scriptFunctionTable){
             CString name=item.name;
             name.MakeLower();
             if(!query.IsEmpty() && name.Find(query)<0)continue;

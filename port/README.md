@@ -566,7 +566,7 @@ the original sequential/partial recall routines. The original command/history
 Lua wrappers and plugin command-changed notifications share the actual Motif
 text widget. The edit boundary converts Motif locale-character positions to
 original string byte offsets and preserves the active caret for reverse
-selections. Input wrapping/layout and function-name completion remain pending. Original macro send/replace/insert and keypad execution are connected as described below.
+selections. Shift+Tab completes original function names, Lua table entries, and words added through ShiftTabCompleteItem. Original macro send/replace/insert and keypad execution are connected as described below.
 
 Macro and keypad execution reuse the original `SendMacro`, `OnMacroCommand`
 and `OnKeypadCommand` bodies. This retains macro send/replace/insert modes,
@@ -596,7 +596,7 @@ Ctrl+Backspace and the Recall Last Word menu action use original
 `OnRepeatLastWord`, preserving the preference between last-word recall and
 word deletion. `completion-fixture.mcl` and its Lua plugin exercise defaults,
 output-buffer matching, plugin transformation and native deletion. Dynamic
-accelerators, function-name completion and the remaining editing UI are pending.
+accelerators and the remaining editing UI are pending.
 All fourteen core suites passed on Solaris 7 SPARC QEMU. The CDE runtime
 fixture verified default and actual-output matches, plugin transformation,
 repeated Ctrl+Backspace deletion and change notifications on the real Motif
@@ -724,8 +724,7 @@ serialized; opening a world never overwrites it or discards unported sections.
 
 Next original components to connect:
 
-* Remaining command-view behavior: dynamic accelerators, function completion,
-  input layout and full editing behavior.
+* Remaining command-view behavior: dynamic accelerators, input layout and full editing behavior.
 * Complete original display/receive processing, reflow, selection,
   search, output-font handling and trigger integration around the now-active
   original ANSI/line/style model.

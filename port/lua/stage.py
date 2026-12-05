@@ -115,7 +115,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'ImportXML', 'ExportXML', 'GetEntity', 'SetEntity', 'GetXMLEntity',
          'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
-         'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
+         'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'ShiftTabCompleteItem', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
 wrappers = []
 entries = []
 for name in names:
@@ -274,6 +274,14 @@ question = '::UMessageBox (strText, MB_YESNO | MB_ICONQUESTION) == IDYES'
 assert reload.count(question) == 1
 reload = reload.replace(question, 'ConfirmScriptReload (strText)')
 sandbox = span('scripting/lua_scripting.cpp', '  // this is so useful I am adding it in (see check.lua)', '  } // end of OpenLuaDelayed')
+completion_word=span('scripting/functionlist.cpp','CString GetSelectedFunction (','void ShowFunctionslist (')
+completion_word=re.sub(r'(isalnum|isspace) \(strWindowContents \[([^\]]+)\]\)',
+                       r'\1 (static_cast<unsigned char>(strWindowContents [\2]))',completion_word)
+completion_lua=span('scripting/lua_scripting.cpp','static void BuildOneLuaFunction (','// sigh - luacom_open')
+completion_catalogue=(
+    '\nset<string> LuaFunctionsSet,LuaTablesSet;\n'+completion_lua+
+    '\nvoid InitializeLuaCompletion(lua_State *L) {\n'
+    'if(LuaFunctionsSet.empty()){BuildLuaFunctions(L);BuildLuaTables(L);}\n}\n')
 (out / 'lua_lifecycle_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n#define CMUSHclientDoc WorldOptions\n' + create + reload +
     span('doc.cpp', 'void CMUSHclientDoc::OnGameReloadScriptFile()', 'void CMUSHclientDoc::OnUpdateGameReloadScriptFile(') +
@@ -281,4 +289,4 @@ sandbox = span('scripting/lua_scripting.cpp', '  // this is so useful I am addin
     '\nvoid InitializeLuaEnvironment(CScriptEngine &engine) {\n'
     'lua_State *L=engine.L;WorldOptions *m_pDoc=engine.m_pDoc;\n'
     'auto ParseLua=[&](const CString &code,const CString &what){return engine.ParseLua(code,what);};\n' +
-    sandbox + '\n}\n}\n')
+    sandbox + '\n}\n' + completion_word + completion_catalogue + '}\n')

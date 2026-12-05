@@ -527,6 +527,9 @@ public:
     CString PushCommand();CString GetCommand();CString PasteCommand(LPCTSTR);
     void SelectCommand();void DeleteCommandHistory();long SetCommand(LPCTSTR);
     long SetCommandSelection(long,long);
+    set<string> m_ExtraShiftTabCompleteItems;
+    bool m_bTabCompleteFunctions=true;
+    long ShiftTabCompleteItem(LPCTSTR);
     std::function<long(short)> onCommandWindowHeight;
     long SetCommandWindowHeight(short height){
         return height<0 || !onCommandWindowHeight?eBadParameter:onCommandWindowHeight(height);

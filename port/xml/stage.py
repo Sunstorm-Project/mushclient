@@ -360,6 +360,11 @@ status=read('sendvw.h');status=status[status.index('enum  {'):status.index('clas
 command_methods=between('scripting/methods/methods_commands.cpp','VARIANT CMUSHclientDoc::GetCommandList(', 'long CMUSHclientDoc::Execute(')
 command_methods+=between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::SetCommandSelection(', '}  // end of CMUSHclientDoc::SetCommandSelection')+'}  // end of CMUSHclientDoc::SetCommandSelection\n'
 command_methods+=between('scripting/methods/methods_sending.cpp','void CMUSHclientDoc::AddToCommandHistory (','long CMUSHclientDoc::LogSend(')
+completion_name=between('mxp/mxputils.cpp','bool IsValidName (','  // finds an action')
+completion_name=completion_name.replace('isalpha (*p)', 'isalpha (static_cast<unsigned char>(*p))')
+completion_name=completion_name.replace('isalnum (*p)', 'isalnum (static_cast<unsigned char>(*p))')
+command_methods+='\nstatic '+completion_name
+command_methods+=between('scripting/methods/methods_commands.cpp','long CMUSHclientDoc::ShiftTabCompleteItem(', 'long CMUSHclientDoc::SetCommandSelection(')
 view_start=r'for\(POSITION pos = GetFirstViewPosition\(\); pos != NULL; \)\s*\{.*?CSendView\* pmyView = \(CSendView\*\)pView;'
 command_methods,count=re.subn(view_start,'for (NativeCommandView *pmyView=&commandView; pmyView; pmyView=nullptr) {',command_methods,flags=re.S)
 assert count==9,count
