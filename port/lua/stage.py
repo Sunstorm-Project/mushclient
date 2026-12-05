@@ -21,8 +21,8 @@ extern "C" {
 }
 ''' + body + '\n')
 
-def span(filename, start, end):
-    text = (root / filename).read_text()
+def span(filename, start, end, encoding="utf-8"):
+    text = (root / filename).read_text(encoding=encoding)
     assert text.count(start) == 1, (filename, start)
     a = text.index(start)
     b = text.index(end, a)
@@ -61,7 +61,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'Bookmark','GetLineCount','GetLineInfo','GetStyleInfo','GetRecentLines','GetLinesInBufferCount','AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','GetMappingString',
          'DeleteLastMapItem','DeleteAllMapItems','EnableMapping','GetMapping','SetMapping',
          'Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
-    'Accelerator', 'AcceleratorTo', 'AcceleratorList',
+    'Accelerator', 'AcceleratorTo', 'AcceleratorList', 'EditDistance', 'Metaphone',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
          'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',
@@ -305,6 +305,28 @@ progress=progress.replace(progress_new,'''  const char *title=luaL_optstring(L,1
   }
   if(!*ud)return lua_error(L);
 ''')
+# Original dictionary matching algorithms and Lua wrappers. Truncate the
+# native owned strings rather than emulating CString's embedded terminators.
+phonetic=(root/'dmetaph.cpp').read_text().replace('#include "stdafx.h"','')
+phonetic=phonetic.replace('char*   test;', 'const char* test;').replace('va_arg(sstrings, char*)', 'va_arg(sstrings, const char*)')
+phonetic=phonetic.replace(r"metaph.SetAt(maxlength,'\0');", "metaph = metaph.Left(maxlength);")
+phonetic=phonetic.replace(r"metaph2.SetAt(maxlength,'\0');", "metaph2 = metaph2.Left(maxlength);")
+distance=span('Utilities.cpp','int EditDistance (const std::string source','}   // end of edit_distance')+'}\n'
+distance=distance.replace('minimum<int>', 'std::min<std::size_t>')
+distance=re.sub(r'(?<!::)\bmin\(', 'std::min(',distance)
+spell_methods=span('scripting/methods/methods_spellchecker.cpp','BSTR CMUSHclientDoc::Metaphone(',
+                   '}   // end of CMUSHclientDoc::EditDistance')+'}\n'
+spell_methods=spell_methods.replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::')
+spell_methods=spell_methods.replace('strResult.AllocSysString()','strResult').replace('::EditDistance (Source, Target)','mushworld::EditDistance (Source, Target)')
+spell_utils=span('scripting/lua_utils.cpp','static int metaphone (','  }  // end of metaphone',encoding='latin-1')+'}\n'
+spell_utils+=span('scripting/lua_utils.cpp','static int edit_distance (','}   // end of edit_distance',encoding='latin-1')+'}\n'
+spell_utils+='''
+int RegisterSpellUtilities(lua_State *L){
+    static const luaL_Reg methods[]={{"edit_distance",edit_distance},{"metaphone",metaphone},{nullptr,nullptr}};
+    luaL_register(L,"utils",methods);
+    return 1;
+}
+'''
 (out / 'lua_lifecycle_original.cpp').write_text(
     '#include "engine.h"\nnamespace mushworld {\n#define CMUSHclientDoc WorldOptions\n' + create + reload +
     span('doc.cpp', 'void CMUSHclientDoc::OnGameReloadScriptFile()', 'void CMUSHclientDoc::OnUpdateGameReloadScriptFile(') +
@@ -312,4 +334,5 @@ progress=progress.replace(progress_new,'''  const char *title=luaL_optstring(L,1
     '\nvoid InitializeLuaEnvironment(CScriptEngine &engine) {\n'
     'lua_State *L=engine.L;WorldOptions *m_pDoc=engine.m_pDoc;\n'
     'auto ParseLua=[&](const CString &code,const CString &what){return engine.ParseLua(code,what);};\n' +
-    sandbox + '\n}\n' + completion_word + completion_catalogue + progress + '}\n')
+    sandbox + '\n}\n' + completion_word + completion_catalogue + progress +
+    phonetic + '\n' + distance + spell_methods + spell_utils + '}\n')

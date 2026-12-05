@@ -25,6 +25,7 @@ bool CScriptEngine::CreateScriptEngine() {
     CallLuaCFunction(L,luaopen_rex);
     CallLuaCFunction(L,luaopen_bits);
     CallLuaCFunction(L,luaopen_compress);
+    CallLuaCFunction(L,RegisterSpellUtilities);
     CallLuaCFunction(L,luaopen_bc);
     CallLuaCFunction(L,luaopen_lsqlite3);
     CallLuaCFunction(L,luaopen_lpeg);

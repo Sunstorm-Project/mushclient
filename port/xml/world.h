@@ -531,6 +531,8 @@ public:
     set<string> m_ExtraShiftTabCompleteItems;
     bool m_bTabCompleteFunctions=true;
     long ShiftTabCompleteItem(LPCTSTR);
+    long EditDistance(LPCTSTR,LPCTSTR);
+    CString Metaphone(LPCTSTR,short);
     long Accelerator(LPCTSTR,LPCTSTR);
     long AcceleratorTo(LPCTSTR,LPCTSTR,short);
     NativeStringVariant AcceleratorList();
