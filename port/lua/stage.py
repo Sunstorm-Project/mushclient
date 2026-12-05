@@ -120,11 +120,13 @@ for name in names:
             '  if(lua_gettop(L)>1){\n'
             '    const char *filename=my_checkstring(L,1);\n'
             '    const auto volume=my_optnumber(L,2,100), plays=my_optnumber(L,3,1), priority=my_optnumber(L,5,-1);\n'
+            '    const auto continuation=my_optnumber(L,6,-1);\n'
             '    const bool valid=volume>=0 && volume<=100 && plays>=-1 && plays<=2147483647.0 && '
             'volume==int(volume) && plays==int(plays) && '
-            'priority>=-1 && priority<=100 && priority==int(priority);\n'
+            'priority>=-1 && priority<=100 && priority==int(priority) && '
+            '(continuation==-1 || continuation==0 || continuation==1);\n'
             '    lua_pushnumber(L,valid?pDoc->SoundWithSettings(filename,int(volume),int(plays),'
-            'lua_toboolean(L,4)?1:0,int(priority)):eBadParameter);\n'
+            'lua_toboolean(L,4)?1:0,int(priority),int(continuation)):eBadParameter);\n'
             '    return 1;\n  }\n  lua_pushnumber (L, pDoc->Sound (')
     if name in ('GetLineInfo','GetStyleInfo'):
         wrapper=wrapper.replace('pDoc->m_LineList.GetCount ()','pDoc->GetLinesInBufferCount ()').replace('pDoc->m_LineList.GetAt (pDoc->GetLinePosition (iLine - 1))','pDoc->GetOutputLine(iLine)')

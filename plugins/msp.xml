@@ -119,12 +119,13 @@ function OnSound(name, line, wildcards)
     Sound("", 100, 1, music)
   elseif valid then
     local class
-    local volume, plays, priority = 100, 1, 50
+    local volume, plays, priority, continuation = 100, 1, 50, 1
     for option in (wildcards[4] or ""):gmatch("%S+") do
       local group = option:match("^T=([%w_-]+)$")
       if group then class = group:lower() end
-      local key, value = option:match("^([VLP])=(-?%d+)$")
+      local key, value = option:match("^([VLPC])=(-?%d+)$")
       local number = tonumber(value)
+      if key == "C" and (number == 0 or number == 1) then continuation = number end
       if key == "P" and number >= 0 and number <= 100 then priority = number end
       if key == "V" and number >= 0 and number <= 100 then volume = number end
       if key == "L" and (number == -1 or (number >= 1 and number <= 2147483647)) then plays = number end
@@ -133,7 +134,7 @@ function OnSound(name, line, wildcards)
       filename = filename .. (music and ".mid" or ".wav")
     end
     local path = media_path(GetVariable("msp_path"), filename, class)
-    if path then Sound(path, volume, plays, music, priority) end
+    if path then Sound(path, volume, plays, music, priority, continuation) end
   end
   local surrounding = wildcards[1] .. wildcards[5]
   if surrounding ~= "" then

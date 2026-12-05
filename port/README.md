@@ -670,8 +670,10 @@ to select the media directory. The plugin accepts Telnet WILL MSP when
 enabled. It supports V (volume), L (play count), P (effect priority), and independent Off commands
 for sound effects and music. T (class) looks in a lowercase class directory
 for an unqualified filename before falling back to the media root. Filename
-wildcards select a matching local file once per request. C (continuation),
-U (download URL), and per-repeat wildcard selection are unimplemented.
+wildcards select a matching local file once per request. C=1 keeps the same
+music playing while applying the new volume and repeat count. C=0 restarts
+it. MSP repeats are scheduled after each play finishes. U (download URL)
+and per-repeat wildcard selection are unimplemented.
 
 World Save is not exposed until all original document sections are loaded and
 serialized; opening a world never overwrites it or discards unported sections.

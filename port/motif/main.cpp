@@ -172,8 +172,25 @@ void prompt(Widget parent,const string &title,const string &initial,std::functio
 std::vector<pid_t> browserChildren;
 struct DisplaySpan {string text;COLORREF fg=RGB(192,192,192),bg=RGB(0,0,0);unsigned short flags=0;};
 class Client;
+struct MusicRepeatWatch {
+    XtIntervalId timer=0;
+    XtAppContext context=nullptr;
+    FrameSound *sound=nullptr;
+    ~MusicRepeatWatch(){if(timer)XtRemoveTimeOut(timer);}
+    void schedule(XtAppContext loop,FrameSound &player){
+        if(timer || !player.hasMusicRepeat())return;
+        context=loop;sound=&player;
+        timer=XtAppAddTimeOut(context,25,[](XtPointer data,XtIntervalId*){
+            auto *watch=static_cast<MusicRepeatWatch*>(data);
+            watch->timer=0;
+            watch->sound->reap();
+            watch->schedule(watch->context,*watch->sound);
+        },this);
+    }
+};
 struct WorldWindows {
     FrameSound sound;
+    MusicRepeatWatch musicWatch;
     std::vector<std::unique_ptr<Client>> clients;
     ~WorldWindows();
     Client &create();
@@ -200,6 +217,7 @@ public:
     WorldWindows *windows;
     std::unique_ptr<FrameSound> standaloneSound;
     FrameSound &frameSound;
+    MusicRepeatWatch standaloneMusicWatch;
     explicit Client(WorldWindows *group=nullptr):windows(group),
         standaloneSound(group?nullptr:new FrameSound),frameSound(group?group->sound:*standaloneSound){}
     MiniPointer miniPointer;
@@ -726,9 +744,11 @@ public:
             CString path=filename;path.Replace("\\","/");
             return frameSound.play(path);
         };
-        d.onSoundSettings=[this](const CString &filename,int volume,int plays,int stream,int priority){
+        d.onSoundSettings=[this](const CString &filename,int volume,int plays,int stream,int priority,int continuation){
             CString path=filename;path.Replace("\\","/");
-            return frameSound.play(path,volume,plays,stream,priority);
+            const bool played=frameSound.play(path,volume,plays,stream,priority,continuation);
+            if(played)(windows?windows->musicWatch:standaloneMusicWatch).schedule(context,frameSound);
+            return played;
         };
         d.onStopSoundStream=[this](bool music){frameSound.stopStream(music);};
         d.onCancelSound=[this]{frameSound.cancel();};

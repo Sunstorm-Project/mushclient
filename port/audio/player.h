@@ -9,10 +9,11 @@ class FrameSound {
 public:
     FrameSound();
     ~FrameSound();
-    bool play(const char *path,int volume=100,int plays=1,int stream=-1,int priority=-1);
+    bool play(const char *path,int volume=100,int plays=1,int stream=-1,int priority=-1,int continuation=-1);
     void stopStream(bool music);
     void cancel();
     void reap();
+    bool hasMusicRepeat() const;
     std::unique_ptr<SoundBuffers> createBank();
     void setFocused(bool);
 };

@@ -352,18 +352,18 @@ chunks.append(xml_api)
 sound=between('scripting/methods/methods_sounds.cpp','long CMUSHclientDoc::Sound(','// start playing sound')
 sound+=between('doc.cpp','bool CMUSHclientDoc::PlaySoundFile (','void CMUSHclientDoc::OnDisplayStopsoundplaying()')
 assert sound.count('return Frame.PlaySoundFile (strSound);')==1
-sound=sound.replace('PlaySoundFile (CString strSound)', 'PlaySoundFile (CString strSound,int volume,int plays,int stream,int priority)')
+sound=sound.replace('PlaySoundFile (CString strSound)', 'PlaySoundFile (CString strSound,int volume,int plays,int stream,int priority,int continuation)')
 sound=sound.replace('return Frame.PlaySoundFile (strSound);',
-    'if(stream>=0 && onSoundSettings)return onSoundSettings(strSound,volume,plays,stream,priority);\n  return onSound && onSound(strSound);')
+    'if(stream>=0 && onSoundSettings)return onSoundSettings(strSound,volume,plays,stream,priority,continuation);\n  return onSound && onSound(strSound);')
 sound += """
-long WorldOptions::SoundWithSettings(LPCTSTR filename,int volume,int plays,int stream,int priority){
+long WorldOptions::SoundWithSettings(LPCTSTR filename,int volume,int plays,int stream,int priority,int continuation){
     if(volume<0 || volume>100 || (plays<1 && plays!=-1) || stream<0 || stream>1)return eBadParameter;
     if(!*filename){
         if(!onStopSoundStream)return eCannotPlaySound;
         onStopSoundStream(stream==1);
         return eOK;
     }
-    return PlaySoundFile(filename,volume,plays,stream,priority)?eOK:eCannotPlaySound;
+    return PlaySoundFile(filename,volume,plays,stream,priority,continuation)?eOK:eCannotPlaySound;
 }
 """
 assert sound.count('Frame.CancelSound ();')==1 and sound.count('StopSound (0);')==1

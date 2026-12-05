@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <string>
 #include <vector>
 #include <strings.h>
 
@@ -20,6 +21,8 @@ struct FrameSound::State {
     Mix_Chunk *wave=nullptr;
     int wavePriority=-1;
     Mix_Music *music=nullptr;
+    std::string mspMusicPath;
+    int musicRepeats=0;
     bool open(){
         if(opened)return true;
         if(!initialized){
@@ -35,6 +38,8 @@ struct FrameSound::State {
     }
     void releaseMusic(){
         if(music){Mix_HaltMusic();Mix_FreeMusic(music);music=nullptr;}
+        mspMusicPath.clear();
+        musicRepeats=0;
     }
     void closeIdle(){
         if(opened&&!wave&&!music&&!active()){Mix_SetPostMix(nullptr,nullptr);Mix_CloseAudio();opened=false;}
@@ -53,15 +58,21 @@ void FrameSound::cancel(){
 }
 void FrameSound::reap(){
     if(state->wave&&!Mix_Playing(0))state->releaseWave();
-    if(state->music&&!Mix_PlayingMusic())state->releaseMusic();
+    if(state->music&&!Mix_PlayingMusic()){
+        if(state->musicRepeats && Mix_PlayMusic(state->music,0)==0){
+            if(state->musicRepeats>0)--state->musicRepeats;
+        }else state->releaseMusic();
+    }
     state->closeIdle();
 }
+bool FrameSound::hasMusicRepeat() const{return state->musicRepeats!=0;}
+
 void FrameSound::stopStream(bool music){
     if(music)state->releaseMusic();
     else state->releaseWave();
     state->closeIdle();
 }
-bool FrameSound::play(const char *path,int volume,int plays,int stream,int priority){
+bool FrameSound::play(const char *path,int volume,int plays,int stream,int priority,int continuation){
     const char *extension=std::strrchr(path,'.');
     bool wave=stream<0?(extension && strcasecmp(extension,".wav")==0):stream==0;
     const int loops=plays<0?-1:plays-1;
@@ -79,11 +90,24 @@ bool FrameSound::play(const char *path,int volume,int plays,int stream,int prior
             Mix_FreeChunk(next);
         }
     }else{
+        const bool managed=stream==1 && continuation>=0;
+        if(managed && continuation && state->mspMusicPath==path && Mix_PlayingMusic()){
+            Mix_VolumeMusic(gain);
+            state->musicRepeats=loops;
+            return true;
+        }
         Mix_Music *next=Mix_LoadMUS(path);
         if(next){
             state->releaseMusic();
             Mix_VolumeMusic(gain);
-            if(Mix_PlayMusic(next,loops)==0){state->music=next;return true;}
+            if(Mix_PlayMusic(next,managed?0:loops)==0){
+                state->music=next;
+                if(managed){
+                    state->mspMusicPath=path;
+                    state->musicRepeats=loops;
+                }
+                return true;
+            }
             Mix_FreeMusic(next);
         }
     }
