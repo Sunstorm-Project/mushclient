@@ -100,3 +100,62 @@ void logSession() {
     if(telnet&&telnet->m_pCurrentLine)history.AddTail(telnet->m_pCurrentLine);
     doc.WriteSessionHeader(history,capture,appendFile,writeName,preamble);
 }
+
+void loggingSettings(){
+    if(!world)return;
+    Widget dialog=mapDialog(shell,"loggingSettings","World Logging");
+    Widget columns=XtVaCreateManagedWidget("loggingPage",xmRowColumnWidgetClass,dialog,
+        XmNorientation,XmHORIZONTAL,XmNspacing,16,NULL);
+    Widget general=XtVaCreateManagedWidget("general",xmRowColumnWidgetClass,columns,NULL);
+    Widget templates=XtVaCreateManagedWidget("templates",xmRowColumnWidgetClass,columns,NULL);
+
+    struct Toggle { const char *key; const char *label; Widget field; };
+    Toggle toggles[]={
+        {"log_output","Log output",nullptr},
+        {"log_input","Log commands",nullptr},
+        {"log_notes","Log notes",nullptr},
+        {"write_world_name_to_log","Write world name to log file",nullptr},
+        {"log_raw","Log raw network data",nullptr},
+        {"log_html","Use HTML",nullptr},
+        {"log_in_colour","Include colours in HTML",nullptr},
+    };
+    for(auto &toggle:toggles)
+        toggle.field=mapToggle(general,toggle.key,toggle.label,world->GetOption(toggle.key)!=0);
+
+    struct Text { const char *key; const char *label; int rows; Widget parent; Widget field; };
+    Text fields[]={
+        {"auto_log_file_name","Automatic log filename",1,general,nullptr},
+        {"log_file_preamble","File preamble",3,general,nullptr},
+        {"log_file_postamble","File postamble",3,general,nullptr},
+        {"log_line_preamble_output","Output prefix",1,templates,nullptr},
+        {"log_line_postamble_output","Output suffix",1,templates,nullptr},
+        {"log_line_preamble_input","Command prefix",1,templates,nullptr},
+        {"log_line_postamble_input","Command suffix",1,templates,nullptr},
+        {"log_line_preamble_notes","Note prefix",1,templates,nullptr},
+        {"log_line_postamble_notes","Note suffix",1,templates,nullptr},
+    };
+    for(auto &field:fields){
+        CString value=world->GetAlphaOptionItem(world->GetAlphaOptionIndex(field.key));
+        if(field.rows>1)value.Replace("\r\n","\n");
+        field.field=mapField(field.parent,
+            field.key,field.label,value.str(),field.rows);
+        XtVaSetValues(field.field,XmNcolumns,32,NULL);
+    }
+
+    styleDialog(dialog,"World Logging");
+    if(dialogAccepted(dialog)){
+        for(const auto &toggle:toggles)
+            world->SetOption(toggle.key,XmToggleButtonGetState(toggle.field));
+        for(const auto &field:fields){
+            CString value=mapValue(field.field);
+            if(field.rows>1){
+                CString previous=world->GetAlphaOptionItem(world->GetAlphaOptionIndex(field.key));
+                previous.Replace("\r\n","\n");
+                if(value==previous)continue;
+                value.Replace("\n","\r\n");
+            }
+            world->SetAlphaOption(field.key,value);
+        }
+    }
+    XtDestroyWidget(dialog);
+}

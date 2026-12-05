@@ -561,6 +561,10 @@ To check automatic logging with the same loopback peer, open
 marker directory to the absolute path of `markers` under the launch directory.
 The plugin checks the open log and its header during the connect callback.
 
+Game > Configure > Logging edits the world's automatic log filename,
+content and format flags, and the file and line templates used by the
+original logger. These settings are saved with the world.
+
 For the manual dialog, open `port/tests/session-dialog.mcl` in a fresh working
 directory without connecting. Select File > Log Session and accept the line count
 and suggested `session.txt`. Select Log Session again and confirm close. The
