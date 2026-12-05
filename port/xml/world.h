@@ -663,6 +663,7 @@ CString TFormat(const char *,...);
 CString ColourToName(COLORREF);
 void SetDefaultAnsiColours(COLORREF *,COLORREF *);
 void SetDefaultCustomColours(COLORREF *,COLORREF *);
+CString QuoteForumCodes(const CString &,int &);
 CString FixHTMLString(CString);
 CString FixHTMLMultilineString(CString);
 using ::Replace;

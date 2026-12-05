@@ -496,7 +496,10 @@ WorldOptions::WorldOptions() {
 }
 '''
 (out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
-extra=['',
+quote=between('Utilities.cpp','CString QuoteForumCodes(const CString & strText)',
+    '  if (::UMessageBox (TFormat ("Clipboard converted for use with the Forum')
+quote=quote.replace('const CString & strText)','const CString & strText, int & iChanges)').replace('int iChanges = 0;','iChanges = 0;')
+extra=['',quote+'  return strNewText;\n}\n',
        between('Utilities.cpp','static char base64code[64]','// takes a base64 character'),
        between('Utilities.cpp','// to wrap at column 76','CString ColourToName ('),
        between('Utilities.cpp','CString ColourToName (','CString GetGUID ('),

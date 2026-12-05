@@ -11,6 +11,7 @@
 #include <Xm/PanedW.h>
 #include <Xm/DrawingA.h>
 #include <Xm/ScrollBar.h>
+#include <Xm/Scale.h>
 #include <Xm/Text.h>
 #include <Xm/TextF.h>
 #include <Xm/Label.h>
@@ -50,6 +51,7 @@
 #include "../telnet/doc.h"
 #include "../xml/world.h"
 #include "../lua/engine.h"
+#include "Color.h"
 
 #include "../solaris/startup.h"
 #include "../audio/player.h"
@@ -1172,6 +1174,7 @@ public:
     #include "script-immediate.inc"
     #include "command-history.inc"
     #include "input-tools.inc"
+    #include "edit-tools.inc"
     void updateWorldTitleAndAddress(){
         address=world->m_server.IsEmpty()||world->m_server=="0.0.0.0"||world->m_port<=0?"":world->m_server.str()+":"+std::to_string(world->m_port);string title=world->m_mush_name.str()+" - MUSHclient";XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
     }
@@ -1704,7 +1707,8 @@ public:
             case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
                 enabled=windows?windows->canCloseNotepads():!notepads.empty();break;
             case ID_EDIT_UNDO:enabled=world&&world->commandView.editor.CanUndo();break;
-            case ID_INPUT_KEYNAME:enabled=true;break;
+            case ID_EDIT_COLOURPICKER:case ID_EDIT_GENERATEUNIQUEID:case ID_INPUT_KEYNAME:enabled=true;break;
+            case ID_EDIT_CONVERTCLIPBOARDFORUMCODES:enabled=canPaste();break;
             case ID_INPUT_GLOBALCHANGE:enabled=world&&input&&XmTextGetLastPosition(input)>0;break;
             case ID_DISPLAY_MULTILINETRIGGER:case ID_GAME_TRACE:case ID_EDIT_DEBUGINCOMINGPACKETS:enabled=bool(world);break;
             case ID_GAME_IMMEDIATE:enabled=world && world->m_ScriptEngine && !immediateOpen;break;
@@ -2098,6 +2102,9 @@ public:
             else closeAllNotepads();
             break;
         case ID_EDIT_UNDO:if(world)world->commandView.editor.Undo();break;
+        case ID_EDIT_COLOURPICKER:colourPicker();break;
+        case ID_EDIT_GENERATEUNIQUEID:uniqueIdDialog();break;
+        case ID_EDIT_CONVERTCLIPBOARDFORUMCODES:convertClipboardForumCodes();break;
         case ID_INPUT_GLOBALCHANGE:globalChange();break;
         case ID_INPUT_KEYNAME:keyNameDialog();break;
         case ID_GAME_COMMANDHISTORY:commandHistory();break;
