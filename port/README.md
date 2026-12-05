@@ -402,6 +402,10 @@ The File menu keeps the ten most recently opened or saved world files in
 the preferences database. Choosing one reopens it through the same lookup
 used by File > Open.
 
+Edit > Notepad opens the current world's notepad and can seed it with the
+command selection or selected output. Flip to Notepad reuses it. The
+notepad can save UTF-8 text and copy a selection back to the command line.
+
 The native client can open `.mcl` worlds through File/Open or a positional world
 filename, import original world settings plus alias/trigger definitions, and
 connect through the native POSIX socket transport. Loaded NAWS/window-width settings
