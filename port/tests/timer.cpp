@@ -28,6 +28,16 @@ int main(int argc,char **argv){
  "</timers></muclient>";
  load(world,argv[1],fixture);
  require(world.GetTimerMap().GetCount()==5,"all timer definitions loaded");
+ {
+  const char duplicate[]="<muclient><timers><timer name='every' second='2'><send>duplicate</send></timer></timers></muclient>";
+  {std::ofstream out(argv[1]);out<<duplicate;}
+  CFile file(argv[1],CFile::modeRead);CXMLparser parser;parser.BuildStructure(&file);
+  world.Load_Timers_XML(*FindNode(parser.m_xmlRoot,"muclient"),0,0);
+  require(world.errors.size()==1&&world.errors.front().find("Duplicate timer label \"every\"")!=std::string::npos,
+          "duplicate timer diagnostic includes the label");
+  require(world.GetTimerMap().GetCount()==5,"duplicate label leaves timer map unchanged");
+  world.errors.clear();
+ }
  CTimer *periodic=find(world,"every");require(periodic->iEveryMinute==1&&std::fabs(periodic->fOffsetSecond-0.25)<1e-9,"fractional offset import");
  CArchive saved;world.Save_Timers_XML(saved);WorldOptions roundtrip;load(roundtrip,argv[1],"<muclient>"+saved.str()+"</muclient>");
  require(*find(roundtrip,"every")==*periodic&&*find(roundtrip,"daily")==*find(world,"daily"),"original timer serialization roundtrip");

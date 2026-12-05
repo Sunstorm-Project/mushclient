@@ -1796,7 +1796,7 @@ CString strTimerName,
         delete timer_check;
       else
         ThrowErrorException ("Duplicate timer label \"%s\" ", 
-                             strTimerName);
+                             (LPCTSTR) strTimerName);
       } // end of duplciate
 
     // remember if this was from an include
