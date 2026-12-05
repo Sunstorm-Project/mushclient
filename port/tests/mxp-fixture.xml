@@ -1,5 +1,5 @@
 <muclient><plugin name="MXP_Acceptance" language="Lua" id="bb0011223344556677889900"/>
-<triggers><trigger name="incoming" match="Seen: *" enabled="y" script="received"/><trigger name="map" match="inspect mapper" enabled="y" script="inspect_map"/></triggers>
+<triggers><trigger name="send_style" match="Inspect torch" enabled="y" script="inspect_send"/><trigger name="incoming" match="Seen: *" enabled="y" script="received"/><trigger name="map" match="inspect mapper" enabled="y" script="inspect_map"/></triggers>
 <script><![CDATA[
 local started,entity=false,''
 function OnPluginMXPstart() started=true end
@@ -56,6 +56,19 @@ function received(name,line,wildcards,styles)
   end
   assert(torch and exclamation)
   Send('mxp-trigger-ok')
+end
+function inspect_send()
+  local last = GetLinesInBufferCount()
+  for row = last, math.max(1, last - 3), -1 do
+    for _,run in ipairs(GetStyleInfo(row) or {}) do
+      if run.text == "Inspect torch" and run.actiontype == 1 then
+        assert(run.action == "look at torch" and run.hint == "Inspect the torch")
+        SendNoEcho("mxp-send-style-ok")
+        return
+      end
+    end
+  end
+  error("Missing MXP SEND style")
 end
 function OnPluginMXPstop() assert(started);Send('mxp-stop-ok') end
 ]]></script></muclient>

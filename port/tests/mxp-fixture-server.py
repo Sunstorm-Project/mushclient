@@ -43,18 +43,20 @@ def main():
             peer.sendall(b"<version>\x1b[1z<support COLOR.fore 'color.*' send unknown>"
                          b"<version><support>")
             expect(stream.readline(),
-                   b"\x1b[1z<SUPPORTS +COLOR.fore +color.fore +color.back -send -unknown >\r\n")
+                   b"\x1b[1z<SUPPORTS +COLOR.fore +color.fore +color.back +send -unknown >\r\n")
             expect(stream.readline(),
                    b'\x1b[1z<VERSION MXP="0.5" CLIENT=MUSHclient VERSION="5.07" REGISTERED=YES>\r\n')
             complete = stream.readline()
             if not complete.startswith(b"\x1b[1z<SUPPORTS ") or not complete.endswith(b" >\r\n"):
                 raise ValueError(f"Invalid full SUPPORT reply: {complete!r}")
             capabilities = set(complete[len(b"\x1b[1z<SUPPORTS "):-4].split())
-            if not {b"+bold", b"+color.back", b"+mxp.off", b"+version"} <= capabilities:
+            if not {b"+bold", b"+color.back", b"+mxp.off", b"+version", b"+send"} <= capabilities:
                 raise ValueError(f"Incomplete advertised capabilities: {complete!r}")
-            if capabilities.intersection({b"+send", b"+strike", b"+image"}):
+            if capabilities.intersection({b"+strike", b"+image"}):
                 raise ValueError(f"Unsupported capability advertised: {complete!r}")
-            peer.sendall(b"<mxp off>")
+            peer.sendall(b"\x1b[4z<send href='look at torch' hint='Inspect the torch'>Inspect torch</send>\r\n")
+            expect(stream.readline(), b"mxp-send-style-ok\r\n")
+            peer.sendall(b"\x1b[4z<mxp off>")
             expect(stream.readline(), b'mxp-stop-ok\r\n')
             peer.sendall(bytes([IAC, DONT, MXP]))
             expect(stream.read(3), bytes([IAC, WONT, MXP]))
