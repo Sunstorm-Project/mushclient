@@ -657,6 +657,16 @@ WorldOptions::WorldOptions() {
  setupstrings();LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''
+# Option diagnostics use the original option tables, including password and
+# plugin-read flags. Keep those reports beside the native option accessors.
+option_info=between('world_debug.cpp','else if (strcmp (Command, "option_info") == 0)',
+                    '} // end of option_info')
+option_info=option_info[option_info.index('{'):]
+chunks.append(
+    between('world_debug.cpp','void CMUSHclientDoc::ShowOptions (void)',
+            '//   This is called in response to hyperlinks')+
+    'void WorldOptions::ShowOptionInfo() '+option_info+'}\n')
+
 (out/'world_options.cpp').write_text('#include "world.h"\n#include "accelerator_key_ids.h"\n#include <cerrno>\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
 name_parser=between('NameGeneration.cpp','    // look for [start]','    bNamesRead = true;')
 name_parser=name_parser.replace('bOK = f.ReadString (sBuf)','(bOK = readNameLine())')

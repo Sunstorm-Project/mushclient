@@ -65,7 +65,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
     'AddSpellCheckWord', 'SpellCheck', 'SpellCheckCommand', 'SpellCheckDlg',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
          'GetOptionList', 'GetAlphaOptionList', 'GetLoadedValue', 'GetDefaultValue', 'GetCurrentValue',
-         'GetDeviceCaps', 'GetSystemMetrics', 'GetSysColor',
+         'GetDeviceCaps', 'GetSystemMetrics', 'GetSysColor', 'Debug',
          'DoCommand', 'GetInternalCommandsList', 'GetHostAddress', 'GetHostName',
          'Base64Decode', 'Base64Encode', 'FixupEscapeSequences', 'FixupHTML', 'MakeRegularExpression',
          'Replace', 'StripANSI', 'TranslateGerman', 'Trim',
@@ -649,15 +649,68 @@ palette+='long WorldOptions::AdjustColour(long colour,short method){return mushw
          '}   // end of CMUSHclientDoc::MtRand') + '}\n' +
     span('scripting/methods/methods_miniwindows.cpp', 'long CMUSHclientDoc::FilterPixel(',
          'long CMUSHclientDoc::WindowMergeImageAlpha(') + '\n#include "miniwindow_pen.inc"\n#include "../display/miniwindow_bitmap.inc"\n#include "miniwindow_original.inc"\n}\n')
+# Keep the original command implementations for diagnostics whose underlying
+# world state is already provided by the native port.
+debug_source=(root / 'world_debug.cpp').read_text()
+debug_cases=[
+    ('colours','colours256','colours (or colors)'),
+    ('colours256','ansi','colours256 (or colors256)'),
+    ('ansi','custom_colours','ansi'),
+    ('custom_colours','entities','custom_colours (or custom_colors)'),
+    ('aliases','triggers','aliases'),
+    ('triggers','options','triggers'),
+    ('options','alpha_options','options'),
+    ('alpha_options','global_options','alpha_options'),
+    ('option_info','included_options','option_info'),
+    ('variables','arrays','variables'),
+    ('arrays','plugins','arrays'),
+    ('plugins','internal_commands','plugins'),
+]
+
+def debug_marker(command):
+    return 'if (strcmp (Command, "'+command+'") == 0'
+
+def debug_case(command, following):
+    start=debug_marker(command)
+    end='else '+debug_marker(following)
+    assert debug_source.count(start)==1 and debug_source.count(end)==1,(command,following)
+    return debug_source[debug_source.index(start):debug_source.index(end)].rstrip()
+
+debug_cases_source='\n  else '.join(debug_case(command,following)
+                                      for command,following,_ in debug_cases)
+option_case=debug_case('option_info','included_options')
+debug_cases_source=debug_cases_source.replace(option_case,
+    debug_marker('option_info')+') ShowOptionInfo();')
+debug_cases_source=(debug_cases_source
+    .replace('std::basic_string<TCHAR>(strColourName)','strColourName.str()')
+    .replace('PLURAL (iCount)','iCount, iCount == 1 ? "" : "s"')
+    .replace('PLURALES (iCount)','iCount, iCount == 1 ? "" : "es"')
+    .replace('SHOW_TRUE (p->m_bEnabled)','p->m_bEnabled ? "yes" : "NO"')
+    .replace('multimap<COLORREF, string, colour_less>','std::multimap<COLORREF, string, colour_less>')
+    .replace('i + 1, m_strCustomColourName [i]','i + 1, (LPCTSTR) m_strCustomColourName [i]'))
+debug_helpers=(
+    span('world_debug.cpp','static char * sColourNames','static char * sMxpModes')
+        .replace('static char *','static const char *')+
+    span('world_debug.cpp','// compare-less for colours','VARIANT CMUSHclientDoc::Debug')
+        .replace(' : binary_function<COLORREF, COLORREF, bool>','')+
+    'static '+span('Utilities.cpp','CString GetSendToString (','}     // end of GetSendToString')+'}\n')
+(out / 'world_debug_original.inc').write_text(debug_helpers+
+    'NativeStringVariant WorldOptions::Debug(LPCTSTR Command) {\n  int iCount=0;\n  '+
+    debug_cases_source+
+    '\n  else {\n    Note("----- Debug commands available -----");\n'+
+    ''.join('    Note("'+label+'");\n' for label in sorted(label for _,_,label in debug_cases))+
+    '  }\n  return {};\n}\n')
+
+
 (out / 'lua_bindings_original.cpp').write_text(
-    '#include "engine.h"\n#include "../core/regexp_port.h"\n#include <stdint.h>\n#include <strings.h>\n#include <iterator>\nextern "C" {\n'+sha_header+'\n}\nnamespace mushworld {\n'
+    '#include "engine.h"\n#include "Color.h"\n#include "../core/regexp_port.h"\n#include <stdint.h>\n#include <strings.h>\n#include <iterator>\nextern "C" {\n'+sha_header+'\n}\nnamespace mushworld {\n'
     '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define BSTR CString\n'
     '#define SysFreeString(value) (value).Empty()\n'
     '#define DOCUMENT_STATE "mushclient.document"\n#define WORLD_LIBRARY "world"\n'
     '#define Translate_NoOp(s) s\n'
     'typedef struct { const char *key; int val; } flags_pair;\n'
     'typedef struct { int key; const char *val; } int_flags_pair;\n' +
-    '\n'.join(bindings) + '\n' + register + '\n}\n')
+    '#include "world_debug_original.inc"\n' + '\n'.join(bindings) + '\n' + register + '\n}\n')
 
 # Keep original entry-point resolution and Lua callback argument preparation.
 entry_points = span('scripting/scripting.cpp', 'void CMUSHclientDoc::FindGlobalEntryPoints (', 'void CMUSHclientDoc::OnGameImmediate()')

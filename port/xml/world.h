@@ -418,6 +418,10 @@ public:
     void SetSpeedWalkDelay(short);
     NativeStringVariant GetQueue();
     CString GetNotes();
+    NativeStringVariant Debug(LPCTSTR);
+    void ShowOptions();
+    void ShowAlphaOptions();
+    void ShowOptionInfo();
     void SetNotes(LPCTSTR);
     CString GetWorldID();
     CString WorldName();
