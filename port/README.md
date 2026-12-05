@@ -812,3 +812,14 @@ printing, following original `DisplayMsg` behavior (with the keep-commands-on-li
 exception). A timer-note fixture verified that this triggers and omits a pending
 prompt before displaying the note. Complete input/output presentation and Lua
 reentrancy remain part of the remaining integration work.
+
+## Grouped Solaris regression checkpoint
+
+The Solaris 7 SPARC build at `41540b1` passed all 14 binaries built by
+`port/tests/build-solaris.sh` in the isolated QEMU guest. This includes the
+original Telnet/ANSI/MCCP receive tests, world/XML round trips, trigger and
+timer dispatch, command execution, and the Lua runtime and utility tests.
+The `tcx-colours` test passed on the guest's 8-bit PseudoColor CDE display,
+including a full colormap, writable-cell isolation, pixel readback, and
+colour reference release. Host Telnet, regexp, and date/time tests also passed.
+This checkpoint used emulated SPARC and does not cover physical SS4 or MIDI.
