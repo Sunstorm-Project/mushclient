@@ -121,7 +121,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetCustomColourName', 'SetCustomColourName', 'MapColour', 'MapColourList', 'GetMapColour', 'SetBackgroundColour', 'SetBackgroundImage', 'SetForegroundImage', 'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
          'EvaluateSpeedwalk', 'ReverseSpeedwalk', 'RemoveBacktracks', 'GetRemoveMapReverses', 'SetRemoveMapReverses',
          'Queue', 'GetQueue', 'DiscardQueue', 'GetSpeedWalkDelay', 'SetSpeedWalkDelay',
-         'GetNotes', 'SetNotes', 'Save', 'SetChanged', 'GetClipboard', 'SetClipboard', 'GetWorldID', 'WorldName', 'WorldAddress', 'WorldPort', 'Version', 'IsConnected',
+         'GetNotes', 'SetNotes', 'Open', 'Activate', 'ActivateClient', 'EnableGroup', 'DeleteGroup', 'Save', 'SetChanged', 'GetClipboard', 'SetClipboard', 'GetWorldID', 'WorldName', 'WorldAddress', 'WorldPort', 'Version', 'IsConnected',
          'GetReceivedBytes', 'GetSentBytes', 'Connect', 'Disconnect', 'GetConnectDuration', 'GetEchoInput', 'SetEchoInput',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
          'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'ShiftTabCompleteItem', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
@@ -150,6 +150,11 @@ for name in names:
 }"""
     else:
         wrapper=span('scripting/lua_methods.cpp', start, end) + end
+    if name=='Open':
+        wrapper=wrapper.replace('  doc (L);','  auto *world=doc(L);')
+        wrapper=wrapper.replace('CDocument * pnewDoc = App.OpenDocumentFile (my_checkstring (L, 1));',
+                                'const bool opened=world->OpenWorldFile(my_checkstring(L,1));')
+        wrapper=wrapper.replace('pnewDoc != NULL','opened')
     if name=='Save':
         start_body=wrapper.index('  CString strOldName')
         end_body=wrapper.index('  return 1;',start_body)

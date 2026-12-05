@@ -79,11 +79,7 @@ void WorldWindows::showActivity(Client &from){
     auto switchWorld=[this]{
         auto *client=selectedActivityWorld();
         if(!client)return;
-        XMapRaised(client->display,XtWindow(client->shell));
-        XWindowAttributes window;
-        if(XGetWindowAttributes(client->display,XtWindow(client->shell),&window) && window.map_state==IsViewable)
-            XSetInputFocus(client->display,XtWindow(client->shell),RevertToParent,CurrentTime);
-        XmProcessTraversal(client->input,XmTRAVERSE_CURRENT);
+        client->activateWorldWindow();
     };
     activitySwitch=from.mapButton(actions,"switchWorld","Switch to World",switchWorld);
     activityConnect=from.mapButton(actions,"connect","Connect",[this]{

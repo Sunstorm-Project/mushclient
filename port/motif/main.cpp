@@ -403,6 +403,15 @@ public:
             XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,350,NULL);
         initializeShell();
     }
+    void activateWorldWindow(){
+        if(!running || !shell || !XtIsRealized(shell))return;
+        const Window window=XtWindow(shell);
+        XMapRaised(display,window);
+        XWindowAttributes attributes{};
+        if(XGetWindowAttributes(display,window,&attributes) && attributes.map_state==IsViewable)
+            XSetInputFocus(display,window,RevertToParent,CurrentTime);
+        XmProcessTraversal(input,XmTRAVERSE_CURRENT);
+    }
     void syncActiveView(Widget pane){
         if(!world)return;
         if(shellFocused && world->m_new_lines){
@@ -1569,6 +1578,14 @@ public:
             return false;
         };
         d.onReconnect=[this]{if(!address.empty())connectTo(address);};
+        d.onOpenWorld=[this](LPCTSTR name){
+            if(!windows || !running || !*name)return false;
+            try{return windows->openWorld(*this,Make_Absolute_Path(name).str())!=nullptr;}
+            catch(CException *error){message(shell,error->what());error->Delete();}
+            catch(const std::exception &error){message(shell,error.what());}
+            return false;
+        };
+        d.onActivateWorld=[this]{activateWorldWindow();};
         d.onSaveWorld=[this](LPCTSTR name,bool copy){return saveWorldFromScript(name,copy);};
         d.onConnectionRequest=[this](bool open){return requestScriptConnection(open);};
         d.onConnectionDuration=[this]{return connectedAt?long(activitySeconds()-connectedAt):0L;};

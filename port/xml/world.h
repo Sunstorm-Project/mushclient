@@ -728,6 +728,13 @@ public:
     CString m_nativePathName;
     CString GetPathName() const{return m_nativePathName;}
     std::function<bool(LPCTSTR,bool)> onSaveWorld;
+    std::function<bool(LPCTSTR)> onOpenWorld;
+    std::function<void()> onActivateWorld;
+    bool OpenWorldFile(LPCTSTR name){return onOpenWorld && onOpenWorld(name);}
+    void Activate(){if(onActivateWorld)onActivateWorld();}
+    void ActivateClient(){Activate();}
+    long EnableGroup(LPCTSTR,BOOL);
+    long DeleteGroup(LPCTSTR);
     bool SaveWorldFile(LPCTSTR name,bool copy){return onSaveWorld && onSaveWorld(name,copy);}
     void SetChanged(BOOL changed){SetModifiedFlag(changed);}
     CString GetClipboard(){CString text;GetClipboardContents(text,m_bUTF_8);return text;}

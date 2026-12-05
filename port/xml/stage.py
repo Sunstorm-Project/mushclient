@@ -224,6 +224,7 @@ chunks += [ansi_note,strip_ansi,chat_note,
     .replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()', '')+'}\n',
  between('scripting/methods/methods_info.cpp','BSTR CMUSHclientDoc::GetNotes()', '}  // end of CMUSHclientDoc::GetNotes')
     .replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()', '')+'}\n',
+ between('scripting/methods/methods_utilities.cpp','long CMUSHclientDoc::EnableGroup(', 'void CMUSHclientDoc::SetChanged('),
  between('scripting/methods/methods_utilities.cpp','void CMUSHclientDoc::SetNotes(', '}  // end of CMUSHclientDoc::SetNotes')+'}\n',
  between('doc.cpp','void CMUSHclientDoc::SendMsg(','void CMUSHclientDoc::ReceiveMsg'),
  between('Utilities.cpp','CString FixUpGerman (','CString GetConnectionStatus ('),
