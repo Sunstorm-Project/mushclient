@@ -57,20 +57,42 @@ void paintOutputImage(const std::shared_ptr<const mushworld::CMiniWindow::Image>
         if(!bitmap->data){cache.bitmap.reset();return;}
         cache.x=x;cache.y=y;
         const double sx=double(image.bmWidth)/imageWidth,sy=double(image.bmHeight)/imageHeight;
+        struct SampleRange {double begin,end;};
+        vector<SampleRange> columns;
+        if(stretch){
+            columns.reserve(w);
+            for(long col=0;col<w;++col){
+                const long destinationX=x-left+col;
+                columns.push_back({destinationX*sx,std::min(double(image.bmWidth),(destinationX+1)*sx)});
+            }
+        }
+        long previousSourceRow=-1;
         for(long row=0;row<h;++row){
             const long destinationY=y-top+row;
             const double y0=destinationY*sy,y1=std::min(double(image.bmHeight),(destinationY+1)*sy);
+            const long sourceY=stretch?long(y0):destinationY%image.bmHeight;
+            const bool singleSourceRow=!stretch || y1<=sourceY+1;
+            char *line=bitmap->data+row*bitmap->bytes_per_line;
+            // Identical stretched rows can reuse their native pixel values.
+            if(singleSourceRow && sourceY==previousSourceRow){
+                std::memcpy(line,line-bitmap->bytes_per_line,bitmap->bytes_per_line);
+                continue;
+            }
+            previousSourceRow=singleSourceRow?sourceY:-1;
+            const COLORREF *sourceLine=image.pixels.data()+size_t(sourceY)*image.bmWidth;
             for(long col=0;col<w;++col){
-                const long destinationX=x-left+col;
                 COLORREF colour;
                 if(stretch){
-                    const double x0=destinationX*sx,x1=std::min(double(image.bmWidth),(destinationX+1)*sx);
-                    colour=mushworld::sampleMiniImage(image,x0,y0,x1,y1);
+                    const auto &bounds=columns[col];
+                    const long sourceX=long(bounds.begin);
+                    colour=singleSourceRow && bounds.end<=sourceX+1?sourceLine[sourceX]:
+                        mushworld::sampleMiniImage(image,bounds.begin,y0,bounds.end,y1);
                 }else{
-                    const auto offset=size_t(destinationY%image.bmHeight)*image.bmWidth+destinationX%image.bmWidth;
-                    colour=image.pixels[offset];
+                    colour=sourceLine[(x-left+col)%image.bmWidth];
                 }
-                XPutPixel(bitmap,col,row,outputColours->pixel(colour));
+                const auto pixel=outputColours->pixel(colour);
+                if(bitmap->bits_per_pixel==8)line[col]=static_cast<unsigned char>(pixel);
+                else XPutPixel(bitmap,col,row,pixel);
             }
         }
     }
