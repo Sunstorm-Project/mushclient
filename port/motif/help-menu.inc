@@ -70,3 +70,37 @@ void scriptFunctions(){
     XtDestroyWidget(dialog);
     inputToolOpen=false;
 }
+
+void showTip(){
+    if(inputToolOpen)return;
+#include "tips.inc"
+    constexpr int count=sizeof(tips)/sizeof(tips[0]);
+    int index=storedTipsRevision==tipsRevision && nextTipIndex>=0 && nextTipIndex<count
+        ? nextTipIndex : 0;
+    Widget dialog=mapDialog(shell,"tipOfTheDay","Tip of the Day");
+    Widget box=XtVaCreateManagedWidget("tipControls",xmRowColumnWidgetClass,dialog,NULL);
+    Widget tip=mapField(box,"tip","Did you know...",tips[index],5,false);
+    XtVaSetValues(tip,XmNwordWrap,True,XmNcolumns,56,NULL);
+    Widget startup=mapToggle(box,"showStartup","Show Tips on Startup",showStartupTips);
+    mapButton(box,"nextTip","Next Tip",[&]{
+        index=(index+1)%count;
+        setText(tip,encoding(tips[index],"UTF-8",nl_langinfo(CODESET)));
+    });
+    setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"OK");
+    XtUnmanageChild(XmSelectionBoxGetChild(dialog,XmDIALOG_CANCEL_BUTTON));
+    styleDialog(dialog,"Tip of the Day");
+    inputToolOpen=true;
+    const bool accepted=dialogAccepted(dialog);
+    const bool show=XmToggleButtonGetState(startup);
+    XtDestroyWidget(dialog);
+    inputToolOpen=false;
+    std::map<string,string> values{
+        {"Tip_FilePos",std::to_string((index+1)%count)},{"Tip_TimeStamp",tipsRevision}
+    };
+    if(accepted)values["Tip_StartUp"]=show?"0":"1";
+    if(savePreferences(values)){
+        nextTipIndex=(index+1)%count;
+        storedTipsRevision=tipsRevision;
+        if(accepted)showStartupTips=show;
+    }
+}

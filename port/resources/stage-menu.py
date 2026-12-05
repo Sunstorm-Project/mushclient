@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Translate the pinned original world menu resource into toolkit-independent native menu data."""
+"""Stage the original menu, script function table, and tips for the native shell."""
+import hashlib
+import json
 from pathlib import Path
 import re,sys
 source=Path(__file__).with_name('world-menu.rc').read_text()
@@ -38,3 +40,17 @@ upstream=Path(__file__).resolve().parents[2]/'scripting/functionlist.cpp'
 source=upstream.read_text(encoding='latin1')
 table=source.split('InternalFunctionsTable [] = {',1)[1].split('{  "", "" }',1)[0]
 (out.parent/'script_functions.inc').write_text(table)
+
+# Keep the original tip text in the executable so CDE launches are independent
+# of the working directory.
+tips_file = upstream.parents[1] / 'tips.txt'
+tips_source = tips_file.read_bytes()
+tips = [line for line in tips_source.decode('cp1252').splitlines()
+        if line and line[0] not in ' \t;']
+tips_output = [
+    'static constexpr char tipsRevision[] = "' + hashlib.sha256(tips_source).hexdigest() + '";',
+    'static constexpr const char *tips[] = {',
+    *(f'    {json.dumps(tip)},' for tip in tips),
+    '};',
+]
+(out.parent / 'tips.inc').write_text('\n'.join(tips_output) + '\n')

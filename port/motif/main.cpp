@@ -1799,7 +1799,7 @@ public:
                 enabled=windows&&windows->canArrange();break;
             case ID_DISPLAY_GOTOURL:case ID_DISPLAY_SENDMAILTO:
                 enabled=selectedOutputRange().has_value();break;
-            case ID_GAME_FUNCTIONSLIST:case ID_VIEW_INFOBAR:enabled=true;break;
+            case ID_HELP_TIPOFTHEDAY:case ID_GAME_FUNCTIONSLIST:case ID_VIEW_INFOBAR:enabled=true;break;
             case ID_GAME_CONFIGURE_INFO:enabled=bool(world);break;
             case ID_DISPLAY_ACTIVITYLIST:enabled=windows!=nullptr;break;
             case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
@@ -2239,6 +2239,7 @@ public:
         case ID_EDIT_GENERATECHARACTERNAME:characterNameDialog();break;
         case ID_EDIT_RELOADNAMESFILE:chooseNamesFile(shell);break;
         case ID_GAME_FUNCTIONSLIST:scriptFunctions();break;
+        case ID_HELP_TIPOFTHEDAY:showTip();break;
         case ID_EDIT_COLOURPICKER:colourPicker();break;
         case ID_EDIT_GENERATEUNIQUEID:uniqueIdDialog();break;
         case ID_EDIT_CONVERTCLIPBOARDFORUMCODES:convertClipboardForumCodes();break;
@@ -2295,6 +2296,7 @@ int main(int argc,char **argv){sst_sol7_run_init_array();signal(SIGPIPE,SIG_IGN)
         XQueryPointer(app.display,DefaultRootWindow(app.display),&root,&child,&rx,&ry,&wx,&wy,&mask);
         if(!skipStartup && !(mask&ShiftMask))windows.openStartup(app,false);
         if(const char *endpoint=getenv("MUSHCLIENT_AUTOCONNECT"))if(*endpoint)app.connectTo(endpoint);
+        if(!skipStartup && app.showStartupTips)app.showTip();
         XtAppContext context=app.context;
         while(!windows.clients.empty()){XtAppProcessEvent(context,XtIMAll);windows.collect();}
         CException::reporter=nullptr;active=nullptr;return 0;

@@ -21,3 +21,7 @@ disabled; desktop/window-manager grabs remain controlled by the user's CDE setup
 The same build step stages the MUSHclient function names and signatures from
 `scripting/functionlist.cpp`. Help > Functions List displays that table in Motif.
 Help Contents, Index and Using Help open the online manual on Solaris.
+
+Tip of the Day embeds the original `tips.txt`. The application preference
+database remembers the next tip and whether to show tips at startup. The
+`/noauto` launch option also suppresses the startup tip.

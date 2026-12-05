@@ -3,6 +3,9 @@
 string preferencesPath,startupWorlds;
 inline static string defaultMacrosFile,defaultAliasesFile,defaultTimersFile,defaultTriggersFile;
 bool confirmItemRemoval=true;
+inline static bool showStartupTips=true;
+inline static int nextTipIndex=0;
+inline static string storedTipsRevision;
 inline static string namePartsPath="names.txt";
 inline static unsigned parenMatchFlags=mushworld::defaultParenMatchFlags;
 inline static string printDestination;
@@ -21,7 +24,7 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','Tip_StartUp','Tip_FilePos','Tip_TimeStamp')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
                 if(key=="DefaultMacrosFile"){
@@ -51,6 +54,12 @@ void loadConnectionPreferences() {
                     continue;
                 }
                 const int number=sqlite3_column_int(stmt,1);
+                if(key=="Tip_StartUp"){showStartupTips=number==0;continue;}
+                if(key=="Tip_FilePos"){nextTipIndex=number;continue;}
+                if(key=="Tip_TimeStamp"){
+                    storedTipsRevision=reinterpret_cast<const char*>(sqlite3_column_text(stmt,1));
+                    continue;
+                }
                 if(key=="ParenMatchFlags"){parenMatchFlags=number;continue;}
                 if(key=="PrinterFontSize"){printFontSize=std::clamp(number,6,36);continue;}
                 if(key=="PrinterLeftMargin"){printLeftMargin=std::clamp(number,0,100);continue;}
