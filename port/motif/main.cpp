@@ -1050,7 +1050,24 @@ public:
     void bindGraphics(mushworld::WorldOptions &d){
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
     }
+    std::map<int,XtInputId> udpWatches;
+    void watchUdp(int descriptor,bool open){
+        if(open){
+            udpWatches[descriptor]=XtAppAddInput(context,descriptor,
+                reinterpret_cast<XtPointer>(XtInputReadMask),[](XtPointer data,int *fd,XtInputId*){
+                    auto &client=*static_cast<Client*>(data);
+                    if(client.world)client.world->ReceiveUdp(*fd);
+                },this);
+            return;
+        }
+        auto watch=udpWatches.find(descriptor);
+        if(watch!=udpWatches.end()){
+            XtRemoveInput(watch->second);
+            udpWatches.erase(watch);
+        }
+    }
     void bind(){connectedAt=connectionDuration=0;auto &d=*world;d.lastPlayerActivity=activitySeconds();outputPaused=d.m_bStartPaused;bindGraphics(d);
+        d.onUdpWatch=[this](int fd,bool open){watchUdp(fd,open);};
         updateOutputFont();
         lineHeight=baseLineHeight+d.m_iLineSpacing;
         resize();

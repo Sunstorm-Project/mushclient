@@ -296,6 +296,15 @@ public:
     std::list<CPlugin*> m_PluginList;
     std::vector<std::unique_ptr<CPlugin>> m_ownedPlugins;
     std::function<void(CPlugin &)> onPluginClosing;
+    struct UdpListener {int fd;CString plugin,script;};
+    std::map<int,UdpListener> udpListeners;
+    std::function<void(int,bool)> onUdpWatch;
+    void CloseUdpListeners();
+    void ReceiveUdp(int fd);
+    long UdpListen(LPCTSTR,int,LPCTSTR);
+    long UdpSend(LPCTSTR,int,LPCTSTR);
+    long GetUdpPort(long,long);
+    NativeStringVariant UdpPortList();
     PluginImportContext *m_CurrentPlugin=nullptr;
     CLine *m_pCurrentLine=nullptr;
     CLineList m_LineList;
@@ -604,7 +613,7 @@ public:
         }
         m_ownedPlugins.clear();
     }
-    ~WorldOptions() {CloseOwnedPlugins();m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();CloseLog();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
+    ~WorldOptions() {CloseOwnedPlugins();CloseUdpListeners();m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();CloseLog();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
     CString m_nativePathName;
     CString GetPathName() const{return m_nativePathName;}
     CStringList m_strIncludeFileList,m_strCurrentIncludeFileList;

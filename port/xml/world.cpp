@@ -3,6 +3,9 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <fstream>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 extern "C" int getentropy(void *,std::size_t);
 // Native replacement for the Windows GUID service; retain its 24-hex-digit ID contract.
 CString GetUniqueID() {
@@ -15,6 +18,7 @@ CString GetUniqueID() {
 extern UINT iLineLastItemFound;
 namespace mushworld {
 extern UINT iErrorCount;
+#include "udp_methods.inc"
 #include "find_matching_brace.inc"
 
 namespace {

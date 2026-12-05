@@ -73,6 +73,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',
          'UnloadPlugin', 'EnablePlugin', 'PluginSupports', 'IsPluginInstalled',
          'SaveState', 'BroadcastPlugin', 'CallPlugin', 'GetPluginList', 'GetPluginInfo',
+         'UdpListen', 'UdpSend', 'GetUdpPort', 'UdpPortList',
          'AddAlias', 'DeleteAlias', 'EnableAlias', 'GetAlias', 'GetAliasList',
          'IsAlias', 'GetAliasInfo', 'DeleteTemporaryAliases', 'EnableAliasGroup',
          'DeleteAliasGroup', 'GetAliasOption', 'SetAliasOption', 'GetAliasWildcard',
