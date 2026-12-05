@@ -1,8 +1,8 @@
 // Native controls for the original document's plugin list and lifecycle.
 Widget pluginBox=nullptr,pluginList=nullptr,pluginDetails=nullptr;
-Widget pluginButtons[5]{};
+enum PluginAction {Description,Enable,Disable,Reload,Remove,Edit,PluginActionCount};
+Widget pluginButtons[PluginActionCount]{};
 std::vector<string> pluginRows;
-enum PluginAction {Description,Enable,Disable,Reload,Remove};
 
 std::vector<string> selectedPlugins(){
     std::vector<string> ids;
@@ -19,12 +19,13 @@ std::vector<string> selectedPlugins(){
 
 void pluginSelectionChanged(){
     auto ids=selectedPlugins();
-    bool description=false,enabled=false,disabled=false;
+    bool description=false,enabled=false,disabled=false,editable=false;
     string detail;
     for(const string &id:ids){
         auto *p=world->GetPlugin(id.c_str());
         if(!p)continue;
         description|=!p->m_strDescription.IsEmpty();
+        editable|=!p->m_strSource.IsEmpty();
         if(p->m_bEnabled)enabled=true;else disabled=true;
         if(ids.size()==1)
             detail=mushworld::CFormat("%s  %.2f\n%s\nAuthor: %s\nLanguage: %s\nFile: %s",
@@ -37,6 +38,7 @@ void pluginSelectionChanged(){
     XtSetSensitive(pluginButtons[Disable],enabled);
     XtSetSensitive(pluginButtons[Reload],enabled||disabled);
     XtSetSensitive(pluginButtons[Remove],enabled||disabled);
+    XtSetSensitive(pluginButtons[Edit],editable);
 }
 
 void refreshPluginList(){
@@ -58,7 +60,20 @@ void refreshPluginList(){
     pluginSelectionChanged();
 }
 
+void editSelectedPlugins(){
+    std::vector<CString> sources;
+    for(const auto &id:selectedPlugins()){
+        const auto *plugin=world->GetPlugin(id.c_str());
+        if(plugin && !plugin->m_strSource.IsEmpty())sources.push_back(plugin->m_strSource);
+    }
+    if(sources.empty())return;
+    // Release the Motif dialog grab before opening the source editors.
+    XtDestroyWidget(pluginBox);
+    for(const auto &source:sources)editWorldSource(source);
+}
+
 void pluginAction(PluginAction action){
+    if(action==Edit){editSelectedPlugins();return;}
     bool notify=false;
     for(const string &id:selectedPlugins()){
         auto *p=world->GetPlugin(id.c_str());
@@ -76,6 +91,7 @@ void pluginAction(PluginAction action){
         }
         case Reload:result=world->ReloadPlugin(id.c_str());verb="Reinstalled";break;
         case Remove:result=world->UnloadPlugin(id.c_str());verb="Removed";break;
+        default:continue;
         }
         if(result==0)world->Note((verb+" plugin "+name+" ("+id+")").c_str());
         else message(pluginBox,"Unable to "+string(action==Reload?"reload":action==Remove?"remove":"change")+" plugin "+source+
@@ -136,18 +152,21 @@ void pluginsDialog(){
     Widget buttons=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,panel,XmNorientation,XmHORIZONTAL,NULL);
     Widget add=XtVaCreateManagedWidget("Add...",xmPushButtonWidgetClass,buttons,NULL);
     XtAddCallback(add,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->addPluginsDialog();},this);
-    const char *names[]={"Description","Enable","Disable","Reload","Remove"};
-    for(int i=0;i<5;++i){
+    const char *names[PluginActionCount]={"Description","Enable","Disable","Reload","Remove","Edit"};
+    for(int i=0;i<PluginActionCount;++i){
         pluginButtons[i]=XtVaCreateManagedWidget(names[i],xmPushButtonWidgetClass,buttons,NULL);
         XtAddCallback(pluginButtons[i],XmNactivateCallback,[](Widget w,XtPointer data,XtPointer){
             auto *self=static_cast<Client*>(data);
-            for(int n=0;n<5;++n)if(self->pluginButtons[n]==w)self->pluginAction(static_cast<PluginAction>(n));
+            for(int n=0;n<PluginActionCount;++n)if(self->pluginButtons[n]==w)self->pluginAction(static_cast<PluginAction>(n));
         },this);
     }
     Widget close=XtVaCreateManagedWidget("Close",xmPushButtonWidgetClass,buttons,NULL);
     XtAddCallback(close,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){XtDestroyWidget(static_cast<Client*>(p)->pluginBox);},this);
     XtAddCallback(pluginList,XmNextendedSelectionCallback,[](Widget,XtPointer data,XtPointer){
         static_cast<Client*>(data)->pluginSelectionChanged();
+    },this);
+    XtAddCallback(pluginList,XmNdefaultActionCallback,[](Widget,XtPointer data,XtPointer){
+        static_cast<Client*>(data)->editSelectedPlugins();
     },this);
     XtAddCallback(pluginBox,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){
         auto *self=static_cast<Client*>(p);self->pluginBox=nullptr;self->pluginRows.clear();

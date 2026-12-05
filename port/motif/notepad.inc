@@ -264,7 +264,11 @@ void openWorldNotepad(bool seedFromSelection){
 
 void editWorldScript(){
     if(!world || world->m_strScriptFilename.IsEmpty())return;
-    const string path=Make_Absolute_Path(world->m_strScriptFilename).str();
+    editWorldSource(world->m_strScriptFilename);
+}
+
+void editWorldSource(const CString &filename){
+    const string path=Make_Absolute_Path(filename).str();
     if(!world->GetOption("edit_script_with_notepad")){
         const char *editor=getenv("EDITOR");
         launchDesktopHandler(editor&&*editor?editor:"/usr/dt/bin/dtpad",path);
@@ -278,12 +282,12 @@ void editWorldScript(){
     }
     std::ifstream file(path,std::ios::binary);
     if(!file){
-        message(shell,"Unable to edit the script file: "+path);
+        message(shell,"Unable to edit the source file: "+path);
         return;
     }
     const string script(std::istreambuf_iterator<char>(file),{});
     if(file.bad() || script.find('\0')!=string::npos){
-        message(shell,"Unable to read the script as text: "+path);
+        message(shell,"Unable to read the source as text: "+path);
         return;
     }
     Notepad *pad=note(path,script,true,true,true,true);
