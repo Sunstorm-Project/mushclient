@@ -121,10 +121,7 @@ void importWorldDialog(){
         if(document->m_ScriptEngine)document->FindAllEntryPoints();
         if(mask&XML_GENERAL){
             if(fd<0)updateWorldTitleAndAddress();
-            else{
-                const string title=document->m_mush_name.str()+" - MUSHclient";
-                XtVaSetValues(shell,XtNtitle,title.c_str(),NULL);
-            }
+            else updateWorldTitle();
         }
         prepareOutput();
         pending=spans(*telnet->m_pCurrentLine);

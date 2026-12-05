@@ -733,6 +733,16 @@ public:
     bool OpenWorldFile(LPCTSTR name){return onOpenWorld && onOpenWorld(name);}
     void Activate(){if(onActivateWorld)onActivateWorld();}
     void ActivateClient(){Activate();}
+    CString m_strWindowTitle,m_strMainWindowTitle;
+    std::function<void()> onWindowTitleChanged;
+    void SetTitle(LPCTSTR title){
+        m_strWindowTitle=title;
+        if(onWindowTitleChanged)onWindowTitleChanged();
+    }
+    void SetMainTitle(LPCTSTR title){
+        m_strMainWindowTitle=title;
+        if(onWindowTitleChanged)onWindowTitleChanged();
+    }
     long EnableGroup(LPCTSTR,BOOL);
     long DeleteGroup(LPCTSTR);
     bool SaveWorldFile(LPCTSTR name,bool copy){return onSaveWorld && onSaveWorld(name,copy);}
