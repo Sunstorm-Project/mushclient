@@ -727,6 +727,11 @@ public:
     ~WorldOptions() {chat.reset();CloseOwnedPlugins();CloseUdpListeners();m_ScriptEngine=nullptr;m_nativeScriptOwner.reset();CloseLog();DELETE_MAP(m_TimerMap,CTimer);DELETE_MAP(m_VariableMap,CVariable);DELETE_MAP(m_TriggerMap,CTrigger);DELETE_MAP(m_AliasMap,CAlias);App.m_pWorldDocTemplate->Remove(this);}
     CString m_nativePathName;
     CString GetPathName() const{return m_nativePathName;}
+    std::function<bool(LPCTSTR,bool)> onSaveWorld;
+    bool SaveWorldFile(LPCTSTR name,bool copy){return onSaveWorld && onSaveWorld(name,copy);}
+    void SetChanged(BOOL changed){SetModifiedFlag(changed);}
+    CString GetClipboard(){CString text;GetClipboardContents(text,m_bUTF_8);return text;}
+    void SetClipboard(LPCTSTR text){putontoclipboard(text,m_bUTF_8);}
     CStringList m_strIncludeFileList,m_strCurrentIncludeFileList;
     bool m_bPluginProcessesOpenTag=false,m_bPluginProcessesCloseTag=false,m_bPluginProcessesSetVariable=false,
          m_bPluginProcessesSetEntity=false,m_bPluginProcessesError=false;

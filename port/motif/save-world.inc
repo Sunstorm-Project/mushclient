@@ -34,22 +34,35 @@ void writeArchive(const string &target,const string &bytes,bool exists,const str
         ThrowFileException("%s: %s",target.c_str(),strerror(errno));
     pendingFile.name=nullptr;
 }
+bool worldSaveInProgress=false,scriptSavePickerOpen=false;
+struct SaveInProgress {
+    bool &flag;
+    explicit SaveInProgress(bool &flag):flag(flag){flag=true;}
+    ~SaveInProgress(){flag=false;}
+};
+
 // File > Save World Details and Save World Details As.
-bool saveWorld(const string &path){
-    if(!world)return false;
+bool saveWorld(const string &path,bool adoptPath=true){
+    if(!world || worldSaveInProgress)return false;
+    SaveInProgress saving(worldSaveInProgress);
+    const auto instance=notepadWorldInstance;
     try{
         CString absolute=Make_Absolute_Path(path.c_str());
         string target=absolute.str();
         struct stat previous{};bool exists=false;
         resolveSaveTarget(target,exists,previous);
         runWorldHandler(world->m_dispidWorldSave,world->m_strWorldSave,"world save","saving world");
+        if(!world || notepadWorldInstance!=instance)return false;
         world->SendToAllPluginCallbacks("OnPluginWorldSave");
+        if(!world || notepadWorldInstance!=instance)return false;
         mushworld::CArchive archive;
         world->Serialize_World_XML(archive);
         writeArchive(target,archive.str(),exists,previous);
-        worldPath=absolute.str();
-        world->m_nativePathName=absolute;
-        rememberRecentWorld(target);
+        if(adoptPath){
+            worldPath=absolute.str();
+            world->m_nativePathName=absolute;
+            rememberRecentWorld(target);
+        }
         world->m_bVariablesChanged=false;
         world->SetModifiedFlag(FALSE);
         refreshMenus();
@@ -96,11 +109,11 @@ void saveSelectionDialog(){
     styleDialog(dialog,"Save Selection");
     XtManageChild(dialog);
 }
-void saveWorldDialog(std::function<void(bool)> completion={}){
-    if(!world)return;
+void saveWorldDialog(std::function<void(bool)> completion={},bool adoptPath=true){
+    if(!world){if(completion)completion(false);return;}
     Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("saveWorldAs"),NULL,0);
-    struct SaveRequest {Client *client;std::function<void(bool)> done;};
-    auto *request=new SaveRequest{this,std::move(completion)};
+    struct SaveRequest {Client *client;std::function<void(bool)> done;bool adoptPath;std::uint64_t instance;};
+    auto *request=new SaveRequest{this,std::move(completion),adoptPath,notepadWorldInstance};
     string suggested=world->m_nativePathName.str();
     if(suggested.empty()){
         suggested=world->m_mush_name.str();
@@ -118,6 +131,7 @@ void saveWorldDialog(std::function<void(bool)> completion={}){
     XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){
         auto *request=static_cast<SaveRequest*>(p);
         auto *client=request->client;
+        if(!client->world || client->notepadWorldInstance!=request->instance){XtDestroyWidget(w);return;}
         auto *selection=static_cast<XmFileSelectionBoxCallbackStruct*>(data);
         char *value=nullptr;
         if(!XmStringGetLtoR(selection->value,XmFONTLIST_DEFAULT_TAG,&value))return;
@@ -128,7 +142,7 @@ void saveWorldDialog(std::function<void(bool)> completion={}){
         struct stat existing{};
         if(lstat(name.c_str(),&existing)==0 &&
            !client->confirmQuestion(("Replace "+name+"?").c_str(),true))return;
-        if(client->saveWorld(name)){
+        if(client->saveWorld(name,request->adoptPath)){
             auto done=std::move(request->done);
             XtDestroyWidget(w);
             if(done)done(true);
@@ -141,6 +155,17 @@ void saveWorldDialog(std::function<void(bool)> completion={}){
     },request);
     XtVaSetValues(XtParent(dialog),XmNdeleteResponse,XmDESTROY,NULL);
     styleDialog(dialog,"Save World Details As");XtManageChild(dialog);
+}
+
+bool saveWorldFromScript(LPCTSTR name,bool copy){
+    if(!world || worldSaveInProgress || scriptSavePickerOpen)return false;
+    const string path=*name?name:worldPath;
+    if(!path.empty())return saveWorld(path,!copy);
+    SaveInProgress picking(scriptSavePickerOpen);
+    std::optional<bool> result;
+    saveWorldDialog([&](bool saved){result=saved;},!copy);
+    while(!result)XtAppProcessEvent(context,XtIMAll);
+    return *result;
 }
 
 void closeWindow(){

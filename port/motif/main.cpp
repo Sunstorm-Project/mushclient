@@ -1569,6 +1569,7 @@ public:
             return false;
         };
         d.onReconnect=[this]{if(!address.empty())connectTo(address);};
+        d.onSaveWorld=[this](LPCTSTR name,bool copy){return saveWorldFromScript(name,copy);};
         d.onConnectionRequest=[this](bool open){return requestScriptConnection(open);};
         d.onConnectionDuration=[this]{return connectedAt?long(activitySeconds()-connectedAt):0L;};
         d.onNeedConnection=[this]{question(shell,"The connection to this world is not open. Attempt to reconnect?",[this]{if(address.empty())prompt(shell,"Enter host:port","",[this](string s){if(!s.empty())connectTo(s);});else connectTo(address);});};
