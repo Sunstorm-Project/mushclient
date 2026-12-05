@@ -278,6 +278,12 @@ logging+=between('doc.cpp','CString CMUSHclientDoc::FormatTime (','void CMUSHcli
 logging+=between('doc.cpp','void CMUSHclientDoc::LogCommand (','  } // end of LogCommand')+'  } // end of LogCommand\n'
 auto_log=between('doc.cpp','// auto log if necessary','// ask for password if necessary, and send connection string')
 logging+='\nvoid CMUSHclientDoc::StartAutomaticLog() {\n'+auto_log+'}\n'
+login=between('doc.cpp','  switch (m_connect_now)','// get timers going')
+login=login.replace('::Replace (m_connect_text, "%name%", m_name)',
+    'CString(m_connect_text)')
+login=login.replace('    strText.Replace ("%password%", password);',
+    '    strText.Replace ("%name%", m_name);\n    strText.Replace ("%password%", password);')
+logging+='\nvoid CMUSHclientDoc::SendWorldLogin(const CString &password) {\n'+login+'}\n'
 assert logging.count('working_dir')==2
 assert logging.count('TCHAR *')==1 and logging.count('_tcsftime')==1
 logging=logging.replace('working_dir','App.m_strWorkingDirectory').replace('TCHAR *','char *').replace('_tcsftime','std::strftime')

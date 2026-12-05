@@ -404,6 +404,12 @@ the Sunstorm OpenSSL package and verifies the certificate chain and destination
 name or IP address. OpenSSL uses its default trust paths and also loads
 `/opt/sst/etc/ssl/certs/ca-bundle.crt` when present.
 
+Game > Configure > Connecting edits the character credentials, automatic
+MUSH or Diku login mode, and extra connection commands. Passwords are masked
+in the dialog. The original send path suppresses local echo and log entries
+for password-bearing commands. Automatic login uses only the saved world
+address. MXP credential requests are unimplemented.
+
 Game > Configure > Notes edits the multiline notes stored in the world file.
 The MXP / Pueblo page controls when MXP starts, Pueblo detection, and
 hyperlink underline and colour handling. The Telnet adapter applies changes

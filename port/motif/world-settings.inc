@@ -1,3 +1,27 @@
+Widget passwordField(Widget box,const char *name,const char *caption,string &secret){
+    Widget password=mapField(box,name,caption,string(localCharacterCount(secret),'*'));
+    // Keep only mask characters in XmText, including when copying its selection.
+    XtAddCallback(password,XmNmodifyVerifyCallback,[](Widget,XtPointer data,XtPointer call){
+        auto &secret=*static_cast<string*>(data);
+        auto *edit=static_cast<XmTextVerifyCallbackStruct*>(call);
+        if(!edit->doit)return;
+        const auto first=localBytePosition(secret,edit->startPos);
+        const auto last=localBytePosition(secret,edit->endPos);
+        const string inserted=edit->text && edit->text->length?
+            string(edit->text->ptr,edit->text->length):string();
+        if(inserted.find_first_of("\r\n")!=string::npos || inserted.find('\0')!=string::npos){
+            edit->doit=False;
+            return;
+        }
+        secret.replace(first,last-first,inserted);
+        if(edit->text && edit->text->length){
+            std::fill_n(edit->text->ptr,edit->text->length,'*');
+            edit->text->length=localCharacterCount(inserted);
+        }
+    },&secret);
+    return password;
+}
+
 // General world properties and the original three-field Quick Connect dialog.
 void worldSettings(bool creating,bool quick){
     auto *existing=creating?nullptr:world.get();
@@ -27,26 +51,7 @@ void worldSettings(bool creating,bool quick){
         proxySite=mapField(box,"proxyServer","Proxy server",existing?existing->m_strProxyServerName.str():"");
         proxyPort=mapField(box,"proxyPort","Proxy port",std::to_string(existing?existing->m_iProxyServerPort:1080));
         proxyUser=mapField(box,"proxyUser","Proxy user name",existing?existing->m_strProxyUserName.str():"");
-        Widget password=mapField(box,"proxyPassword","Proxy password",string(localCharacterCount(proxySecret),'*'));
-        // Keep only mask characters in XmText, including when copying its selection.
-        XtAddCallback(password,XmNmodifyVerifyCallback,[](Widget,XtPointer data,XtPointer call){
-            auto &secret=*static_cast<string*>(data);
-            auto *edit=static_cast<XmTextVerifyCallbackStruct*>(call);
-            if(!edit->doit)return;
-            const auto first=localBytePosition(secret,edit->startPos);
-            const auto last=localBytePosition(secret,edit->endPos);
-            const string inserted=edit->text && edit->text->length?
-                string(edit->text->ptr,edit->text->length):string();
-            if(inserted.find_first_of("\r\n")!=string::npos || inserted.find('\0')!=string::npos){
-                edit->doit=False;
-                return;
-            }
-            secret.replace(first,last-first,inserted);
-            if(edit->text && edit->text->length){
-                std::fill_n(edit->text->ptr,edit->text->length,'*');
-                edit->text->length=localCharacterCount(inserted);
-            }
-        },&proxySecret);
+        passwordField(box,"proxyPassword","Proxy password",proxySecret);
     }
     styleDialog(dialog,title);
     auto number=[](Widget field,int minimum,long &value){
@@ -217,4 +222,52 @@ void scriptSettings(){
     }
     XtDestroyWidget(dialog);
     refreshMenus();
+}
+
+void loginSettings(){
+    if(!world)return;
+    auto &doc=*world;
+    Widget dialog=mapDialog(shell,"loginSettings","Connecting");
+    Widget box=XtVaCreateManagedWidget("loginPage",xmRowColumnWidgetClass,dialog,NULL);
+    Widget player=mapField(box,"player","Character name",doc.m_name.str());
+    string secret=encoding(doc.m_password.str(),"UTF-8",nl_langinfo(CODESET));
+    passwordField(box,"password","Password",secret);
+
+    Widget methods=XmCreateRadioBox(box,const_cast<char*>("loginMethod"),nullptr,0);
+    Widget modes[3];
+    modes[mushworld::eNoAutoConnect]=mapToggle(methods,"manual","No automatic login",doc.m_connect_now==mushworld::eNoAutoConnect);
+    modes[mushworld::eConnectMUSH]=mapToggle(methods,"mush","MUSH/MUX (connect name password)",doc.m_connect_now==mushworld::eConnectMUSH);
+    modes[mushworld::eConnectDiku]=mapToggle(methods,"diku","Diku (name and password on separate lines)",doc.m_connect_now==mushworld::eConnectDiku);
+    if(doc.m_connect_now==mushworld::eConnectMXP)
+        XtSetSensitive(mapToggle(methods,"mxp","MXP login (unavailable on Solaris)",true),False);
+    XtManageChild(methods);
+
+    CString original=doc.m_connect_text;
+    original.Replace("\r\n","\n");
+    Widget commands=mapField(box,"connectText","Connect commands (%name%, %password%)",original.str(),5);
+    styleDialog(dialog,"Connecting");
+    if(dialogAccepted(dialog)){
+        doc.SetAlphaOption("player",mapValue(player));
+        doc.SetAlphaOption("password",encoding(secret,nl_langinfo(CODESET),"UTF-8").c_str());
+        for(int mode=mushworld::eNoAutoConnect;mode<=mushworld::eConnectDiku;++mode)
+            if(XmToggleButtonGetState(modes[mode]))doc.SetOption("connect_method",mode);
+        CString edited=mapValue(commands);
+        if(edited!=original){
+            edited.Replace("\n","\r\n");
+            doc.SetAlphaOption("connect_text",edited);
+        }
+    }
+    XtDestroyWidget(dialog);
+}
+
+CString promptLoginPassword(const CString &player){
+    Widget dialog=mapDialog(shell,"loginPassword","World Password");
+    Widget box=XtVaCreateManagedWidget("passwordPage",xmRowColumnWidgetClass,dialog,NULL);
+    string secret;
+    passwordField(box,"password",player.IsEmpty()?"Password":("Password for "+player.str()).c_str(),secret);
+    styleDialog(dialog,"World Password");
+    CString password;
+    if(dialogAccepted(dialog))password=encoding(secret,nl_langinfo(CODESET),"UTF-8").c_str();
+    XtDestroyWidget(dialog);
+    return password;
 }

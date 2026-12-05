@@ -377,6 +377,7 @@ public:
     BOOL IsLogOpen();
     void LogLineInHTMLcolour(POSITION,CLineList &);
     void StartAutomaticLog();
+    void SendWorldLogin(const CString &password);
     CString SuggestedLogName();
     void WriteSessionHeader(CLineList &,int,bool,bool,CString);
     void LogNoteParagraph(CLineList &);
