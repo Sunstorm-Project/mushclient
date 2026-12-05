@@ -737,6 +737,22 @@ public:
     long LogSend(LPCTSTR);
     long Execute(LPCTSTR);
     void ExecuteNoteHyperlink(CString action);
+    void DebugHelper(const CString &action, CString argument);
+    void DebugShow(LPCTSTR label, LPCTSTR value);
+    void DebugShow(LPCTSTR label, long value);
+    void DebugShow(LPCTSTR label, bool value);
+    void DebugShow(LPCTSTR label, CTime value);
+    void DebugShow(LPCTSTR label, CmcDateTime value);
+    void DebugShowD(LPCTSTR label, double value);
+    std::function<void(const CString &)> onDebugEditSource;
+    struct DebugProtocol {
+        bool compressing=false, naws=false;
+        long long compressed=0, uncompressed=0, compressionTime=0;
+        long doCount=0, dontCount=0, willCount=0, wontCount=0, subCount=0;
+        bool sentDo[256]{}, sentDont[256]{}, sentWill[256]{}, sentWont[256]{};
+        bool gotDo[256]{}, gotDont[256]{}, gotWill[256]{}, gotWont[256]{};
+    };
+    std::function<DebugProtocol()> onDebugProtocol;
     std::function<void(LPCTSTR,short,short,bool)> onScriptInputFont;
     std::function<void(LPCTSTR,short)> onScriptOutputFont;
     void SetInputFont(LPCTSTR name,short points,short weight,BOOL italic){

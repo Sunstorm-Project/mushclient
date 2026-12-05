@@ -369,10 +369,27 @@ void CMUSHclientDoc::RestoreMxpStyle(const CActiveTag &saved){
     if(opening){
         CLineList &m_LineList=buffer;
 #include "mxp_capture.inc"
-        if(saved.link){
-            if(saved.link->m_strAction.IsEmpty())saved.link->m_strAction=strText;
-            else saved.link->m_strAction.Replace("&text;",strText);
-            saved.link->m_strHint.Replace("&text;",strText);
+        if (saved.link && !saved.link->m_pDoc) {
+            CString action = saved.link->m_strAction;
+            CString hint = saved.link->m_strHint;
+            if (action.IsEmpty()) action = strText;
+            else action.Replace("&text;", strText);
+            hint.Replace("&text;", strText);
+
+            // Rebind styles that still reference this tag. Nested links keep
+            // their own actions, and matching resolved links share an entry.
+            CAction *resolved = GetAction(action, hint, saved.link->m_strVariable);
+            for (POSITION pos = oldlinepos; pos;) {
+                CLine *line = buffer.GetNext(pos);
+                for (POSITION style = line->styleList.GetHeadPosition(); style;) {
+                    CStyle *run = line->styleList.GetNext(style);
+                    if (run->pAction != saved.link) continue;
+                    if (resolved) resolved->AddRef();
+                    run->pAction->Release();
+                    run->pAction = resolved;
+                }
+            }
+            if (resolved) resolved->Release();
         }
         opening->styleList.RemoveAt(markerPos);
         delete pStyle;

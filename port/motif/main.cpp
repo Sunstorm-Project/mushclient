@@ -1737,6 +1737,29 @@ public:
         d.onGlobalOption=[this](LPCTSTR name,CString &value){return globalPreferenceValue(name,value);};
         d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};
         d.onSimulate=[this](string bytes){displaySimulatedInput(std::move(bytes));};
+        d.onDebugEditSource=[this](const CString &source){editWorldSource(source);};
+        d.onDebugProtocol=[this] {
+            mushworld::WorldOptions::DebugProtocol state;
+            state.compressing=telnet->m_bCompress;
+            state.naws=telnet->m_bNAWS_wanted;
+            state.compressed=telnet->m_nTotalCompressed;
+            state.uncompressed=telnet->m_nTotalUncompressed;
+            state.compressionTime=telnet->m_iCompressionTimeTaken;
+            state.doCount=telnet->m_nCount_IAC_DO;
+            state.dontCount=telnet->m_nCount_IAC_DONT;
+            state.willCount=telnet->m_nCount_IAC_WILL;
+            state.wontCount=telnet->m_nCount_IAC_WONT;
+            state.subCount=telnet->m_nCount_IAC_SB;
+            std::copy_n(telnet->m_bClient_sent_IAC_DO,256,state.sentDo);
+            std::copy_n(telnet->m_bClient_sent_IAC_DONT,256,state.sentDont);
+            std::copy_n(telnet->m_bClient_sent_IAC_WILL,256,state.sentWill);
+            std::copy_n(telnet->m_bClient_sent_IAC_WONT,256,state.sentWont);
+            std::copy_n(telnet->m_bClient_got_IAC_DO,256,state.gotDo);
+            std::copy_n(telnet->m_bClient_got_IAC_DONT,256,state.gotDont);
+            std::copy_n(telnet->m_bClient_got_IAC_WILL,256,state.gotWill);
+            std::copy_n(telnet->m_bClient_got_IAC_WONT,256,state.gotWont);
+            return state;
+        };
         d.onLiveInfo=[this](long id){
             mushworld::NativeStringVariant value;
             // Preserve the original information IDs and Lua value types.
@@ -1777,6 +1800,8 @@ public:
             case 209: world->SetUpVariantLong(value,telnet->mxpErrors);break;
             case 210: world->SetUpVariantLong(value,telnet->mxpTags);break;
             case 211: world->SetUpVariantLong(value,long(telnet->m_iMXPentities));break;
+            case 212: world->SetUpVariantLong(value,lineHeight);break;
+            case 213: world->SetUpVariantLong(value,normal?XmbTextEscapement(normal,"M",1):0);break;
             case 214:case 215: world->SetUpVariantLong(value,inputFontMetric(id==215));break;
             case 257:case 258:{
                 Dimension size=0;

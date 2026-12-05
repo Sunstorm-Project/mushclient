@@ -234,6 +234,7 @@ public:
     bool m_bRegexpMatchEmpty=UpstreamRegexpMatchEmptyDefault();
     long long m_iCounterFrequency=1000000000;
     unsigned m_nTimerInterval=0;
+    CTime m_whenClientStarted=CTime::GetCurrentTime();
     bool m_bReconnectOnLinkFailure=false;
     bool m_bEnablePackageLibrary=true; // Original AllowLoadingDlls default is 1.
     CString m_strLuaScript;

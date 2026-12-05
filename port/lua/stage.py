@@ -675,6 +675,7 @@ debug_cases=[
     ('plugins','internal_commands','plugins'),
     ('internal_commands','info','internal_commands'),
     ('info','summary','info'),
+    ('summary','panes','summary'),
 ]
 
 def debug_marker(command):
@@ -684,7 +685,10 @@ def debug_case(command, following):
     start=debug_marker(command)
     end='else '+debug_marker(following)
     assert debug_source.count(start)==1 and debug_source.count(end)==1,(command,following)
-    return debug_source[debug_source.index(start):debug_source.index(end)].rstrip()
+    case=debug_source[debug_source.index(start):debug_source.index(end)]
+    if command=='summary':
+        case=case.split('#ifdef PANE',1)[0]
+    return case.rstrip()
 
 debug_cases_source='\n  else '.join(debug_case(command,following)
                                       for command,following,_ in debug_cases)
@@ -742,6 +746,203 @@ debug_cases_source=debug_cases_source.replace(debug_case('info','summary'), r'''
       }
       Note(TFormat("%i info item%s.", PLURAL (iCount)));
     }''')
+summary=debug_case('summary','panes')
+def summary_replace(start,end,code):
+    global summary
+    a=summary.index(start)
+    b=summary.index(end,a)
+    summary=summary[:a]+code+summary[b:]
+
+summary_replace('    CTimeSpan ts =','    // show included library versions',r'''    const auto now = CTime::GetCurrentTime().GetTime();
+    Note(TFormat("Client running for:  %s", (LPCTSTR)DebugElapsed(now - App.m_whenClientStarted.GetTime())));
+    Note(TFormat("World opened for:    %s", (LPCTSTR)DebugElapsed(now - m_whenWorldStarted.GetTime())));
+    if (IsConnected())
+      Note(TFormat("World connected for: %s", (LPCTSTR)DebugElapsed(GetConnectDuration())));
+
+    struct utsname system;
+    if (uname(&system) >= 0)
+      Note(TFormat("Operating system: %s %s (%s)", system.sysname, system.release, system.machine));
+
+''')
+summary_replace('    // commands typed','    Note (TFormat ("Commands in command history:',r'''    nTotal = commandView.m_msgList.GetCount();
+''')
+summary_replace('    CRect r (0,','    ColourNote  (SCRIPTERRORCONTEXTFORECOLOUR, "", "-- Miscellaneous --");',r'''    const long width = GetInfo(281).lVal, height = GetInfo(280).lVal;
+    const long fontWidth = GetInfo(213).lVal, fontHeight = GetInfo(212).lVal;
+    Note(TFormat("Output pixels: width %ld, height %ld, font width: %ld, font height: %ld",
+                 width, height, fontWidth, fontHeight));
+    if (fontWidth > 0 && fontHeight > 0)
+      Note(TFormat("               can show %ld characters, wrapping at column %ld, height %ld lines.",
+                   width / fontWidth, static_cast<long>(m_nWrapColumn), height / fontHeight));
+    Note(TFormat("Output buffer: %ld of %ld lines.", GetLinesInBufferCount(), m_maxlines));
+
+''')
+summary=summary.replace('    int i;','    const DebugProtocol protocol = onDebugProtocol ? onDebugProtocol() : DebugProtocol{};')
+summary=summary.replace('XSTRING(PCRE_MAJOR.PCRE_MINOR)','mushregexp::pcre_version ()').replace('SQLITE_VERSION','sqlite3_libversion ()').replace('ZLIB_VERSION','zlibVersion ()')
+summary=summary.replace('__int64','long long').replace('%I64d','%lld')
+summary=summary.replace('sMxpModes [m_iUseMXP]','debugMxpModes [m_iUseMXP]')
+summary=summary.replace('eOnCommandMXP && eOnCommandMXP <= eNoMXP','0 && m_iUseMXP < 4')
+summary=summary.replace('TranslateTime (','Translate (')
+summary=summary.replace('MUSHCLIENT_VERSION));','(LPCTSTR) MUSHCLIENT_VERSION));')
+summary=summary.replace('          m_strScriptPrefix,','          (LPCTSTR) m_strScriptPrefix,')
+summary=summary.replace('\n    elapsed_time;\n','\n').replace('    if (!m_bEditScriptWithNotepad)\n      Note (TFormat ("Editor path: %s", (LPCTSTR) m_strScriptEditor));','')
+summary=summary.replace('m_bNAWS))','protocol.naws))')
+summary=summary.replace('m_total_lines));','GetInfo(201).lVal));')
+summary=summary.replace('    Note (TFormat ("This connection: Sent %ld lines, received %ld lines.", m_nTotalLinesSent, m_nTotalLinesReceived));',
+                        '    Note (TFormat ("This connection: Sent %ld lines.", m_nTotalLinesSent));')
+summary=summary.replace('SHOW_TRUE (m_bMXP )','SHOW_TRUE (GetInfo(104).boolVal)').replace('SHOW_TRUE (m_bPuebloActive)','SHOW_TRUE (GetInfo(105).boolVal)')
+for field,number in [('m_iMXPtags',210),('m_iMXPentities',211),('m_iMXPerrors',209)]:
+    summary=summary.replace(field,'static_cast<long long>(GetInfo('+str(number)+').lVal)')
+for field,member in [('m_nTotalCompressed','compressed'),('m_nTotalUncompressed','uncompressed'),
+                     ('m_iCompressionTimeTaken','compressionTime'),('m_bCompress','compressing'),
+                     ('m_nCount_IAC_DO','doCount'),('m_nCount_IAC_DONT','dontCount'),
+                     ('m_nCount_IAC_WILL','willCount'),('m_nCount_IAC_WONT','wontCount'),
+                     ('m_nCount_IAC_SB','subCount')]:
+    summary=re.sub(r'\b'+field+r'\b','protocol.'+member,summary)
+summary=summary.replace('MiniWindowMapIterator win_it','auto win_it').replace('tDatabaseMapIterator db_it','auto db_it')
+summary=summary.replace('HotspotMapIterator hit','auto hit').replace('FontMap::const_iterator fit','auto fit').replace('ImageMap::const_iterator  imit','auto imit')
+summary=summary.replace('pWindow->GetFonts ()','pWindow->fonts').replace('pWindow->GetImages ()','pWindow->m_Images')
+summary=summary.replace('(LPCSTR) strLanguage','(LPCTSTR) strLanguage')
+summary=summary.replace('toupper (strLanguage [0])','toupper ((unsigned char) strLanguage [0])')
+summary=summary.replace('int nHotspots','long nHotspots').replace('int nFonts','long nFonts').replace('int nImages','long nImages')
+summary=summary.replace('m_AcceleratorToCommandMap.size ()','static_cast<long>(m_AcceleratorToCommandMap.size())')
+summary=summary.replace('"** SQLite3 databases: %i", m_Databases.size ()','"** SQLite3 databases: %lu", static_cast<unsigned long>(m_Databases.size())')
+summary=summary.replace('for (i = 0; i < MAX_SOUND_BUFFERS; i++)\n      if (m_pDirectSoundSecondaryBuffer [i])',
+                        'for (short i = 1; i <= MAX_SOUND_BUFFERS; ++i)\n      if (GetSoundStatus(i) >= 0)')
+summary=summary.replace('Hyperlink (','Hyperlink_Helper (')
+summary=re.sub(r'("cyan", "", 0)\);',r'\1, 0);',summary)
+debug_cases_source=debug_cases_source.replace(debug_case('summary','panes'),summary)
+
+def debug_define(name):
+    line=next(line for line in (root/'stdafx.h').read_text().splitlines()
+              if line.startswith('#define '+name+' '))
+    return line+'\n'
+
+summary_helpers=(
+    ''.join(debug_define(name) for name in ('DEBUG_PLUGIN_ID','SCRIPTERRORCONTEXTFORECOLOUR','MIN_TIMER_INTERVAL'))+
+    span('world_debug.cpp','#define SHOW_TRUE(x)','static char * sColourNames')+
+    span('world_debug.cpp','static char * sMxpModes','// compare-less for colours')
+       .replace('static char * sMxpModes','static const char * debugMxpModes')+
+    r'''static CString DebugElapsed(long seconds) {
+  if (seconds < 0) seconds = 0;
+  return TFormat("%ldd %02ldh %02ldm %02lds",
+                 seconds / 86400, (seconds / 3600) % 24, (seconds / 60) % 60, seconds % 60);
+}
+''')
+
+# Preserve the original Telnet option names and negotiation display.
+telnet_list=span('world_debug.cpp','  else if (strAction == "telnetlist")',
+                '    }   // end of telnetlist')+'    }\n'
+for side in ('sent','got'):
+    for name in ('DONT','DO','WILL','WONT'):
+        telnet_list=telnet_list.replace('m_bClient_'+side+'_IAC_'+name,
+                                      'protocol.'+side+name.title())
+telnet_list=telnet_list.replace('    map<int,string> telnet_meanings;',
+    '    const auto protocol = onDebugProtocol ? onDebugProtocol() : DebugProtocol{};\n'
+    '    std::map<int,string> telnet_meanings;')
+
+summary_helpers+=debug_define('SCRIPTERRORFORECOLOUR')
+debug_list=span('world_debug.cpp','  if (strAction == "triggerlist")',
+                '  else if (strAction == "acceleratorlist")')
+# Preserve timers with the same firing time.
+debug_list=debug_list.replace('map<double,CTimer *>','std::multimap<double,CTimer *>')
+debug_list=debug_list.replace('sortedTimers [pTimer->tFireTime.GetTime ()] = pTimer;',
+                              'sortedTimers.emplace(pTimer->tFireTime.GetTime(),pTimer);')
+debug_list=debug_list.replace('for (pos = GetTimerMap ()','for (POSITION pos = GetTimerMap ()')
+debug_list=debug_list.replace('sortedVariables [(LPCTSTR) strVariableName] = strContents;',
+                              'sortedVariables [strVariableName.str()] = strContents.str();')
+debug_list=debug_list.replace('else if (strAction == "callbacklist")',
+                              'else if (strAction == "callbacklist" && m_CurrentPlugin)')
+debug_list=debug_list.replace('PLURAL (sortedVariables.size ())',
+                              'static_cast<int>(sortedVariables.size()), sortedVariables.size() == 1 ? "" : "s"')
+debug_list=debug_list.replace('%10I64i call%s.', '%10lld call%s.').replace(
+    'PLURAL (it->second._count)', 'static_cast<long long>(it->second._count), it->second._count == 1 ? "" : "s"')
+debug_list=re.sub(r'PLURAL(?:ES)? \((i\w+)\)',
+                  lambda m:m[1]+', '+m[1]+' == 1 ? "" : "'+('es' if m[0].startswith('PLURALES') else 's')+'"',
+                  debug_list)
+debug_list=debug_list.replace('Hyperlink (','Hyperlink_Helper (').replace('"cyan", "", 0);','"cyan", "", 0, 0);')
+debug_list=re.sub(r'\.Left \(m_nWrapColumn - (\d+)\)',r'.Left (std::max(0, m_nWrapColumn - \1))',debug_list)
+
+debug_objects=span('world_debug.cpp','  else if (strAction == "showtrigger")',
+                   '  else if (strAction == "editplugin")')
+for kind in ('Trigger','Alias','Timer'):
+    start=debug_objects.index('    char * p = NULL;')
+    end=debug_objects.index('    DebugShow',start) if kind!='Timer' else debug_objects.index('    CmcDateTimeSpan ts',start)
+    debug_objects=debug_objects[:start]+(
+        '    CArchive archive;\n'
+        '    Save_One_'+kind+'_XML(archive, p'+kind+');\n'
+        '    ColourNote(SCRIPTERRORCONTEXTFORECOLOUR, "", CFormat("------ '+kind+': %s ------", (LPCTSTR)strArgument));\n'
+        '    Note("");\n    Note(archive.str().c_str());\n    Note("");\n\n')+debug_objects[end:]
+debug_objects=re.sub(r'(p(?:Alias|Trigger)->regexp->m_iMatchAttempts)\);',r'static_cast<long>(\1));',debug_objects)
+
+summary_drilldown=r'''
+void WorldOptions::DebugHelper(const CString &strAction, CString strArgument) {
+  CPlugin *saved = m_CurrentPlugin;
+  struct RestorePlugin {
+    CPlugin *&current;
+    CPlugin *previous;
+    ~RestorePlugin() { current = previous; }
+  } restore{m_CurrentPlugin,saved};
+  m_CurrentPlugin = nullptr;
+
+  CString strPluginID;
+  if (strArgument.GetLength() >= 26 && strArgument.Left(1) == "_" && strArgument.Mid(25,1) == "_" &&
+      IsPluginID(strArgument.Mid(1,24))) {
+    strPluginID = strArgument.Left(26);
+    const CString id = strArgument.Mid(1,24);
+    strArgument = strArgument.Mid(26);
+    m_CurrentPlugin = GetPlugin(id);
+    if (!m_CurrentPlugin) {
+      Note(TFormat("Plugin ID %s does not exist.", (LPCTSTR)id));
+      return;
+    }
+    if (strAction != "editplugin") {
+      Note("");
+      ColourNote(SCRIPTERRORCONTEXTFORECOLOUR, "", TFormat("(For plugin: %s)", (LPCTSTR)m_CurrentPlugin->m_strName));
+      if (!m_CurrentPlugin->m_bEnabled)
+        ColourNote(SCRIPTERRORFORECOLOUR, "", TFormat("Warning: Plugin '%s' disabled.", (LPCTSTR)m_CurrentPlugin->m_strName));
+    }
+  } else
+    Note("");
+
+  strArgument.MakeLower();
+  CString enabledFore = "#0080FF";
+  const CString disabledFore = "gray";
+  if (m_iNoteTextColour < MAX_CUSTOM) enabledFore = ColourToName(m_customtext[m_iNoteTextColour]);
+'''+debug_list+r'''
+  else if (strAction == "acceleratorlist") {
+    const auto accelerators = AcceleratorList();
+    if (accelerators.array)
+      for (const auto &entry : *accelerators.array) Note(entry.bstrVal);
+  }
+'''+telnet_list+debug_objects+r'''
+  else if (strAction == "editscript") {
+    if (onDebugEditSource && !m_strScriptFilename.IsEmpty()) onDebugEditSource(m_strScriptFilename);
+  } else if (strAction == "editplugin") {
+    if (onDebugEditSource && m_CurrentPlugin) onDebugEditSource(m_CurrentPlugin->m_strSource);
+  } else
+    Note(TFormat("DebugHelper: %s, %s", (LPCTSTR)strAction, (LPCTSTR)strArgument));
+}
+'''+span('world_debug.cpp','#define DEBUG_LABEL_WIDTH','void CMUSHclientDoc::DebugShowD')+r'''
+void WorldOptions::DebugShowD(LPCTSTR label, double value) {
+  DebugShow(label, (LPCTSTR)CFormat("%1.6f", value));
+}
+#undef DEBUG_LABEL_WIDTH
+#undef DEBUG_PLUGIN_ID
+#undef SCRIPTERRORCONTEXTFORECOLOUR
+#undef SCRIPTERRORFORECOLOUR
+#undef MIN_TIMER_INTERVAL
+#undef SHOW_TRUE
+#undef SHOW_TRUE_LC
+'''
+# The native CTime wrapper formats in local time without Win32 accessors.
+summary_drilldown=summary_drilldown.replace(
+    'void CMUSHclientDoc::DebugShow (const char * sTitle, const CTime theDate)\n  {\n'
+    '  ColourTell  (SCRIPTERRORCONTEXTFORECOLOUR, "", CFormat ("%*s: ", DEBUG_LABEL_WIDTH, sTitle) );\n'
+    '  if (theDate.GetTime () == 0)\n    Note (Translate ("Never"));\n'
+    '  else\n    Note (CFormat ("%02i:%02i:%02i", theDate.GetHour (), theDate.GetMinute (), theDate.GetSecond ()));',
+    'void CMUSHclientDoc::DebugShow (const char * sTitle, const CTime theDate)\n  {\n'
+    '  if (theDate.GetTime() == 0) DebugShow(sTitle, "Never");\n'
+    '  else DebugShow(sTitle, (LPCTSTR)theDate.Format("%T"));')
 debug_cases_source=(debug_cases_source
     .replace('std::basic_string<TCHAR>(strColourName)','strColourName.str()')
     .replace('PLURAL (iCount)','iCount, iCount == 1 ? "" : "s"')
@@ -762,13 +963,12 @@ link_constants='\n'.join(re.findall(r'^#define (?:PLUGIN_UNIQUE_ID_LENGTH|DEBUG_
 assert link_constants.count('#define') == 2
 note_link_action=span('mushview.cpp','          if (strAction.GetLength () >= PLUGIN_UNIQUE_ID_LENGTH + 5',
                       '          } // end of note hyperlink')
-note_link_action=note_link_action.replace('pDoc->','').replace('DebugHelper (strScriptName, strArg);',
-    'Note ("Debug link unavailable.");')
+note_link_action=note_link_action.replace('pDoc->','')
 note_link_action=link_constants+note_link_validators+(
     'void WorldOptions::ExecuteNoteHyperlink(CString strAction) {\n'+note_link_action+'}\n'
     '#undef PLUGIN_UNIQUE_ID_LENGTH\n#undef DEBUG_PLUGIN_ID\n')
 debug_helpers=(
-    note_link_action+
+    note_link_action+summary_helpers+
     span('world_debug.cpp','static char * sColourNames','static char * sMxpModes')
         .replace('static char *','static const char *')+
     span('world_debug.cpp','// compare-less for colours','VARIANT CMUSHclientDoc::Debug')
@@ -794,11 +994,11 @@ debug_helpers=(
     debug_cases_source+
     '\n  else {\n    Note("----- Debug commands available -----");\n'+
     ''.join('    Note("'+label+'");\n' for label in sorted(label for _,_,label in debug_cases))+
-    '  }\n  return {};\n}\n')
+    '  }\n  return {};\n}\n'+summary_drilldown)
 
 
 (out / 'lua_bindings_original.cpp').write_text(
-    '#include "engine.h"\n#include "Color.h"\n#include "../core/regexp_port.h"\n#include <stdint.h>\n#include <strings.h>\n#include <iterator>\nextern "C" {\n'+sha_header+'\n}\nnamespace mushworld {\n'
+    '#include "engine.h"\n#include "Color.h"\n#include "sound_limit.h"\n#include "../core/regexp_port.h"\n#include <stdint.h>\n#include <strings.h>\n#include <iterator>\n#include <sys/utsname.h>\n#include <png.h>\n#include <zlib.h>\nextern "C" {\n'+sha_header+'\n}\nnamespace mushworld {\n'
     '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define BSTR CString\n'
     '#define SysFreeString(value) (value).Empty()\n'
     '#define DOCUMENT_STATE "mushclient.document"\n#define WORLD_LIBRARY "world"\n'
