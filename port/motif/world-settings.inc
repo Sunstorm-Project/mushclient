@@ -146,8 +146,15 @@ void mxpSettings(){
     Widget ignore=mapToggle(box,"ignoreColours","Ignore MXP colour changes",world->m_bIgnoreMXPcolourChanges);
     Widget afk=mapToggle(box,"afkResponse","Reply to MXP idle-time requests",world->m_bSendMXP_AFK_Response);
     Widget recommend=mapToggle(box,"recommendOptions","Allow server recommendations for link options",world->m_bMudCanChangeOptions);
+    Widget debug=mapField(box,"debugLevel","MXP messages (0 off, 1 errors, 2 warnings, 3 info, 4 all)",
+        std::to_string(world->m_iMXPdebugLevel));
     styleDialog(dialog,"MXP / Pueblo");
-    if(dialogAccepted(dialog)){
+    while(dialogAccepted(dialog)){
+        long level;
+        if(!transferNumber(debug,0,level,4)){
+            message(dialog,"Enter an MXP message level from 0 to 4.");
+            continue;
+        }
         for(int mode=eOnCommandMXP;mode<=eNoMXP;++mode)
             if(XmToggleButtonGetState(choices[mode]))world->SetOption("use_mxp",mode);
         world->SetOption("detect_pueblo",XmToggleButtonGetState(pueblo));
@@ -156,6 +163,8 @@ void mxpSettings(){
         world->SetOption("ignore_mxp_colour_changes",XmToggleButtonGetState(ignore));
         world->SetOption("send_mxp_afk_response",XmToggleButtonGetState(afk));
         world->SetOption("mud_can_change_options",XmToggleButtonGetState(recommend));
+        world->SetOption("mxp_debug_level",level);
+        break;
     }
     XtDestroyWidget(dialog);
 }

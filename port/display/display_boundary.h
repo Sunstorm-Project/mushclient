@@ -28,6 +28,7 @@ inline void QueryPerformanceCounter(LARGE_INTEGER *value) {
 }
 inline void AfxThrowMemoryException(){throw std::bad_alloc();}
 #include "output_types.h"
+enum class MxpRecommendation { ignored, unknown, protectedOption, invalid, applied };
 extern COLORREF xterm_256_colours[256];
 void Generate256colours();
 void SetDefaultAnsiColours(COLORREF *,COLORREF *);

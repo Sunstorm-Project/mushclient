@@ -337,7 +337,8 @@ public:
     std::function<long()> mxpIdleSeconds;
     std::function<CString()> listMxpOptions;
     std::function<long(const CString &)> getMxpOption;
-    std::function<void(const CString &,const CString &)> onMxpRecommendation;
+    std::function<MxpRecommendation(const CString &,const CString &)> onMxpRecommendation;
+    long mxpErrors=0;
     COLORREF m_iHyperlinkColour=RGB(0,128,255);
     void RestoreMxpStyle(const CActiveTag &);
     bool BuildArgumentList(CArgumentList &,CString);

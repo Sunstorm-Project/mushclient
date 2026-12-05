@@ -48,6 +48,7 @@ void worldInfo(){
     show(right,"MXP",telnet->m_bMXP?"Active":"Inactive");
     show(right,"MXP custom entities",std::to_string(doc.m_CustomEntityMap.GetCount()));
     show(right,"MXP entities received",std::to_string(telnet->m_iMXPentities));
+    show(right,"MXP errors",std::to_string(telnet->mxpErrors));
     show(right,"MXP open tags",std::to_string(telnet->m_ActiveTagList.GetCount()));
 
     setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Close");

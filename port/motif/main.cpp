@@ -849,10 +849,12 @@ public:
         telnet->listMxpOptions=[this]{return world->MxpNumericOptions();};
         telnet->getMxpOption=[this](const CString &name){return world->GetOption(name);};
         telnet->onMxpRecommendation=[this](const CString &name,const CString &value){
-            if(!world->m_bMudCanChangeOptions)return;
-            world->ApplyMxpRecommendation(name,value);
-            telnet->m_bUnderlineHyperlinks=world->m_bUnderlineHyperlinks;
-            telnet->m_bUseCustomLinkColour=world->m_bUseCustomLinkColour;
+            const auto result=world->ApplyMxpRecommendation(name,value);
+            if(result==MxpRecommendation::applied){
+                telnet->m_bUnderlineHyperlinks=world->m_bUnderlineHyperlinks;
+                telnet->m_bUseCustomLinkColour=world->m_bUseCustomLinkColour;
+            }
+            return result;
         };
         telnet->onPacketDebug=[this](const char *data,int size){
             if(world->m_bDebugIncomingPackets)
@@ -943,7 +945,9 @@ public:
             if(world->m_bPluginProcessesError)
                 world->SendToAllPluginCallbacks("OnPluginMXPerror",mushworld::CFormat("%s,%d,%ld,%s",
                     severity.c_str(),number,line,(LPCTSTR)text),false);
-            if(level<=world->m_iMXPdebugLevel)world->Note(mushworld::CFormat("MXP %d: %s",number,(LPCTSTR)text));
+            if(level<=world->m_iMXPdebugLevel)
+                note("MXP Messages - "+world->m_mush_name.str(),mushworld::CFormat("%s %5d: (%5ld) %s%s",
+                    severity.c_str(),number,line,(LPCTSTR)text,ENDLINE).str(),false,false,true,false,false);
         };
     }
     void hideHotspotTip(){
@@ -1614,7 +1618,7 @@ public:
     bool atWorldAddress() const{
         return address==world->m_server.str()+":"+std::to_string(world->m_port);
     }
-    void connected(){connectedSince=CTime::GetCurrentTime();connectedAt=activitySeconds();if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();if(world->m_bShowConnectDisconnect)append("--- connected ---");
+    void connected(){connectedSince=CTime::GetCurrentTime();connectedAt=activitySeconds();document().lastPlayerActivity=connectedAt;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();if(world->m_bShowConnectDisconnect)append("--- connected ---");
         auto epoch=generation;
         if(atWorldAddress()){
             CString password=world->m_password;
@@ -1886,6 +1890,7 @@ public:
     }
     void activateOutputLink(const OutputLink &link){
         if(!world)return;
+        world->lastPlayerActivity=activitySeconds();
         if(link.action==ACTION_HYPERLINK){openOutputUrl(link.command);return;}
         if(fd<0 || connecting)return;
         const CString command(link.command.substr(0,link.command.find('|')).c_str());

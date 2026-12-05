@@ -201,7 +201,7 @@ enum {DBG_NONE,DBG_ERROR,DBG_WARNING,DBG_INFO,DBG_ALL};
 #include "pueblo_constants.inc"
 
 void CMUSHclientDoc::MXP_error(int level,int number,const CString &message){
-    if(level==DBG_ERROR)MXP_Restore_Mode();
+    if(level==DBG_ERROR){++mxpErrors;MXP_Restore_Mode();}
     if(onMxpDiagnostic)onMxpDiagnostic(level,number,message);
 }
 

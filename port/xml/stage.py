@@ -169,12 +169,18 @@ chunks += [
         result+=CFormat("%s=%ld ",OptionsTable[i].pName,GetOptionItem(i));
     return result;
 }
-long WorldOptions::ApplyMxpRecommendation(const CString &name,const CString &value){
+MxpRecommendation WorldOptions::ApplyMxpRecommendation(const CString &name,const CString &value){
+    using Result=MxpRecommendation;
+    if(!m_bMudCanChangeOptions)return Result::ignored;
     int index;
-    const long found=FindBaseOption(name,OptionsTable,index);
-    if(found!=eOK)return found;
-    if(!(OptionsTable[index].iFlags&OPT_SERVER_CAN_WRITE))return ePluginCannotSetOption;
-    return SetOptionItem(index,std::atol(value),true,false);
+    if(FindBaseOption(name,OptionsTable,index)!=eOK)return Result::unknown;
+    if(!(OptionsTable[index].iFlags&OPT_SERVER_CAN_WRITE))return Result::protectedOption;
+    const char *text=value;
+    char *end=nullptr;
+    errno=0;
+    const long number=std::strtol(text,&end,10);
+    if(errno==ERANGE || end==text || *end)return Result::invalid;
+    return SetOptionItem(index,number,true,false)==eOK?Result::applied:Result::invalid;
 }''',
  between('doc.cpp','void CMUSHclientDoc::Debug_Packets (','void CMUSHclientDoc::SendWindowSizes')
     .replace('const __int64 iNumber','long long iNumber')
@@ -510,7 +516,7 @@ WorldOptions::WorldOptions() {
  setupstrings();LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''
-(out/'world_options.cpp').write_text('#include "world.h"\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
+(out/'world_options.cpp').write_text('#include "world.h"\n#include <cerrno>\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
 name_parser=between('NameGeneration.cpp','    // look for [start]','    bNamesRead = true;')
 name_parser=name_parser.replace('bOK = f.ReadString (sBuf)','(bOK = readNameLine())')
 for part in ('FirstNames','MiddleNames','LastNames'):

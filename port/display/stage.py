@@ -170,7 +170,25 @@ effects+=r"""
         if(onMxpRecommendation){
             for(POSITION pos=ArgumentList.GetHeadPosition();pos;){
                 auto *argument=ArgumentList.GetNext(pos);
-                onMxpRecommendation(argument->strName,argument->strValue);
+                const auto result=onMxpRecommendation(argument->strName,argument->strValue);
+                const char *option=argument->strName;
+                const char *value=argument->strValue;
+                switch(result){
+                case MxpRecommendation::ignored:break;
+                case MxpRecommendation::unknown:
+                    MXP_error(DBG_ERROR,errMXP_InvalidOptionArgument,TFormat("Option named '%s' not known.",option));
+                    break;
+                case MxpRecommendation::protectedOption:
+                    MXP_error(DBG_ERROR,errMXP_CannotChangeOption,TFormat("Option named '%s' cannot be changed.",option));
+                    break;
+                case MxpRecommendation::invalid:
+                    MXP_error(DBG_ERROR,errMXP_OptionOutOfRange,TFormat(
+                        "Option named '%s' could not be changed to '%s' (out of range).",option,value));
+                    break;
+                case MxpRecommendation::applied:
+                    MXP_error(DBG_INFO,infoMXP_OptionChanged,TFormat("Option named '%s' changed to '%s'.",option,value));
+                    break;
+                }
             }
         }
         break;
