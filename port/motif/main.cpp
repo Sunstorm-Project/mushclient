@@ -172,7 +172,7 @@ void prompt(Widget parent,const string &title,const string &initial,std::functio
 #include "miniwindows.inc"
 #include "hotspots.inc"
 #include "media-download.inc"
-std::vector<pid_t> browserChildren;
+std::vector<pid_t> desktopChildren;
 struct DisplaySpan {string text;COLORREF fg=RGB(192,192,192),bg=RGB(0,0,0);unsigned short flags=0;};
 class Client;
 struct SoundRepeatWatch {
@@ -751,10 +751,10 @@ public:
                     stream,download.priority,download.continuation,{});
             }
         }
-        browserChildren.erase(std::remove_if(browserChildren.begin(),browserChildren.end(),[](pid_t child){
+        desktopChildren.erase(std::remove_if(desktopChildren.begin(),desktopChildren.end(),[](pid_t child){
             const pid_t result=waitpid(child,nullptr,WNOHANG);
             return result==child || (result<0 && errno==ECHILD);
-        }),browserChildren.end());
+        }),desktopChildren.end());
         try{if(client->world)client->world->CheckTimers();}
         catch(CException *error){message(client->shell,error->what());error->Delete();}
         catch(const std::exception &error){message(client->shell,error.what());}
@@ -1796,6 +1796,8 @@ public:
                 enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_WINDOW_CASCADE:case ID_WINDOW_TILE_HORZ:case ID_WINDOW_TILE_VERT:
                 enabled=windows&&windows->canArrange();break;
+            case ID_DISPLAY_GOTOURL:case ID_DISPLAY_SENDMAILTO:
+                enabled=selectedOutputRange().has_value();break;
             case ID_VIEW_INFOBAR:enabled=true;break;
             case ID_GAME_CONFIGURE_INFO:enabled=bool(world);break;
             case ID_DISPLAY_ACTIVITYLIST:enabled=windows!=nullptr;break;
@@ -1929,13 +1931,39 @@ public:
         }
         const char *browser=getenv("BROWSER");
         if(!browser || !*browser)browser="/usr/dt/bin/sdtwebclient";
+        launchDesktopHandler(browser,url);
+    }
+    void launchDesktopHandler(const char *program,const string &value,const char *option=nullptr){
         const pid_t child=fork();
         if(child<0){message(shell,strerror(errno));return;}
         if(child==0){
-            execlp(browser,browser,url.c_str(),static_cast<char *>(nullptr));
+            if(option)execlp(program,program,option,value.c_str(),static_cast<char *>(nullptr));
+            else execlp(program,program,value.c_str(),static_cast<char *>(nullptr));
             _exit(127);
         }
-        browserChildren.push_back(child);
+        desktopChildren.push_back(child);
+    }
+    void openSelectedAddress(bool mail){
+        CString selected=selectedOutputText().c_str();
+        selected.TrimLeft();selected.TrimRight();
+        string value=selected.str();
+        if(value.empty() || value.size()>(mail?128:512) ||
+           std::any_of(value.begin(),value.end(),[](unsigned char c){return c<=32 || c==127;})){
+            message(shell,mail?"Select a valid email address.":"Select a valid URL.");
+        }else if(mail){
+            if(!strncasecmp(value.c_str(),"mailto:",7))value.erase(0,7);
+            const auto at=value.find('@');
+            if(at==string::npos || at==0 || at+1==value.size() || value.front()=='-'){
+                message(shell,"Select a valid email address.");
+            }else{
+                const char *mailer=getenv("MUSHCLIENT_MAILER");
+                launchDesktopHandler(mailer&&*mailer?mailer:"/usr/dt/bin/dtmail",value,"-T");
+            }
+        }else{
+            if(value.find("://")==string::npos)value="http://"+value;
+            openOutputUrl(value);
+        }
+        XmProcessTraversal(input,XmTRAVERSE_CURRENT);
     }
     void activateOutputLink(const OutputLink &link){
         if(!world)return;
@@ -2239,6 +2267,7 @@ public:
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
         case ID_DISPLAY_MULTILINETRIGGER:multiLineTrigger();break;
         case ID_DISPLAY_GOTOLINE:goToLine();break;
+        case ID_DISPLAY_GOTOURL:case ID_DISPLAY_SENDMAILTO:openSelectedAddress(id==ID_DISPLAY_SENDMAILTO);break;
         case ID_DISPLAY_RECALLTEXT:recallOutput();break;
         case ID_DISPLAY_FIND:findOutput();break;case ID_DISPLAY_FINDAGAIN:findOutputAgain();break;
         case ID_DISPLAY_BOOKMARKSELECTION:toggleBookmark();break;case ID_DISPLAY_GOTOBOOKMARK:gotoBookmark();break;
