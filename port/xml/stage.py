@@ -385,6 +385,46 @@ view_methods+=between('sendvw.cpp','void CSendView::OnRepeatLastCommand()', 'voi
 view_methods+=between('sendvw.cpp','void CSendView::OnAltDownarrow()', 'void CSendView::OnEditSelectAll()')
 view_methods+=between('sendvw.cpp','void CSendView::AddToCommandHistory (','void CSendView::OnRepeatLastWord()')
 view_methods+=between('sendvw.cpp','void CSendView::NotifyPluginCommandChanged ()','  }  // end of CSendView::NotifyPluginCommandChanged')+'  }  // end of CSendView::NotifyPluginCommandChanged'
+# Keep the original named keys, string conversions, command registry and
+# execution. Motif supplies a live key table in place of Windows HACCELs.
+virtual_keys=between('accelerators.cpp','tVirtualKeyMapping VirtualKeys [] = {','};  // end of VirtualKeys table')+'};'
+key_ids=list(dict.fromkeys(re.findall(r'\bVK_\w+',virtual_keys)))
+key_header=(
+    '#pragma once\nnamespace acceleratorKeys {\n'
+    'enum Modifier {FVIRTKEY=1,FNOINVERT=2,FSHIFT=4,FCONTROL=8,FALT=16};\n'
+    'enum NamedKey {'+', '.join(key_ids[:1])+'=256, '+', '.join(key_ids[1:])+'};\n'
+    'inline long chord(unsigned modifiers,unsigned key){return (long(modifiers|FVIRTKEY|FNOINVERT)<<16)|key;}\n}\n')
+(out/'accelerator_key_ids.h').write_text(key_header)
+key_conversion=between('Utilities.cpp','CString KeyCodeToString (','// does a proper shutdown of a socket')
+key_conversion=('\nnamespace {\nusing namespace acceleratorKeys;\n'
+                'struct tVirtualKeyMapping {unsigned iVirtualKey; const char *sKeyName;};\n'+virtual_keys+'\n'+
+                key_conversion+'\n}\n')
+accelerators=between('scripting/methods/methods_accelerators.cpp','long CMUSHclientDoc::AcceleratorTo(', '}   // end of CMUSHclientDoc::AcceleratorList')+'}\n'
+windows_table=accelerators[accelerators.index('\tPOSITION pos = NULL;'):accelerators.index('  // new in version 3.75')]
+accelerators=accelerators.replace(windows_table,
+    '  if (!key)return eBadParameter;\n'
+    '  long virt_plus_key = ((long) fVirt) << 16 | key;\n'
+    '  if (!Send [0]) m_AcceleratorOverrides [virt_plus_key] = false;\n\n')
+accelerators=accelerators.replace('    long virt_plus_key = ((long) fVirt) << 16 | key;\n','')
+accelerators=accelerators.replace('ACCELERATOR_FIRST_COMMAND + ACCELERATOR_COUNT','1000')
+windows_add=accelerators[accelerators.index('    aWanted.cmd = command;'):accelerators.index('    // remember what the command was')]
+accelerators=accelerators.replace(windows_add,'    m_AcceleratorOverrides [virt_plus_key] = true;\n\n')
+windows_commit=accelerators[accelerators.index('  // create new handle'):accelerators.index('\treturn eOK;')]
+accelerators=accelerators.replace(windows_commit,'')
+accelerators += '''
+WorldOptions::AcceleratorResult WorldOptions::DispatchAccelerator(unsigned modifiers,unsigned key) {
+    const long chord=acceleratorKeys::chord(modifiers,key);
+    const auto binding=m_AcceleratorOverrides.find(chord);
+    if(binding==m_AcceleratorOverrides.end())return AcceleratorResult::unbound;
+    if(!binding->second)return AcceleratorResult::suppressed;
+    commandView.OnAcceleratorCommand(m_AcceleratorToCommandMap.at(chord));
+    return AcceleratorResult::dispatched;
+}
+'''
+command_methods+=key_conversion+'\nusing namespace acceleratorKeys;\n'+accelerators
+accelerator_action=between('sendvw.cpp','void CSendView::OnAcceleratorCommand (','BOOL CSendView::OnMacroCommand(')
+accelerator_action=accelerator_action.replace('value_equals<long, WORD>(nID)', '[nID](const auto &entry){return entry.second==nID;}')
+view_methods+='\n'+accelerator_action
 macro_methods=between('sendvw.cpp','void CSendView::SendMacro (','void CSendView::OnGameDown()')
 macro_methods+=between('sendvw.cpp','BOOL CSendView::OnKeypadCommand(', 'void CSendView::OnWindowMinimize()')
 macro_methods+=between('sendvw.cpp','BOOL CSendView::OnMacroCommand(', 'void CSendView::OnEditGotomatchingbrace()')
@@ -574,7 +614,7 @@ WorldOptions::WorldOptions() {
  setupstrings();LoadMapDirections();SetDefaults(false);SetAlphaDefaults(false);modified=false;App.m_pWorldDocTemplate->Add(this);
 }
 '''
-(out/'world_options.cpp').write_text('#include "world.h"\n#include <cerrno>\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
+(out/'world_options.cpp').write_text('#include "world.h"\n#include "accelerator_key_ids.h"\n#include <cerrno>\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
 name_parser=between('NameGeneration.cpp','    // look for [start]','    bNamesRead = true;')
 name_parser=name_parser.replace('bOK = f.ReadString (sBuf)','(bOK = readNameLine())')
 for part in ('FirstNames','MiddleNames','LastNames'):

@@ -61,6 +61,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'Bookmark','GetLineCount','GetLineInfo','GetStyleInfo','GetRecentLines','GetLinesInBufferCount','AddToMapper','AddMapperComment','GetMappingCount','GetMappingItem','GetMappingString',
          'DeleteLastMapItem','DeleteAllMapItems','EnableMapping','GetMapping','SetMapping',
          'Execute', 'Send', 'SendImmediate', 'SendNoEcho', 'SetVariable',
+    'Accelerator', 'AcceleratorTo', 'AcceleratorList',
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
          'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',
          'SendToNotepad','AppendToNotepad','ReplaceNotepad','GetNotepadText','GetNotepadLength',

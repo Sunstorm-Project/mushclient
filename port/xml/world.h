@@ -530,6 +530,16 @@ public:
     set<string> m_ExtraShiftTabCompleteItems;
     bool m_bTabCompleteFunctions=true;
     long ShiftTabCompleteItem(LPCTSTR);
+    long Accelerator(LPCTSTR,LPCTSTR);
+    long AcceleratorTo(LPCTSTR,LPCTSTR,short);
+    NativeStringVariant AcceleratorList();
+    enum class AcceleratorResult {unbound,suppressed,dispatched};
+    AcceleratorResult DispatchAccelerator(unsigned modifiers,unsigned key);
+    map<long,WORD> m_AcceleratorToCommandMap;
+    map<WORD,string> m_CommandToMacroMap,m_CommandToPluginMap;
+    map<WORD,short> m_CommandToSendToMap;
+    map<long,bool> m_AcceleratorOverrides;
+    unsigned m_nextAcceleratorCommand=0;
     std::function<long(short)> onCommandWindowHeight;
     long SetCommandWindowHeight(short height){
         return height<0 || !onCommandWindowHeight?eBadParameter:onCommandWindowHeight(height);

@@ -96,6 +96,7 @@ public:
     void OnRepeatLastWord();
     void OnRepeatLastCommand();
     void SendMacro(int);
+    void OnAcceleratorCommand(UINT);
     BOOL OnMacroCommand(UINT);
     BOOL OnKeypadCommand(UINT);
     void NotifyPluginCommandChanged();

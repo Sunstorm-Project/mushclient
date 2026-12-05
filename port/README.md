@@ -566,7 +566,7 @@ the original sequential/partial recall routines. The original command/history
 Lua wrappers and plugin command-changed notifications share the actual Motif
 text widget. The edit boundary converts Motif locale-character positions to
 original string byte offsets and preserves the active caret for reverse
-selections. Shift+Tab completes original function names, Lua table entries, and words added through ShiftTabCompleteItem. Original macro send/replace/insert and keypad execution are connected as described below.
+selections. Shift+Tab completes original function names, Lua table entries, and words added through ShiftTabCompleteItem. Lua Accelerator, AcceleratorTo and AcceleratorList use the original key names and dispatch through Xt. Original macro send/replace/insert and keypad execution are connected as described below.
 
 Macro and keypad execution reuse the original `SendMacro`, `OnMacroCommand`
 and `OnKeypadCommand` bodies. This retains macro send/replace/insert modes,
@@ -724,7 +724,7 @@ serialized; opening a world never overwrites it or discards unported sections.
 
 Next original components to connect:
 
-* Remaining command-view behavior: dynamic accelerators, input layout and full editing behavior.
+* Remaining command-view behavior: input layout and full editing behavior.
 * Complete original display/receive processing, reflow, selection,
   search, output-font handling and trigger integration around the now-active
   original ANSI/line/style model.

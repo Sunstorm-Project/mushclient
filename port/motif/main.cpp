@@ -267,6 +267,11 @@ struct Notepad {
 class Client {
 public:
     XtAppContext context=nullptr;Widget shell=nullptr,form=nullptr,menuBar=nullptr,paned=nullptr,input=nullptr,draw=nullptr,bar=nullptr,status=nullptr;
+    struct AcceleratorDispatch {
+        XtEventDispatchProc previous=nullptr;
+        std::map<Widget,Client*> worlds;
+    };
+    inline static std::map<Display*,AcceleratorDispatch> acceleratorDispatchers;
     Widget infoWidget=nullptr;
     GC infoGC=nullptr;
     Dimension infoPaintWidth=0;
@@ -364,7 +369,10 @@ public:
         releaseWorldFonts();
         for(const auto &entry:infoFonts)if(entry.second)XFreeFontSet(display,entry.second);
         if(infoGC)XFreeGC(display,infoGC);
-        if(shell)XtDestroyWidget(shell);
+        if(shell){
+            unregisterAcceleratorDispatcher();
+            XtDestroyWidget(shell);
+        }
         inputColours.reset();
         outputColours.reset();
         if(inputFont)XFreeFontSet(display,inputFont);
@@ -412,6 +420,9 @@ public:
         display=XtDisplay(shell);
         form=XtVaCreateManagedWidget("main",xmFormWidgetClass,shell,NULL);
         loadConnectionPreferences();buildMenus();buildArea();XtRealizeWidget(shell);
+        auto &dispatch=acceleratorDispatchers[display];
+        if(dispatch.worlds.empty())dispatch.previous=XtSetEventDispatcher(display,KeyPress,dispatchWorldKey);
+        dispatch.worlds.emplace(shell,this);
         XWindowAttributes outputAttributes{};
         XGetWindowAttributes(display,XtWindow(draw),&outputAttributes);
         miniDrawing=std::make_unique<XMiniDrawing>(display,XtWindow(draw));
@@ -618,7 +629,19 @@ public:
                 Widget item=XtVaCreateManagedWidget("command",entry.kind==mushmenu::Toggle?xmToggleButtonWidgetClass:xmPushButtonWidgetClass,parent,XmNlabelString,str,XmNmnemonic,mnemonic,NULL);XmStringFree(str);inheritFont(item);
                 if(!key.empty()){string acc=accelerator(key);XmString text=label(key);if(!acc.empty())XtVaSetValues(item,XmNaccelerator,acc.c_str(),XmNacceleratorText,text,NULL);XmStringFree(text);}
                 auto b=std::unique_ptr<Binding>(new Binding{this,entry.command});
-                XtAddCallback(item,entry.kind==mushmenu::Toggle?XmNvalueChangedCallback:XmNactivateCallback,[](Widget,XtPointer p,XtPointer){auto *b=static_cast<Binding*>(p);b->app->command(b->command);},b.get());bindings.push_back(std::move(b));menuItems[entry.command].push_back(item);XtSetSensitive(item,False);
+                XtAddCallback(item,entry.kind==mushmenu::Toggle?XmNvalueChangedCallback:XmNactivateCallback,
+                    [](Widget,XtPointer p,XtPointer data){
+                        auto *b=static_cast<Binding*>(p);
+                        auto *callback=static_cast<XmAnyCallbackStruct*>(data);
+                        XEvent *event=callback?callback->event:nullptr;
+                        if(event && event->type==KeyPress &&
+                           b->app->hasCustomAccelerator(XLookupKeysym(&event->xkey,0),event->xkey.state)){
+                            b->app->refreshMenus();
+                            return;
+                        }
+                        b->app->command(b->command);
+                    },b.get());
+                bindings.push_back(std::move(b));menuItems[entry.command].push_back(item);XtSetSensitive(item,False);
             }
         }
     }
@@ -735,6 +758,7 @@ public:
                 const unsigned modifiers=event->xkey.state&(ControlMask|ShiftMask|Mod1Mask);
                 if(!client->world)return;
                 const KeySym key=XLookupKeysym(&event->xkey,0);
+                if(client->hasCustomAccelerator(key,modifiers))return;
                 if(key==XK_c && modifiers==ControlMask && client->canCopyOutput()){
                     client->command(mushmenu::ID_EDIT_COPY);
                     *dispatch=False;
@@ -766,6 +790,7 @@ public:
             auto *a=static_cast<Client*>(p);if(event->type!=KeyPress)return;
             KeySym key=XLookupKeysym(&event->xkey,0);unsigned state=event->xkey.state;
             unsigned modifiers=state&(ControlMask|ShiftMask|Mod1Mask);
+            if(a->hasCustomAccelerator(key,modifiers))return;
             if(key==XK_Return || key==XK_KP_Enter){a->sendInput();*dispatch=False;return;}
             if(!a->world)return;
             if((key==XK_Tab || key==XK_ISO_Left_Tab) && modifiers==ShiftMask){
@@ -796,6 +821,42 @@ public:
                 *dispatch=False;a->refreshMenus();
             }
         },this);
+    }
+    // Motif installs passive grabs for menu accelerators. Process world
+    // bindings before Xt can deliver such a key to the menu translation.
+    static Boolean dispatchWorldKey(XEvent *event){
+        auto &dispatch=acceleratorDispatchers.at(event->xkey.display);
+        const auto fallback=dispatch.previous;
+        Widget owner=XtWindowToWidget(event->xkey.display,event->xkey.window);
+        while(owner && !XtIsShell(owner))owner=XtParent(owner);
+        const auto found=dispatch.worlds.find(owner);
+        if(found!=dispatch.worlds.end()){
+            auto *client=found->second;
+            if(client->world && !client->hasModalTool()){
+                const auto key=dynamicAcceleratorKey(XLookupKeysym(&event->xkey,0));
+                const auto result=client->world->DispatchAccelerator(acceleratorModifiers(event->xkey.state),key);
+                if(result==mushworld::WorldOptions::AcceleratorResult::dispatched)return True;
+            }
+        }
+        return fallback(event);
+    }
+    void unregisterAcceleratorDispatcher(){
+        const auto dispatch=acceleratorDispatchers.find(display);
+        if(dispatch==acceleratorDispatchers.end())return;
+        dispatch->second.worlds.erase(shell);
+        if(dispatch->second.worlds.empty()){
+            XtSetEventDispatcher(display,KeyPress,dispatch->second.previous);
+            acceleratorDispatchers.erase(dispatch);
+        }
+    }
+    bool hasCustomAccelerator(KeySym key,unsigned modifiers) const{
+        return world && world->m_AcceleratorOverrides.count(
+            acceleratorKeys::chord(acceleratorModifiers(modifiers),dynamicAcceleratorKey(key)));
+    }
+    static unsigned acceleratorModifiers(unsigned state){
+        return (state&ShiftMask?acceleratorKeys::FSHIFT:0) |
+               (state&ControlMask?acceleratorKeys::FCONTROL:0) |
+               (state&Mod1Mask?acceleratorKeys::FALT:0);
     }
     static void scroll(Widget,XtPointer p,XtPointer data){auto *a=static_cast<Client*>(p);a->top=static_cast<XmScrollBarCallbackStruct*>(data)->value;a->redraw();}
     int total()const{return int(lines.size())+(!pending.empty());}
