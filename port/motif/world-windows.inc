@@ -55,8 +55,26 @@ void WorldWindows::connectAll(){
         if(c->running && c->fd<0 && !c->address.empty())c->connectTo(c->address);
 }
 
+bool WorldWindows::canCloseNotepads() const{
+    return !closingNotepads && !exitPending &&
+        std::any_of(clients.begin(),clients.end(),[](const auto &client){
+            return client->running && !client->notepads.empty();
+        });
+}
+
+void WorldWindows::closeAllNotepads(){
+    if(!canCloseNotepads())return;
+    std::vector<Client*> open;
+    for(const auto &client:clients)if(client->running)open.push_back(client.get());
+    closingNotepads=true;
+    for(auto *client:open){
+        if(!client->closeAllNotepads())break;
+    }
+    closingNotepads=false;
+}
+
 void WorldWindows::exit(){
-    if(exitPending || std::any_of(clients.begin(),clients.end(),[](const auto &client){
+    if(closingNotepads || exitPending || std::any_of(clients.begin(),clients.end(),[](const auto &client){
         return client->hasModalTool() || client->closePending || client->windowClosePending || !client->running;
     }))return;
     exitPending=true;

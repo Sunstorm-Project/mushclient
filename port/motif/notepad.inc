@@ -96,6 +96,15 @@ bool closeNotepad(Notepad &pad,bool query){
     return true;
 }
 
+bool closeAllNotepads(){
+    const auto pads=notepads;
+    for(auto *pad:pads){
+        if(std::find(notepads.begin(),notepads.end(),pad)!=notepads.end() && !closeNotepad(*pad,true))
+            return false;
+    }
+    return true;
+}
+
 static void applyNotepadGeometry(Notepad &pad,const mushworld::WorldOptions::NotepadPosition &position){
     XtVaSetValues(pad.shell,
         XmNx,static_cast<Position>(std::max(-32768L,std::min(32767L,position.left))),
