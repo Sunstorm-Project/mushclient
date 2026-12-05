@@ -199,6 +199,12 @@ public:
     void ClearOutput();
     void OutputOutstandingLines();
     void DisplayByte(unsigned char c);
+    void DisplayProtocolByte(unsigned char c);
+    void DetectPuebloAnnouncement(const CLine &line);
+    std::function<bool()> puebloDetectionEnabled;
+    std::function<std::string()> puebloNonce;
+    std::function<void(const CString &)> onPuebloReply;
+    std::string puebloMarker,puebloLine;
     void ExpandTab(int flags);
     std::function<bool()> carriageReturnClearsLine;
     long pendingReturnLine=-1;

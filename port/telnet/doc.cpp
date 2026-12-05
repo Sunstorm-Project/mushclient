@@ -131,7 +131,7 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
 #include "mccp_transition.inc"
         }
         data[written++] = static_cast<char>(c);
-        if(displayEnabled){DisplayByte(c);DispatchDisplayLines();}
+        if(displayEnabled){DisplayProtocolByte(c);DispatchDisplayLines();}
         else m_cLastChar=static_cast<char>(c);
     }
     DispatchDisplayLines();
@@ -193,6 +193,7 @@ enum {DBG_NONE,DBG_ERROR,DBG_WARNING,DBG_INFO,DBG_ALL};
 #include "Color.h"
 #include "mxp_receive.inc"
 #include "mxp_format.inc"
+#include "pueblo_constants.inc"
 
 void CMUSHclientDoc::MXP_error(int level,int number,const CString &message){
     if(level==DBG_ERROR)MXP_Restore_Mode();
@@ -425,11 +426,61 @@ void CMUSHclientDoc::DispatchDisplayLines(){
     // The original AddToLine has finished moving styles before this notification.
     // Deliver now, before consuming any later line from the same packet.
     std::vector<std::unique_ptr<CLine>> ready;ready.swap(readyLines);
-    if(onDisplayLine)for(auto &line:ready)onDisplayLine(std::move(line));
+    for(auto &line:ready){
+        DetectPuebloAnnouncement(*line);
+        if(onDisplayLine)onDisplayLine(std::move(line));
+    }
 }
 void CMUSHclientDoc::ExpandTab(int flags){
     int i,spaces;
 #include "display_tab.inc"
+}
+void CMUSHclientDoc::DetectPuebloAnnouncement(const CLine &line){
+    if(line.flags&(NOTE_OR_COMMAND|HORIZ_RULE))return;
+    constexpr size_t prefixLimit=sizeof(PUEBLO_ID_STRING3)-1;
+    puebloLine.append(line.text,std::min<size_t>(line.len,prefixLimit-puebloLine.size()));
+    if(!line.hard_return)return;
+    const CString announcement(puebloLine);
+    puebloLine.clear();
+    const auto startsWith=[&](const char *text){return announcement.Left(strlen(text)).CompareNoCase(text)==0;};
+    const char *version=startsWith(PUEBLO_ID_STRING1)?"1.10":
+                        startsWith(PUEBLO_ID_STRING3)?"2.50":
+                        startsWith(PUEBLO_ID_STRING2)?"1.0":nullptr;
+    if(!version)return;
+    if(!puebloDetectionEnabled || !puebloDetectionEnabled() || m_iUseMXP==eNoMXP || m_bPuebloActive){
+        MXP_error(DBG_WARNING,wrnMXP_NotStartingPueblo,"Pueblo negotiation is disabled or already active.");
+        return;
+    }
+    CString reply=PUEBLO_REPLY2;
+    if(strcmp(version,"1.0")!=0){
+        const std::string nonce=puebloNonce?puebloNonce():std::string();
+        if(nonce.size()!=32){
+            MXP_error(DBG_WARNING,wrnMXP_NotStartingPueblo,"Cannot generate a Pueblo negotiation nonce.");
+            return;
+        }
+        reply=TFormat(PUEBLO_REPLY1,version,nonce.c_str());
+    }
+    if(onPuebloReply)onPuebloReply(reply);
+    MXP_Off(true);
+}
+void CMUSHclientDoc::DisplayProtocolByte(unsigned char c){
+    static constexpr char marker[]=PUEBLO_START;
+    if(!puebloMarker.empty()){
+        if(!m_bMXP && c==marker[puebloMarker.size()]){
+            puebloMarker+=c;
+            if(puebloMarker.size()==sizeof(marker)-1){
+                puebloMarker.clear();
+                MXP_On(true);
+                m_iMXP_defaultMode=m_iMXP_mode=eMXP_perm_secure;
+            }
+            return;
+        }
+        for(unsigned char previous:puebloMarker)DisplayByte(previous);
+        puebloMarker.clear();
+    }
+    if(c=='<' && !m_bMXP && !m_bPuebloActive && m_iUseMXP!=eNoMXP &&
+       puebloDetectionEnabled && puebloDetectionEnabled())puebloMarker="<";
+    else DisplayByte(c);
 }
 void CMUSHclientDoc::DisplayByte(unsigned char c) {
     if(m_pCurrentLine->flags&NOTE_OR_COMMAND){

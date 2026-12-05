@@ -58,6 +58,7 @@ namespace mapperFlags {
 }
 #include <openssl/ssl.h>
 #include <openssl/err.h>
+#include <openssl/rand.h>
 #include <sys/wait.h>
 #include <deque>
 #include <sstream>
@@ -663,6 +664,16 @@ public:
         telnet->onPluginNumberText=[this](const string &name,long argument,const string &text,bool yes,bool no){return world->SendToAllPluginCallbacks(name,argument,text,yes,no);};
         telnet->globalEntities=&App.m_EntityMap;telnet->customEntities=&world->m_CustomEntityMap;
         telnet->m_iUseMXP=world->m_iUseMXP;
+        telnet->puebloDetectionEnabled=[this]{return world && world->m_bPueblo;};
+        telnet->puebloNonce=[]{
+            unsigned char random[16];
+            if(RAND_bytes(random,sizeof random)!=1)return string();
+            const char hex[]="0123456789abcdef";
+            string nonce;
+            for(unsigned char byte:random){nonce+=hex[byte>>4];nonce+=hex[byte&15];}
+            return nonce;
+        };
+        telnet->onPuebloReply=[this](const CString &reply){world->SendMsg(reply,false,false,false);};
         telnet->m_bUnderlineHyperlinks=world->m_bUnderlineHyperlinks;
         telnet->m_bUseCustomLinkColour=world->m_bUseCustomLinkColour;
         telnet->m_iHyperlinkColour=world->m_iHyperlinkColour;

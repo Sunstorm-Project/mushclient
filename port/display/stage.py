@@ -36,6 +36,7 @@ chunks=[unit('ansi.cpp'),
 with (out/'output_original.cpp').open('a') as file:
     outstanding=between('doc.cpp','void CMUSHclientDoc::OutputOutstandingLines (','void CMUSHclientDoc::SetUpOutputWindow (')
     file.write(outstanding.replace('list<CPaneStyle>::iterator','std::vector<CPaneStyle>::iterator'))
+(out/'pueblo_constants.inc').write_text('\n'.join(re.findall(r'^#define PUEBLO_(?:ID_STRING[123]|REPLY[12]|START) .*',read('doc.h'),re.M))+'\n')
 (out/'Color.h').write_bytes((root/'Color.h').read_bytes())
 (out/'output_color.cpp').write_text('#include "display_boundary.h"\n#include "Color.h"\n#include <cmath>\n'+unit('Color.cpp'))
 

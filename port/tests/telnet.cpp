@@ -148,11 +148,31 @@ static void testMxpImageLinks(){
     for(char byte:html)pueblo.Receive(&byte,1);
     if(output!="["+url+"]\nonetwo\n")throw std::runtime_error("Pueblo image src and newline modes");
 }
+static void testPuebloNegotiation(){
+    const std::string nonce="0123456789abcdef0123456789abcdef";
+    const std::string announcement="This world is Pueblo 2.50 enhanced.\r\n";
+    const std::string wire=announcement+"plain <example>\r\n</xch_mudtext><b>ready</b>\r\n";
+    for(bool enabled:{false,true}){
+        CMUSHclientDoc doc;doc.EnableDisplay();doc.m_iUseMXP=eUseMXP;
+        std::string output,reply;
+        doc.puebloDetectionEnabled=[enabled]{return enabled;};
+        doc.puebloNonce=[&]{return nonce;};
+        doc.onPuebloReply=[&](const CString &text){reply=text.str();};
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){output.append(line->text,line->len);output+="\r\n";};
+        for(char byte:wire)doc.Receive(&byte,1);
+        if(enabled){
+            if(!doc.m_bPuebloActive || output!=announcement+"plain <example>\r\nready\r\n" ||
+               reply!="PUEBLOCLIENT 2.50 md5=\""+nonce+"\"")
+                throw std::runtime_error("Pueblo negotiation reply, fragmented marker or secure output");
+        }else if(doc.m_bPuebloActive || !reply.empty() || output!=wire)
+            throw std::runtime_error("Pueblo disabled must preserve input");
+    }
+}
 int main() {
 #if defined(__sun)
     sst_sol7_run_init_array();
 #endif
-    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();testMxpLinks();testMxpImageLinks();testTerminalControls();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
+    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();testMxpLinks();testMxpImageLinks();testPuebloNegotiation();testTerminalControls();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD
