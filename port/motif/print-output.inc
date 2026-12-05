@@ -5,7 +5,10 @@ string printDocument(bool selected){
     if(!count || (selected && !selection))return {};
     const int first=selection?selection->first.row:0;
     const int last=selection?selection->second.row:int(count)-1;
-    constexpr int rowsPerPage=56;
+    const double left=printLeftMargin*72.0/25.4;
+    const double top=792-printTopMargin*72.0/25.4;
+    const int spacing=printFontSize;
+    const int rowsPerPage=std::max(1,std::min(printLinesPerPage,int(top/spacing))-4);
     std::ostringstream job;
     job<<"%!PS-Adobe-3.0\n%%Pages: "<<(last-first+rowsPerPage)/rowsPerPage
        <<"\n%%BoundingBox: 0 0 612 792\n%%EndComments\n"
@@ -15,7 +18,7 @@ string printDocument(bool selected){
        <<"/MC /Courier F /MCB /Courier-Bold F /MCI /Courier-Oblique F /MCBI /Courier-BoldOblique F\n";
     auto text=[&](const string &value,int flags){
         const char *font=(flags&FONT_BOLD)?((flags&FONT_ITALIC)?"MCBI":"MCB"):((flags&FONT_ITALIC)?"MCI":"MC");
-        job<<'/'<<font<<" findfont 10 scalefont setfont (";
+        job<<'/'<<font<<" findfont "<<printFontSize<<" scalefont setfont (";
         for(unsigned char c:encoding(value,"UTF-8","ISO-8859-1")){
             if(c=='(' || c==')' || c=='\\')job<<'\\'<<char(c);
             else if(c<32 || c>=127)job<<'\\'<<char('0'+(c>>6))<<char('0'+((c>>3)&7))<<char('0'+(c&7));
@@ -32,12 +35,12 @@ string printDocument(bool selected){
         const int pageRow=(row-first)%rowsPerPage;
         if(pageRow==0){
             ++page;
-            job<<"%%Page: "<<page<<' '<<page<<"\n36 756 moveto\n";
+            job<<"%%Page: "<<page<<' '<<page<<"\n"<<left<<' '<<top-spacing<<" moveto\n";
             text(world->m_mush_name.str()+" - "+line->m_theTime.Format("%x %X").str(),FONT_BOLD|FONT_UNDERLINE);
         }
-        const int y=732-12*pageRow;
-        job<<"36 "<<y<<" moveto\n";
-        if(line->flags&HORIZ_RULE)job<<"540 0 rlineto 0.5 setlinewidth stroke\n";
+        const double y=top-spacing*(3+pageRow);
+        job<<left<<' '<<y<<" moveto\n";
+        if(line->flags&HORIZ_RULE)job<<612-2*left<<" 0 rlineto 0.5 setlinewidth stroke\n";
         const size_t begin=selection && row==first?selection->first.column:0;
         const size_t end=selection && row==last?selection->second.column:line->len;
         size_t column=0;
@@ -52,7 +55,7 @@ string printDocument(bool selected){
             text(string(line->text+start,stop-start),flags);
         }
         if(row==last || pageRow==rowsPerPage-1){
-            job<<"36 42 moveto\n";
+            job<<left<<' '<<top-spacing*(rowsPerPage+4)<<" moveto\n";
             text("Page "+std::to_string(page),FONT_BOLD);
             job<<"showpage\n";
         }
@@ -88,7 +91,7 @@ void printOutputDialog(){
     Widget options=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,dialog,NULL);
     Widget selected=mapToggle(options,"selectionOnly","Print selection only",selectedOutputRange().has_value());
     XtSetSensitive(selected,selectedOutputRange().has_value());
-    Widget printer=mapField(options,"printer","Printer (blank for the default)","");
+    Widget printer=mapField(options,"printer","Printer (blank for the default)",printDestination);
     Widget file=mapField(options,"postScriptFile","PostScript file (optional)","");
     styleDialog(dialog,"Print World");
     while(dialogAccepted(dialog)){
@@ -108,6 +111,42 @@ void printOutputDialog(){
             break;
         }catch(CException *error){message(dialog,error->what());error->Delete();}
         catch(const std::exception &error){message(dialog,error.what());}
+    }
+    XtDestroyWidget(dialog);
+}
+
+void printSetupDialog(){
+    Widget dialog=mapDialog(shell,"printSetup","Print Setup");
+    Widget box=XtVaCreateManagedWidget("setup",xmRowColumnWidgetClass,dialog,NULL);
+    Widget printer=mapField(box,"printer","Printer (blank for the default)",printDestination);
+    Widget size=mapField(box,"fontSize","Courier font size (points)",std::to_string(printFontSize));
+    Widget left=mapField(box,"leftMargin","Left margin (mm)",std::to_string(printLeftMargin));
+    Widget top=mapField(box,"topMargin","Top margin (mm)",std::to_string(printTopMargin));
+    Widget lines=mapField(box,"linesPerPage","Lines per page",std::to_string(printLinesPerPage));
+    styleDialog(dialog,"Print Setup");
+    auto number=[](Widget field,int minimum,int maximum,int &value){
+        const string input=getText(field);
+        char *end=nullptr;
+        const long n=strtol(input.c_str(),&end,10);
+        if(end==input.c_str() || *end || n<minimum || n>maximum)return false;
+        value=n;
+        return true;
+    };
+    while(dialogAccepted(dialog)){
+        int sizeValue,leftValue,topValue,lineCount;
+        if(!number(size,6,36,sizeValue) || !number(left,0,100,leftValue) ||
+           !number(top,0,100,topValue) || !number(lines,5,120,lineCount) ||
+           lineCount*sizeValue>792-topValue*72.0/25.4){
+            message(dialog,"Enter page settings that fit on Letter paper.");
+            continue;
+        }
+        const string destination=getText(printer);
+        if(!savePreferences({{"SolarisPrinter",destination},{"PrinterFontSize",std::to_string(sizeValue)},
+            {"PrinterLeftMargin",std::to_string(leftValue)},{"PrinterTopMargin",std::to_string(topValue)},
+            {"PrinterLinesPerPage",std::to_string(lineCount)}}))continue;
+        printDestination=destination;printFontSize=sizeValue;printLeftMargin=leftValue;
+        printTopMargin=topValue;printLinesPerPage=lineCount;
+        break;
     }
     XtDestroyWidget(dialog);
 }
