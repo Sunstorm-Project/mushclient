@@ -26,7 +26,7 @@ void loadConnectionPreferences() {
     sqlite3 *db=nullptr;
     if(sqlite3_open_v2(preferencesPath.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)==SQLITE_OK){
         sqlite3_stmt *stmt=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse')",-1,&stmt,nullptr)==SQLITE_OK){
+        if(sqlite3_prepare_v2(db,"SELECT name,value FROM prefs WHERE name IN ('AutoConnectWorlds','ReconnectOnLinkFailure','WorldList','DefaultMacrosFile','DefaultAliasesFile','DefaultTimersFile','DefaultTriggersFile','TriggerRemoveCheck','PrinterFontSize','PrinterLeftMargin','PrinterTopMargin','PrinterLinesPerPage','SolarisPrinter','ParenMatchFlags','DefaultNameGenerationFile','Tip_StartUp','Tip_FilePos','Tip_TimeStamp','Plugins List Sort Sequence','Plugins List Sort Reverse','SolarisToolbarMask')",-1,&stmt,nullptr)==SQLITE_OK){
             while(sqlite3_step(stmt)==SQLITE_ROW){
                 string key=reinterpret_cast<const char*>(sqlite3_column_text(stmt,0));
                 if(key=="DefaultMacrosFile"){
@@ -56,6 +56,10 @@ void loadConnectionPreferences() {
                     continue;
                 }
                 const int number=sqlite3_column_int(stmt,1);
+                if(key=="SolarisToolbarMask"){
+                    for(unsigned i=0;i<toolbarVisible.size();++i)toolbarVisible[i]=(number&(1<<i))!=0;
+                    continue;
+                }
                 if(key=="Plugins List Sort Sequence"){pluginSortColumn=number;continue;}
                 if(key=="Plugins List Sort Reverse"){pluginSortReverse=number!=0;continue;}
                 if(key=="Tip_StartUp"){showStartupTips=number==0;continue;}

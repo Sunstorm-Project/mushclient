@@ -30,3 +30,8 @@ Edit Script File uses the world's Edit script with MUSHclient notepad setting.
 The built-in editor saves to the original script path. In desktop-editor mode,
 Solaris passes the absolute path as one argument to the executable named by
 `EDITOR`, with CDE Text Editor as the default.
+
+The native File, World and Activity toolbars follow the button order in
+`IDR_MAINFRAME`, `IDR_GAME_TOOLBAR` and `IDR_ACTIVITY_TOOLBAR` from the same
+pinned resource. The CDE port uses Motif text buttons in a fixed top dock.
+The View menu saves each toolbar's visibility across launches.

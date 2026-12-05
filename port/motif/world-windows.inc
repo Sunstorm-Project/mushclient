@@ -104,12 +104,15 @@ void WorldWindows::prepareExit(size_t index){
 }
 
 void WorldWindows::collect(){
+    const size_t before=clients.size();
     for(auto i=clients.begin();i!=clients.end();){
         if((*i)->running){++i;continue;}
         auto closed=std::move(*i);
         i=clients.erase(i);
         closed.reset();
     }
+    if(clients.size()!=before)
+        for(auto &entry:clients)entry->refreshToolbarActions();
 }
 
 bool WorldWindows::canSend() const{
