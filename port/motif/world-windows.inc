@@ -57,7 +57,7 @@ void WorldWindows::connectAll(){
 
 void WorldWindows::exit(){
     if(exitPending || std::any_of(clients.begin(),clients.end(),[](const auto &client){
-        return client->recallInProgress || client->immediateOpen || client->closePending || client->windowClosePending || !client->running;
+        return client->hasModalTool() || client->closePending || client->windowClosePending || !client->running;
     }))return;
     exitPending=true;
     prepareExit(0);
