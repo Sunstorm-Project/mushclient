@@ -1696,6 +1696,14 @@ public:
             case 277: world->SetUpVariantLong(value,world->textArea.borderWidth);break;
             case 278: world->SetUpVariantLong(value,world->textArea.fillColour);break;
             case 279: world->SetUpVariantLong(value,world->textArea.fillStyle);break;
+            case 280:
+            case 281:
+                if(draw){
+                    Dimension size;
+                    XtVaGetValues(draw,id==280?XmNheight:XmNwidth,&size,NULL);
+                    world->SetUpVariantLong(value,size);
+                }
+                break;
             case 282: world->SetUpVariantLong(value,world->textArea.borderColour);break;
             case 290: world->SetUpVariantLong(value,outputTextRect().left);break;
             case 291: world->SetUpVariantLong(value,outputTextRect().top);break;

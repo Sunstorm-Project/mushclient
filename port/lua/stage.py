@@ -314,6 +314,12 @@ bindings = [
       return 1;
     }""",
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
+    r"""static int timer(lua_State *L){
+      mushregexp::LARGE_INTEGER counter;
+      mushregexp::QueryPerformanceCounter(&counter);
+      lua_pushnumber(L,static_cast<double>(counter.QuadPart)/1000000000.0);
+      return 1;
+    }""",
     r"""static int getfontfamilies(lua_State *L){
       auto *world=doc(L);
       lua_newtable(L);
@@ -336,7 +342,7 @@ register += span('scripting/lua_methods.cpp', '  // our print function', '  // s
 register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclient_typename)', '  // add xml reader to utils lib')
 register += r"""
   static const luaL_Reg desktopUtilities[]={
-    {"getfontfamilies",getfontfamilies},{nullptr,nullptr}
+    {"getfontfamilies",getfontfamilies},{"timer",timer},{nullptr,nullptr}
   };
   luaL_register(L,"utils",desktopUtilities);
   lua_pop(L,1);
@@ -365,7 +371,7 @@ palette+='long WorldOptions::AdjustColour(long colour,short method){return mushw
     span('scripting/methods/methods_miniwindows.cpp', 'long CMUSHclientDoc::FilterPixel(',
          'long CMUSHclientDoc::WindowMergeImageAlpha(') + '\n#include "miniwindow_pen.inc"\n#include "../display/miniwindow_bitmap.inc"\n#include "miniwindow_original.inc"\n}\n')
 (out / 'lua_bindings_original.cpp').write_text(
-    '#include "engine.h"\n#include <stdint.h>\n#include <strings.h>\n#include <iterator>\nextern "C" {\n'+sha_header+'\n}\nnamespace mushworld {\n'
+    '#include "engine.h"\n#include "../core/regexp_port.h"\n#include <stdint.h>\n#include <strings.h>\n#include <iterator>\nextern "C" {\n'+sha_header+'\n}\nnamespace mushworld {\n'
     '#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define BSTR CString\n'
     '#define SysFreeString(value) (value).Empty()\n'
     '#define DOCUMENT_STATE "mushclient.document"\n#define WORLD_LIBRARY "world"\n'
