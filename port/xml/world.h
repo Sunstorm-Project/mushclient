@@ -527,6 +527,10 @@ public:
     CString PushCommand();CString GetCommand();CString PasteCommand(LPCTSTR);
     void SelectCommand();void DeleteCommandHistory();long SetCommand(LPCTSTR);
     long SetCommandSelection(long,long);
+    std::function<long(short)> onCommandWindowHeight;
+    long SetCommandWindowHeight(short height){
+        return height<0 || !onCommandWindowHeight?eBadParameter:onCommandWindowHeight(height);
+    }
     void AddToCommandHistory(LPCTSTR);long SendPush(LPCTSTR);
     long SendSpecial(LPCTSTR,BOOL,BOOL,BOOL,BOOL);
     void SetUpVariantString(NativeStringVariant &value,const CString &text){

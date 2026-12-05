@@ -115,7 +115,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'ImportXML', 'ExportXML', 'GetEntity', 'SetEntity', 'GetXMLEntity',
          'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
-         'SelectCommand', 'SetCommandSelection', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
+         'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
 wrappers = []
 entries = []
 for name in names:

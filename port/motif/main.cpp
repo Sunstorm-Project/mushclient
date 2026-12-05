@@ -470,6 +470,15 @@ public:
         updateInputWrap();
         scheduleInputResize();
     }
+    int inputFontMetric(bool width) const{
+        XmFontList fonts=nullptr;
+        XtVaGetValues(input,XmNfontList,&fonts,NULL);
+        if(!fonts)return 1;
+        auto sample=label(width?"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz":"Mg");
+        const int pixels=width?(XmStringWidth(fonts,sample)+26)/52:XmStringHeight(fonts,sample);
+        XmStringFree(sample);
+        return std::max(1,pixels);
+    }
     void updateInputWrap(){
         Dimension width=0;
         XtVaGetValues(inputPane,XmNwidth,&width,NULL);
@@ -477,13 +486,8 @@ public:
         const int margin=world && world->m_bAutoWrapInput?world->m_iPixelOffset:0;
         int right=margin;
         if(world && world->m_bAutoWrapInput){
-            XmFontList list=nullptr;
-            XtVaGetValues(input,XmNfontList,&list,NULL);
-            auto sample=label("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
-            const int average=std::max(1,(XmStringWidth(list,sample)+26)/52);
-            XmStringFree(sample);
             const int columns=std::clamp(int(world->m_nWrapColumn)+1,20,MAX_LINE_WIDTH);
-            right=std::max(margin,int(width)-columns*average-margin);
+            right=std::max(margin,int(width)-columns*inputFontMetric(true)-margin);
         }
         int beforeLeft,beforeRight;
         XtVaGetValues(XtParent(input),XmNleftOffset,&beforeLeft,XmNrightOffset,&beforeRight,NULL);
@@ -505,20 +509,26 @@ public:
             client->resizeCommandPane();
         },this);
     }
+    int commandPaneAvailableHeight(int paneHeight) const{
+        Dimension outputHeight=0,outputMinimum=0;
+        XtVaGetValues(XtParent(draw),XmNheight,&outputHeight,XmNpaneMinimum,&outputMinimum,NULL);
+        return std::max(1,paneHeight+outputHeight-outputMinimum);
+    }
+    void applyCommandPaneHeight(int height,int minimum,int available){
+        // A PanedWindow applies a fixed height immediately. Restore the sash range afterwards.
+        XtVaSetValues(inputPane,XmNpaneMinimum,height,XmNpaneMaximum,height,NULL);
+        XtVaSetValues(inputPane,XmNpaneMinimum,minimum,XmNpaneMaximum,available,NULL);
+    }
     void resizeCommandPane(){
         if(!world || !world->m_bAutoResizeCommandWindow)return;
         Widget scrollBar=nullptr;
-        XmFontList fonts=nullptr;
-        Dimension paneHeight,textHeight,outputHeight,outputMinimum,margin,shadow,highlight;
+        Dimension paneHeight,textHeight,margin,shadow,highlight;
         XtVaGetValues(XtParent(input),XmNverticalScrollBar,&scrollBar,NULL);
-        XtVaGetValues(input,XmNfontList,&fonts,XmNheight,&textHeight,XmNmarginHeight,&margin,
+        if(!scrollBar)return;
+        XtVaGetValues(input,XmNheight,&textHeight,XmNmarginHeight,&margin,
             XmNshadowThickness,&shadow,XmNhighlightThickness,&highlight,NULL);
-        if(!scrollBar || !fonts)return;
         XtVaGetValues(inputPane,XmNheight,&paneHeight,NULL);
-        XtVaGetValues(XtParent(draw),XmNheight,&outputHeight,XmNpaneMinimum,&outputMinimum,NULL);
-        auto sample=label("Mg");
-        const int linePixels=std::max(1,int(XmStringHeight(fonts,sample)));
-        XmStringFree(sample);
+        const int linePixels=inputFontMetric(false);
         int lines,visible;
         XtVaGetValues(scrollBar,XmNmaximum,&lines,XmNsliderSize,&visible,NULL);
         // Motif pads the scrollbar range to the viewport size for short input.
@@ -532,12 +542,10 @@ public:
         const int minimum=std::max(1,int(world->m_iAutoResizeMinimumLines));
         const int maximum=std::max(minimum,int(world->m_iAutoResizeMaximumLines));
         if(lines>maximum && paneHeight>inset+maximum*linePixels)return;
-        const int available=std::max(1,paneHeight+outputHeight-outputMinimum);
+        const int available=commandPaneAvailableHeight(paneHeight);
         const int desired=std::min(available,inset+std::clamp(lines,minimum,maximum)*linePixels);
-        if(desired==paneHeight)return;
-        // A PanedWindow applies a fixed height immediately. Restore the sash range afterwards.
-        XtVaSetValues(inputPane,XmNpaneMinimum,desired,XmNpaneMaximum,desired,NULL);
-        XtVaSetValues(inputPane,XmNpaneMinimum,std::min(available,inset+linePixels),XmNpaneMaximum,available,NULL);
+        if(desired!=paneHeight)
+            applyCommandPaneHeight(desired,std::min(available,inset+linePixels),available);
     }
     void updateInputColours(){
         auto &colours=inputColours?*inputColours:*outputColours;
@@ -1340,6 +1348,7 @@ public:
             case 209: world->SetUpVariantLong(value,telnet->mxpErrors);break;
             case 210: world->SetUpVariantLong(value,telnet->mxpTags);break;
             case 211: world->SetUpVariantLong(value,long(telnet->m_iMXPentities));break;
+            case 214:case 215: world->SetUpVariantLong(value,inputFontMetric(id==215));break;
             case 257:case 258:{
                 Dimension size=0;
                 if(XtIsManaged(infoWidget))XtVaGetValues(infoWidget,id==257?XmNheight:XmNwidth,&size,NULL);
@@ -1379,6 +1388,15 @@ public:
             if(telnet&&telnet->m_pCurrentLine)completionLines.AddTail(telnet->m_pCurrentLine);return &completionLines;};
         d.commandView.onConfirm=[this](const CString &text){return confirmQuestion(text,true);};
         d.commandView.onLayout=[this]{refreshMenus();};
+        d.onCommandWindowHeight=[this](short height){
+            Dimension paneHeight=0;
+            XtVaGetValues(inputPane,XmNheight,&paneHeight,NULL);
+            const int available=commandPaneAvailableHeight(paneHeight);
+            const int minimum=std::min(9,available);
+            if(height>available)return mushworld::eBadParameter;
+            applyCommandPaneHeight(std::max(minimum,int(height)),minimum,available);
+            return mushworld::eOK;
+        };
         d.commandView.onUnpause=[this]{outputPaused=false;if(top+visibleRows<total()){top=std::max(0,total()-visibleRows);updateScroll();redraw();}};
         d.commandView.editor.Write();
         scheduleInputResize();
