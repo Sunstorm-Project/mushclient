@@ -314,6 +314,95 @@ bindings = [
       return 1;
     }""",
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
+    r"""static int msgbox(lua_State *L){
+      const char *message=luaL_checkstring(L,1);
+      const char *title=luaL_optstring(L,2,"MUSHclient");
+      const char *type=luaL_optstring(L,3,"ok");
+      const char *icon=luaL_optstring(L,4,"!");
+      const int defaultButton=luaL_optint(L,5,1);
+      luaL_argcheck(L,strlen(message)<=1000,1,"message too long");
+      luaL_argcheck(L,strlen(title)<=100,2,"title too long");
+      static const std::map<string,std::vector<string>> buttons={
+        {"ok",{"ok"}},{"abortretryignore",{"abort","retry","ignore"}},
+        {"okcancel",{"ok","cancel"}},{"retrycancel",{"retry","cancel"}},
+        {"yesno",{"yes","no"}},{"yesnocancel",{"yes","no","cancel"}}
+      };
+      const auto found=buttons.find(type);
+      if(found==buttons.end())return luaL_error(L,"msgbox type unknown");
+      const char symbol=tolower(static_cast<unsigned char>(icon[0]));
+      if(!symbol || !strchr("?!i.",symbol))return luaL_error(L,"msgbox icon unknown");
+      if(defaultButton<1 || defaultButton>3)return luaL_error(L,"msgbox default button must be 1, 2 or 3");
+      auto *world=doc(L);
+      const auto result=world->onScriptMessageBox
+          ? world->onScriptMessageBox(message,title,found->second,symbol,defaultButton) : "other";
+      lua_pushlstring(L,result.data(),result.size());
+      return 1;
+    }
+
+    static int inputbox(lua_State *L){
+      const char *message=luaL_checkstring(L,1);
+      const char *title=luaL_optstring(L,2,"MUSHclient");
+      const char *initial=luaL_optstring(L,3,"");
+      const char *font=luaL_optstring(L,4,"");
+      const int fontSize=luaL_optint(L,5,9);
+      luaL_argcheck(L,strlen(message)<=1000,1,"message too long");
+      luaL_argcheck(L,strlen(title)<=100,2,"title too long");
+      auto *world=doc(L);
+      if(!world->onScriptInputBox){lua_pushnil(L);return 1;}
+      const bool options=lua_istable(L,6);
+      const auto number=[&](const char *name,int minimum){
+        if(!options)return 0;
+        lua_getfield(L,6,name);
+        const int value=luaL_optint(L,-1,0);
+        lua_pop(L,1);
+        return value>0?std::max(minimum,std::min(value,32767)):0;
+      };
+      const auto flag=[&](const char *name){
+        if(!options)return false;
+        lua_getfield(L,6,name);
+        const bool value=lua_toboolean(L,-1);
+        lua_pop(L,1);
+        return value;
+      };
+      const auto text=[&](const char *name,const char *fallback){
+        if(!options)return fallback;
+        lua_getfield(L,6,name);
+        return luaL_optstring(L,-1,fallback);
+      };
+      const int width=number("box_width",180),height=number("box_height",125);
+      const int promptWidth=number("prompt_width",10),promptHeight=number("prompt_height",12);
+      const int replyWidth=number("reply_width",10),replyHeight=number("reply_height",10);
+      const int maxLength=number("max_length",1),okWidth=number("ok_button_width",1);
+      const int cancelWidth=number("cancel_button_width",1);
+      const bool readOnly=flag("read_only"),noDefault=flag("no_default");
+      const char *ok=text("ok_button","OK"),*cancel=text("cancel_button","Cancel");
+      int validator=LUA_NOREF;
+      if(options){
+        lua_getfield(L,6,"validate");
+        if(!lua_isnil(L,-1))luaL_checktype(L,-1,LUA_TFUNCTION);
+        validator=luaL_ref(L,LUA_REGISTRYINDEX);
+      }
+      ScriptInputBox box{message,title,initial,font,ok,cancel,fontSize,width,height,
+        promptWidth,promptHeight,replyWidth,replyHeight,maxLength,okWidth,cancelWidth,
+        readOnly,noDefault,{}};
+      if(validator>=0)box.validate=[&](const string &reply){
+        lua_rawgeti(L,LUA_REGISTRYINDEX,validator);
+        lua_pushlstring(L,reply.data(),reply.size());
+        const bool failed=lua_pcall(L,1,1,0)!=0;
+        if(failed && world->onScriptError){
+          const char *error=lua_tostring(L,-1);
+          world->onScriptError(error?error:"Input validation failed");
+        }
+        const bool accepted=!failed && lua_toboolean(L,-1);
+        lua_pop(L,1);
+        return accepted;
+      };
+      const auto result=world->onScriptInputBox(box);
+      luaL_unref(L,LUA_REGISTRYINDEX,validator);
+      if(result)lua_pushlstring(L,result->data(),result->size());
+      else lua_pushnil(L);
+      return 1;
+    }""",
     r"""static int timer(lua_State *L){
       mushregexp::LARGE_INTEGER counter;
       mushregexp::QueryPerformanceCounter(&counter);
@@ -342,7 +431,8 @@ register += span('scripting/lua_methods.cpp', '  // our print function', '  // s
 register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclient_typename)', '  // add xml reader to utils lib')
 register += r"""
   static const luaL_Reg desktopUtilities[]={
-    {"getfontfamilies",getfontfamilies},{"timer",timer},{nullptr,nullptr}
+    {"getfontfamilies",getfontfamilies},{"timer",timer},
+    {"inputbox",inputbox},{"msgbox",msgbox},{nullptr,nullptr}
   };
   luaL_register(L,"utils",desktopUtilities);
   lua_pop(L,1);

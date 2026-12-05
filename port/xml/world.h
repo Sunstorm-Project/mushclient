@@ -168,6 +168,14 @@ extern const string ON_PLUGIN_COMMAND;
 CString FixUpGerman(CString);
 CString StripAnsi(CString);
 void LoadMapDirections();
+struct ScriptInputBox {
+    string message, title, initial, font, ok, cancel;
+    int fontSize=9, width=0, height=0, promptWidth=0, promptHeight=0;
+    int replyWidth=0, replyHeight=0, maxLength=0, okWidth=0, cancelWidth=0;
+    bool readOnly=false, noDefault=false;
+    std::function<bool(const string &)> validate;
+};
+
 class WorldOptions {
 public:
 #include "world_fields.h"
@@ -244,6 +252,8 @@ public:
     NativeStringVariant GetInfo(long);
     long ChangeDir(LPCTSTR path);
     std::function<std::set<string>()> onFontFamilies;
+    std::function<std::optional<string>(const ScriptInputBox &)> onScriptInputBox;
+    std::function<string(const string &,const string &,const vector<string> &,char,int)> onScriptMessageBox;
     std::function<void()> onFlashIcon,onResetStatusTime;
     void FlashIcon(){if(onFlashIcon)onFlashIcon();}
     void ResetStatusTime(){if(onResetStatusTime)onResetStatusTime();}

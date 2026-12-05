@@ -1535,6 +1535,11 @@ public:
     }
     void bindGraphics(mushworld::WorldOptions &d){
         d.onFontFamilies=[this]{return availableFontFamilies();};
+        d.onScriptInputBox=[this](const mushworld::ScriptInputBox &box){return scriptInputBox(box);};
+        d.onScriptMessageBox=[this](const string &text,const string &title,const vector<string> &buttons,
+                                   char icon,int defaultButton){
+            return scriptMessageBox(text,title,buttons,icon,defaultButton);
+        };
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
         bindSpellCheck(d);
         d.onProgressDialog=[this](LPCTSTR title){
@@ -2013,6 +2018,7 @@ public:
         }catch(CException *e){string text=e->what();if(next)for(const auto &error:next->errors)text+="\n"+error;message(errorParent?errorParent:shell,text);e->Delete();}catch(const std::exception &e){message(errorParent?errorParent:shell,e.what());}return false;
     }
     #include "log-session.inc"
+    #include "script-dialogs.inc"
     #include "mapper.inc"
     #include "startup-list.inc"
     static string formatRgb(COLORREF colour){
