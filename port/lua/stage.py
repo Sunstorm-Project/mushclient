@@ -272,6 +272,11 @@ NativeStringVariant WorldOptions::GetGlobalOptionList() {
 }
 """
 
+def debuggerCommand(method):
+    body = (root / 'dialogs/DebugLuaDlg.cpp').read_text().split('void CDebugLuaDlg::'+method+'()', 1)[1]
+    command = body.split('DoLua (L,', 1)[1].split(');', 1)[0]
+    return command.strip()
+
 bindings = [
     global_methods,
     span('scripting/lua_methods.cpp', 'const char mushclient_typename[]', '/*---'),
@@ -291,7 +296,68 @@ bindings = [
     span('scripting/lua_methods.cpp', '    default:\n      lua_pushnil (L);', '  } // end of pushVariant') +
     '  } // end of pushVariant',
     span('scripting/lua_methods.cpp', 'static int our_exit_function (', 'int DisableDLLs ('),
-    'static int our_lua_debug_function(lua_State *L) { return luaL_error(L,"The native Lua debugger dialog is not available yet"); }',
+    r"""static int debugNotepadNote(lua_State *L){
+      const char *text=luaL_checkstring(L,3);
+      if(auto *world=doc(L)){
+        const string line=string(text)+"\n";
+        world->AppendToNotepad("Lua Debugging",line.c_str());
+        world->ActivateNotepad("Lua Debugging");
+      }
+      return 0;
+    }
+
+    static int our_lua_debug_function(lua_State *L){
+      auto *world=doc(L);
+      if(!world || !world->onScriptDebugger)return luaL_error(L,"The native Lua debugger needs a world window");
+      lua_getglobal(L,LUA_DBLIBNAME);
+      if(!lua_istable(L,-1))return luaL_error(L,"Cannot debug, no debug table");
+      lua_pop(L,1);
+      lua_getglobal(L,"ColourNote");
+      if(!lua_isfunction(L,-1)){
+        lua_pushcfunction(L,debugNotepadNote);
+        lua_setglobal(L,"ColourNote");
+      }
+      lua_pop(L,1);
+
+      bool aborted=false;
+      {
+        ScriptDebugSession session;
+        lua_Debug caller{};
+        if(lua_getstack(L,1,&caller) && lua_getinfo(L,"nSulf",&caller)){
+          session.source=caller.short_src;
+          session.kind=caller.what?caller.what:"";
+          if(caller.name){
+            session.name=caller.name;
+            if(caller.namewhat && *caller.namewhat)session.name+=" ("+string(caller.namewhat)+")";
+          }
+          session.firstLine=caller.linedefined;
+          session.lastLine=caller.lastlinedefined;
+          session.currentLine=caller.currentline;
+          session.upvalues=caller.nups;
+          char address[2+2*sizeof(void*)+1];
+          snprintf(address,sizeof(address),"%p",lua_topointer(L,-1));
+          session.function=address;
+          lua_pop(L,1);
+        }
+
+        const auto run=[&](const string &command){
+          const int top=lua_gettop(L);
+          if(luaL_loadbuffer(L,command.data(),command.size(),"Debug command") ||
+             CallLuaWithTraceBack(L,0,0)){
+            const char *error=lua_tostring(L,-1);
+            if(world->onScriptError)world->onScriptError(error?error:"Lua debug command failed");
+          }
+          lua_settop(L,top);
+        };
+        session.evaluate=run;""" +
+    "session.showLocals=[&]{run("+debuggerCommand("OnShowLocals")+");};\n" +
+    "session.showUpvalues=[&]{run("+debuggerCommand("OnShowUps")+");};\n" +
+    "session.showTraceback=[&]{run("+debuggerCommand("OnTraceback")+");};\n" +
+    r"""        aborted=world->onScriptDebugger(session);
+      }
+      if(aborted)return luaL_error(L,"Script aborted");
+      return 0;
+    }""",
     span('scripting/lua_methods.cpp', 'int DisableDLLs (', '  } // end of DisableDLLs') + '  } // end of DisableDLLs',
     span('scripting/lua_methods.cpp', 'static void GetDatabaseColumnValue (', '  }  // end of GetDatabaseColumnValue')+'  }  // end of GetDatabaseColumnValue',
     span('scripting/lua_methods.cpp', 'static flags_pair miniwindow_flags []', 'extern const struct luaL_Reg *ptr_xmllib;'),

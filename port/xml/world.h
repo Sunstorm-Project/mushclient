@@ -168,6 +168,13 @@ extern const string ON_PLUGIN_COMMAND;
 CString FixUpGerman(CString);
 CString StripAnsi(CString);
 void LoadMapDirections();
+struct ScriptDebugSession {
+    string source, name, kind, function;
+    int firstLine=0, lastLine=0, currentLine=0, upvalues=0;
+    std::function<void(const string &)> evaluate;
+    std::function<void()> showLocals, showUpvalues, showTraceback;
+};
+
 struct ScriptFilePicker {
     string title, initial, extension;
     bool save;
@@ -268,6 +275,7 @@ public:
     long ChangeDir(LPCTSTR path);
     std::function<std::set<string>()> onFontFamilies;
     std::function<std::optional<string>(const ScriptFilePicker &)> onScriptFilePicker;
+    std::function<bool(const ScriptDebugSession &)> onScriptDebugger;
     std::function<std::optional<ScriptFontChoice>(const string &,int,long)> onScriptFontPicker;
     std::function<std::optional<string>(const ScriptInputBox &)> onScriptInputBox;
     std::function<std::optional<vector<int>>(const string &,const string &,const vector<string> &,

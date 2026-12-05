@@ -58,6 +58,42 @@ std::optional<string> scriptInputBox(const mushworld::ScriptInputBox &options) {
     return result;
 }
 
+inline static string lastDebugCommand;
+
+bool scriptDebugger(const mushworld::ScriptDebugSession &session) {
+    Widget dialog=mapDialog(shell,"luaDebugger","Lua Debugger");
+    Widget box=XtVaCreateManagedWidget("fields",xmRowColumnWidgetClass,dialog,NULL);
+    mapField(box,"source","Source",session.source,1,false);
+    if(!session.name.empty())mapField(box,"functionName","Function",session.name,1,false);
+    const string location="Line "+std::to_string(session.currentLine)+"   Defined "+
+        std::to_string(session.firstLine)+" to "+std::to_string(session.lastLine);
+    const string details=session.kind+" function "+session.function+"   Upvalues "+std::to_string(session.upvalues);
+    setLabel(XtVaCreateManagedWidget("location",xmLabelWidgetClass,box,
+        XmNalignment,XmALIGNMENT_BEGINNING,NULL),location);
+    setLabel(XtVaCreateManagedWidget("details",xmLabelWidgetClass,box,
+        XmNalignment,XmALIGNMENT_BEGINNING,NULL),details);
+    Widget command=mapField(box,"command","Lua command",lastDebugCommand,5);
+    Widget actions=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,box,XmNorientation,XmHORIZONTAL,NULL);
+    bool aborted=false;
+    mapButton(actions,"run","Run",[&]{session.evaluate(mapValue(command).str());});
+    mapButton(actions,"locals","Locals",session.showLocals);
+    mapButton(actions,"upvalues","Upvalues",session.showUpvalues);
+    mapButton(actions,"traceback","Traceback",session.showTraceback);
+    mapButton(actions,"abort","Abort",[&]{
+        aborted=true;
+        XtCallCallbacks(dialog,XmNcancelCallback,nullptr);
+    });
+    setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON),"Continue");
+    setLabel(XmSelectionBoxGetChild(dialog,XmDIALOG_CANCEL_BUTTON),"Close");
+    styleDialog(dialog,"Lua Debugger");
+    dialogAccepted(dialog,command,XtIMXEvent);
+    string entered=mapValue(command).str();
+    if(!entered.empty())lastDebugCommand=std::move(entered);
+    XtUnmanageChild(dialog);
+    XtDestroyWidget(dialog);
+    return aborted;
+}
+
 inline static string scriptBrowsingDirectory;
 
 static string filePickerDirectory(Widget dialog) {

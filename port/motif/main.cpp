@@ -1536,6 +1536,7 @@ public:
     }
     void bindGraphics(mushworld::WorldOptions &d){
         d.onFontFamilies=[this]{return availableFontFamilies();};
+        d.onScriptDebugger=[this](const mushworld::ScriptDebugSession &session){return scriptDebugger(session);};
         d.onSystemQuery=[this](mushworld::WorldOptions::SystemQuery query,long index){
             using Query=mushworld::WorldOptions::SystemQuery;
             switch(query){
