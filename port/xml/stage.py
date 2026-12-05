@@ -128,6 +128,44 @@ automation_types=between('OtherTypes.h','class CAlias : public CObject','//  CTi
 (out/'script_context.h').write_text(between('doc.h','class ScriptItem \n','class OneShotItem \n'))
 (out/'alias_context.h').write_text(between('doc.h','class OneShotItem \n','// option get/set stuff'))
 (out/'alias_maps.h').write_text(between('doc.h','  CAliasMap & GetAliasMap (void)','  CTimerMap & GetTimerMap (void)')+between('doc.h','  CVariableMap & GetVariableMap (void)','  CScriptEngine * GetScriptEngine (void)'))
+# Preserve the original ANSI note state machine for coloured chat output.
+ansi_note=between('scripting/methods/methods_noting.cpp',
+                  'void CMUSHclientDoc::AnsiNote(', 'void CMUSHclientDoc::ColourNote(')
+phases=list(dict.fromkeys(re.findall(r'\b(?:NONE|HAVE_ESC|DOING_CODE|HAVE_(?:FORE|BACK)GROUND_\w+)\b',
+                                    re.sub(r'//[^\n]*', '', ansi_note))))
+ansi_note=ansi_note.replace('int ansiState = NONE;',
+    'enum { '+', '.join(phases)+' };\nint ansiState = NONE;')
+ansi_note=ansi_note.replace('int iCode = 0;', 'unsigned iCode = 0;')
+ansi_note=ansi_note.replace('case ESC:', "case '\\x1b':").replace('Tell (CString (start, p - start));',
+    'Tell (CString (start, p - start - 1));').replace('if ((p - start) > 0)', 'if ((p - start) > 1)')
+
+strip_ansi=between('scripting/methods/methods_utilities.cpp','CString StripAnsi (',
+                   '// strip ANSI codes from a message')
+strip_ansi=strip_ansi.replace('CString StripAnsi (','static CString StripAnsi (')
+strip_ansi=strip_ansi.replace('while (c = *p)', 'while ((c = *p))')
+strip_ansi=strip_ansi.replace('c == ESC', "c == '\\x1b'")
+strip_ansi=strip_ansi.replace('       else\n         p++; // skip it',
+                              '       else if (*p)\n         p++; // skip it')
+
+chat_note=between('scripting/methods/methods_chat.cpp','void CMUSHclientDoc::ChatNote(',
+                  'long CMUSHclientDoc::ChatAcceptCalls(')
+start=chat_note.index('    int iLines = 0;')
+end=chat_note.index('    }   // end of line count',start)
+# The Windows code reads its saved buffer pointer after ReleaseBuffer.
+chat_note=chat_note[:start]+r"""    unsigned lines = 0;
+    const auto &text = strMessage.str();
+    for (std::size_t i=0;i<text.size();++i)
+      if (text[i]=='\n' && ++lines==m_iMaxChatLinesPerMessage)
+        {
+          if (i+1<text.size())
+            strMessage=strMessage.Left(i)+TFormat("\n[Chat message truncated, exceeds %i lines]",
+                                                   m_iMaxChatLinesPerMessage);
+          break;
+        }
+"""+chat_note[end:]
+chat_note=chat_note.replace('::StripAnsi (','StripAnsi (')
+chat_note=chat_note.replace('    m_bNotesInRGB = false;\n\n}', '    m_bNotesInRGB = false;\n  SetNewLineColour(0);\n\n}')
+
 chunks=[options,
  between('scriptingoptions.cpp','long FindBaseOption (','long CMUSHclientDoc::SetOption('),
  between('scriptingoptions.cpp','long CMUSHclientDoc::GetOptionIndex (','VARIANT CMUSHclientDoc::GetOptionList()'),
@@ -149,7 +187,7 @@ chunks=[options,
 # SetAlphaDefaults is the last function needed; isolate through its own closing marker.
 a=read('scriptingoptions.cpp');start=a.index('void CMUSHclientDoc::SetAlphaDefaults (');end=a.index('// end of CMUSHclientDoc::SetAlphaDefaults',start)
 chunks[13]=a[start:end+len('// end of CMUSHclientDoc::SetAlphaDefaults')]
-chunks += [
+chunks += [ansi_note,strip_ansi,chat_note,
  between('doc.cpp','void CMUSHclientDoc::OutputOutstandingLines (','void CMUSHclientDoc::SetUpOutputWindow ('),
  '#include "plugin_callbacks.inc"',
  between('xml/xml_serialize.cpp','#define COMPARE_MEMORY(arg)','void SeeIfBase64 ('),

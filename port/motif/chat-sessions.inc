@@ -34,8 +34,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
     }
 
     void say(const string &text){
-        // Put peer text in the local note stream rather than in the MUD parser.
-        doc.Note(text.c_str());
+        doc.ChatNote(mushchat::eChatConnection,text.c_str());
     }
 
     void closePeer(Peer &peer,bool announce=true){
@@ -213,11 +212,18 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         case CHAT_NAME_CHANGE:peer.remoteName=frame.text.str();break;
         case CHAT_VERSION:peer.version=frame.text.str();break;
         case CHAT_PING_REQUEST:sendFrame(peer,CHAT_PING_RESPONSE,frame.text);break;
-        case CHAT_TEXT_EVERYBODY:case CHAT_TEXT_PERSONAL:case CHAT_TEXT_GROUP:
+        case CHAT_TEXT_EVERYBODY:case CHAT_TEXT_PERSONAL:case CHAT_TEXT_GROUP:{
             peer.wire->GetStamp(frame.text);
-            say(frame.text.str());
+            const short note=frame.command==CHAT_TEXT_PERSONAL?eChatIncomingPersonal:
+                frame.command==CHAT_TEXT_GROUP?eChatIncomingGroup:eChatIncomingEverybody;
+            if(frame.command==CHAT_TEXT_GROUP){
+                if(frame.text.GetLength()<=15)break;
+                frame.text=frame.text.Mid(15);
+            }
+            doc.ChatNote(note,frame.text);
             break;
-        case CHAT_MESSAGE:say(frame.text.str());break;
+        }
+        case CHAT_MESSAGE:doc.ChatNote(eChatMessage,frame.text);break;
         }
     }
 
@@ -375,9 +381,11 @@ public:
     long tell(long id,const CString &text,bool emote){
         const string name=localName();
         const CString line=emote
-            ? mushworld::CFormat("\nTo you, %s %s\n",name.c_str(),(LPCTSTR)text)
-            : mushworld::CFormat("\n%s chats to you, '%s'\n",name.c_str(),(LPCTSTR)text);
-        return message(id,mushchat::CHAT_TEXT_PERSONAL,line);
+            ? mushworld::CFormat("\nTo you, \x1b[1m\x1b[36m%s %s\x1b[31m\n",name.c_str(),(LPCTSTR)text)
+            : mushworld::CFormat("\n%s chats to you, '\x1b[1m\x1b[36m%s\x1b[31m'\n",name.c_str(),(LPCTSTR)text);
+        const long result=message(id,mushchat::CHAT_TEXT_PERSONAL,line);
+        if(result==mushworld::eOK)doc.ChatNote(mushchat::eChatOutgoingPersonal,text);
+        return result;
     }
 
     long disconnect(long id) override {

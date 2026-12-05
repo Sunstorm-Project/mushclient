@@ -1,9 +1,12 @@
-long chatPortValue(Widget field){
-    const CString value=mapValue(field);
-    if(value.IsEmpty())return 0;
+std::optional<long> chatNumber(Widget field,long minimum,long maximum){
+    CString value=mapValue(field);
+    value.TrimLeft();value.TrimRight();
+    if(value.IsEmpty())return {};
     char *end=nullptr;
-    const long port=strtol(value,&end,10);
-    return *end || port<1 || port>65535?0:port;
+    errno=0;
+    const long number=strtol(value,&end,10);
+    if(errno==ERANGE || *end || number<minimum || number>maximum)return {};
+    return number;
 }
 
 void chatSettingsDialog(){
@@ -11,34 +14,60 @@ void chatSettingsDialog(){
     auto &doc=*world;
     auto &chat=static_cast<ChatSessions&>(*doc.chat);
     Widget dialog=mapDialog(shell,"chatSettings","World Configuration - Chat");
-    Widget box=XtVaCreateManagedWidget("chatOptions",xmRowColumnWidgetClass,dialog,NULL);
+    Widget columns=XtVaCreateManagedWidget("chatOptions",xmRowColumnWidgetClass,dialog,
+        XmNorientation,XmHORIZONTAL,XmNspacing,12,NULL);
+    Widget box=XtVaCreateManagedWidget("chatConnectionSettings",xmRowColumnWidgetClass,columns,NULL);
+    Widget displayOptions=XtVaCreateManagedWidget("chatDisplaySettings",xmRowColumnWidgetClass,columns,NULL);
     Widget name=mapField(box,"chatName","Chat name",doc.m_strOurChatName.str());
     Widget port=mapField(box,"chatPort","Incoming port",std::to_string(doc.m_IncomingChatPort));
     Widget accept=mapToggle(box,"acceptCalls","Accept incoming chat calls",doc.m_bAcceptIncomingChatConnections);
     Widget validate=mapToggle(box,"validateCalls","Confirm incoming chat calls",doc.m_bValidateIncomingCalls);
+    Widget prefix=mapField(displayOptions,"chatPrefix","Message prefix",doc.m_strChatMessagePrefix.str());
+    Widget foreground=mapField(displayOptions,"chatForeground","Text colour (#RRGGBB)",formatRgb(doc.m_cChatForegroundColour));
+    Widget background=mapField(displayOptions,"chatBackground","Background colour (#RRGGBB)",formatRgb(doc.m_cChatBackgroundColour));
+    Widget lines=mapField(displayOptions,"chatLineLimit","Maximum lines (0 for no limit)",
+        std::to_string(doc.m_iMaxChatLinesPerMessage));
+    Widget bytes=mapField(displayOptions,"chatByteLimit","Maximum bytes (0 for no limit)",
+        std::to_string(doc.m_iMaxChatBytesPerMessage));
+    Widget ignore=mapToggle(displayOptions,"ignoreChatColours","Ignore incoming chat colours",doc.m_bIgnoreChatColours);
+    for(Widget field:{name,port,prefix,foreground,background,lines,bytes})
+        XtVaSetValues(field,XmNcolumns,24,NULL);
     styleDialog(dialog,"World Configuration - Chat");
     inputToolOpen=true;
     while(dialogAccepted(dialog,name)){
-        const auto listenPort=chatPortValue(port);
+        const auto listenPort=chatNumber(port,1,65535);
         CString chatName=mapValue(name);
         chatName.TrimLeft();chatName.TrimRight();
         if(!listenPort || chatName.str().find_first_of("\r\n\t")!=string::npos){
             message(dialog,"Enter a port from 1 to 65535 and a single-line chat name.");
             continue;
         }
+        const auto lineLimit=chatNumber(lines,0,10000);
+        const auto byteLimit=chatNumber(bytes,0,LONG_MAX);
+        COLORREF textColour,backColour;
+        if(!lineLimit || !byteLimit || !parseRgb(foreground,textColour) || !parseRgb(background,backColour)){
+            message(dialog,"Enter valid message limits and colours in #RRGGBB format.");
+            continue;
+        }
         const bool incoming=XmToggleButtonGetState(accept);
         const bool confirmCalls=XmToggleButtonGetState(validate);
         const unsigned oldPort=chat.listeningPort();
-        if(incoming && oldPort!=listenPort){
+        if(incoming && oldPort!=*listenPort){
             chat.closeListener();
-            if(chat.listen(listenPort)!=mushworld::eOK){
+            if(chat.listen(*listenPort)!=mushworld::eOK){
                 if(oldPort)chat.listen(oldPort);
                 message(dialog,"Could not start the chat listener on that port.");
                 continue;
             }
         }else if(!incoming)chat.stopListening();
-        doc.SetOption("chat_port",listenPort);
+        doc.SetOption("chat_port",*listenPort);
         doc.SetOption("validate_incoming_chat_calls",confirmCalls);
+        doc.SetOption("chat_foreground_colour",textColour);
+        doc.SetOption("chat_background_colour",backColour);
+        doc.SetOption("chat_max_lines_per_message",*lineLimit);
+        doc.SetOption("chat_max_bytes_per_message",*byteLimit);
+        doc.SetOption("ignore_chat_colours",XmToggleButtonGetState(ignore));
+        doc.SetAlphaOption("chat_message_prefix",mapValue(prefix));
         chat.setName(chatName);
         break;
     }
@@ -56,10 +85,10 @@ void chatCallDialog(Widget parent){
     while(dialogAccepted(dialog,host)){
         CString endpoint=mapValue(host);
         endpoint.TrimLeft();endpoint.TrimRight();
-        const auto remotePort=chatPortValue(port);
+        const auto remotePort=chatNumber(port,1,65535);
         if(endpoint.IsEmpty() || !remotePort){message(dialog,"Enter a host and a port from 1 to 65535.");continue;}
-        const long result=XmToggleButtonGetState(zchat)?world->ChatCallzChat(endpoint,remotePort):
-            world->ChatCall(endpoint,remotePort);
+        const long result=XmToggleButtonGetState(zchat)?world->ChatCallzChat(endpoint,*remotePort):
+            world->ChatCall(endpoint,*remotePort);
         if(result==mushworld::eOK)break;
         message(dialog,"Could not place chat call (error "+std::to_string(result)+").");
     }

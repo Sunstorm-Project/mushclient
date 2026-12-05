@@ -477,6 +477,8 @@ public:
     long GetNoteColourBack();void SetNoteColourBack(long);
     void NoteColourRGB(long,long);void NoteColourName(LPCTSTR,LPCTSTR);
     void NoteStyle(short);short GetNoteStyle();
+    void AnsiNote(LPCTSTR);
+    void ChatNote(short,LPCTSTR);
     void PortCommandBuffer(const CString &);
     void PortNotepad(const CString &,const CString &,bool,bool);
     void ShowStatusLine(bool=false){if(onStatus)onStatus(m_strStatusMessage);}

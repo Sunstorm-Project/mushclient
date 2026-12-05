@@ -69,7 +69,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'ShowInfoBar','InfoClear','InfoBackground','InfoColour','InfoFont','Info',
          'GetNotepadWindowPosition','MoveNotepadWindow','NotepadSaveMethod','NotepadColour','NotepadFont',
          'Simulate', 'GetInfo', 'Note', 'Tell', 'ColourNote', 'ColourTell', 'NoteColourName', 'NoteColourRGB',
-         'NoteStyle', 'GetNoteStyle', 'GetPluginID', 'GetPluginName',
+         'NoteStyle', 'GetNoteStyle', 'AnsiNote', 'ChatNote', 'GetPluginID', 'GetPluginName',
          'GetPluginVariable', 'GetPluginVariableList', 'LoadPlugin', 'ReloadPlugin',
          'UnloadPlugin', 'EnablePlugin', 'PluginSupports', 'IsPluginInstalled',
          'SaveState', 'BroadcastPlugin', 'CallPlugin', 'GetPluginList', 'GetPluginInfo',
