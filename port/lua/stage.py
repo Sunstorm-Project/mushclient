@@ -403,6 +403,47 @@ bindings = [
       else lua_pushnil(L);
       return 1;
     }""",
+    r"""static int listbox(lua_State *L){
+      const char *message=luaL_checkstring(L,1);
+      const char *title=luaL_optstring(L,2,"MUSHclient");
+      luaL_argcheck(L,strlen(message)<=1000,1,"message too long");
+      luaL_argcheck(L,strlen(title)<=100,2,"title too long");
+      luaL_checktype(L,3,LUA_TTABLE);
+      luaL_argcheck(L,lua_isnoneornil(L,4) || lua_isstring(L,4),4,"expected string or number");
+      auto *world=doc(L);
+      if(!world->onScriptListBox){lua_pushnil(L);return 1;}
+
+      // Retain the original Lua keys in a separate array. Duplicate labels
+      // must remain distinguishable, and converting a key can disrupt lua_next.
+      lua_newtable(L);
+      const int keys=lua_gettop(L);
+      lua_pushnil(L);
+      int count=0;
+      int initial=0;
+      while(lua_next(L,3)!=0){
+        if(!lua_isstring(L,-2) || !lua_isstring(L,-1))
+          return luaL_error(L,"choices must have string or number keys and values");
+        ++count;
+        if(lua_rawequal(L,-2,4))initial=count;
+        lua_pushvalue(L,-2);
+        lua_rawseti(L,keys,count);
+        lua_pop(L,1);
+      }
+      std::vector<string> labels;
+      labels.reserve(count);
+      for(int i=1;i<=count;++i){
+        lua_rawgeti(L,keys,i);
+        lua_rawget(L,3);
+        size_t length=0;
+        const char *value=lua_tolstring(L,-1,&length);
+        labels.emplace_back(value,length);
+        lua_pop(L,1);
+      }
+      const int selected=world->onScriptListBox(message,title,labels,initial);
+      if(selected>0 && selected<=count)lua_rawgeti(L,keys,selected);
+      else lua_pushnil(L);
+      return 1;
+    }""",
     r"""static int timer(lua_State *L){
       mushregexp::LARGE_INTEGER counter;
       mushregexp::QueryPerformanceCounter(&counter);
@@ -432,7 +473,7 @@ register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclien
 register += r"""
   static const luaL_Reg desktopUtilities[]={
     {"getfontfamilies",getfontfamilies},{"timer",timer},
-    {"inputbox",inputbox},{"msgbox",msgbox},{nullptr,nullptr}
+    {"inputbox",inputbox},{"msgbox",msgbox},{"listbox",listbox},{nullptr,nullptr}
   };
   luaL_register(L,"utils",desktopUtilities);
   lua_pop(L,1);
