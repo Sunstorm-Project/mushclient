@@ -1,6 +1,8 @@
 // Button order follows IDR_MAINFRAME, IDR_GAME_TOOLBAR and IDR_ACTIVITY_TOOLBAR.
 Widget toolbarArea=nullptr;
-std::array<Widget,3> toolbarRows{};
+std::array<Widget,4> toolbarGroups{};
+static constexpr int toolbarButtonWidth=26,toolbarButtonHeight=26;
+static constexpr int toolbarMarginWidth=2,toolbarMarginHeight=1,toolbarSpacing=2;
 std::array<Widget,10> worldButtons{};
 Widget toolbarConnection=nullptr,toolbarForward=nullptr,toolbarBackward=nullptr;
 bool toolbarConnected=false;
@@ -18,8 +20,9 @@ static int toolbarIndex(int id){
 
 Widget toolbarRow(Widget parent,const char *name){
     return XtVaCreateManagedWidget(name,xmRowColumnWidgetClass,parent,
-        XmNorientation,XmHORIZONTAL,XmNpacking,XmPACK_TIGHT,XmNspacing,2,
-        XmNmarginWidth,2,XmNmarginHeight,1,XmNresizeWidth,False,NULL);
+        XmNorientation,XmHORIZONTAL,XmNpacking,XmPACK_NONE,XmNspacing,toolbarSpacing,
+        XmNmarginWidth,toolbarMarginWidth,XmNmarginHeight,toolbarMarginHeight,
+        XmNresizeWidth,False,XmNresizeHeight,False,NULL);
 }
 
 void toolbarCommand(Widget row,const char *name,const char *title,int id,bool toggle=false){
@@ -59,15 +62,80 @@ void refreshToolbarActions(){
     updateToolbarActivity();
 }
 
-void updateToolbarVisibility(){
-    for(unsigned i=0;i<toolbarRows.size();++i){
-        if(toolbarVisible[i])XtManageChild(toolbarRows[i]);
-        else XtUnmanageChild(toolbarRows[i]);
+XtIntervalId toolbarLayoutWatch=0;
+void scheduleToolbarLayout(){
+    if(toolbarLayoutWatch || !toolbarArea || !XtIsManaged(toolbarArea))return;
+    toolbarLayoutWatch=XtAppAddTimeOut(context,0,[](XtPointer data,XtIntervalId*){
+        auto &client=*static_cast<Client*>(data);
+        client.toolbarLayoutWatch=0;
+        client.layoutToolbarGroups();
+    },this);
+}
+bool layingOutToolbarGroups=false;
+void layoutToolbarGroups(){
+    if(layingOutToolbarGroups || !toolbarArea || !XtIsManaged(toolbarArea) || !toolbarGroups.back())return;
+    struct LayoutScope {
+        bool &active;
+        explicit LayoutScope(bool &flag):active(flag){active=true;}
+        ~LayoutScope(){active=false;}
+    } scope(layingOutToolbarGroups);
+    Dimension available=0;
+    XtVaGetValues(form,XmNwidth,&available,NULL);
+    constexpr int gap=6;
+    int x=0,y=0,rowHeight=0;
+    struct Placement {Widget group;int x,y,width,height;};
+    std::array<Placement,4> placements{};
+    size_t used=0;
+    for(Widget group:toolbarGroups){
+        if(!XtIsManaged(group))continue;
+        WidgetList children=nullptr;
+        Cardinal count=0;
+        XtVaGetValues(group,XmNchildren,&children,XmNnumChildren,&count,NULL);
+        const int items=std::count_if(children,children+count,[](Widget button){return XtIsManaged(button);});
+        const int width=2*toolbarMarginWidth+items*toolbarButtonWidth+std::max(0,items-1)*toolbarSpacing;
+        const int height=2*toolbarMarginHeight+toolbarButtonHeight;
+        if(x && x+width>available){
+            y+=rowHeight;
+            x=0;
+            rowHeight=0;
+        }
+        placements[used++]={group,x,y,width,height};
+        x+=width+gap;
+        rowHeight=std::max(rowHeight,height);
     }
-    const bool visible=std::any_of(toolbarVisible.begin(),toolbarVisible.end(),[](bool show){return show;});
+    const int height=std::max(1,y+rowHeight);
+    XtVaSetValues(toolbarArea,XmNheight,height,NULL);
+    for(size_t i=0;i<used;++i){
+        const auto &item=placements[i];
+        XtVaSetValues(item.group,XmNleftAttachment,XmATTACH_FORM,XmNleftOffset,item.x,
+            XmNrightAttachment,XmATTACH_FORM,XmNrightOffset,std::max(0,int(available)-item.x-item.width),
+            XmNtopAttachment,XmATTACH_FORM,XmNtopOffset,item.y,
+            XmNbottomAttachment,XmATTACH_FORM,XmNbottomOffset,height-item.y-item.height,NULL);
+        WidgetList buttons=nullptr;
+        Cardinal count=0;
+        XtVaGetValues(item.group,XmNchildren,&buttons,XmNnumChildren,&count,NULL);
+        int buttonX=toolbarMarginWidth;
+        for(Cardinal index=0;index<count;++index){
+            Widget button=buttons[index];
+            if(!XtIsManaged(button))continue;
+            XtConfigureWidget(button,buttonX,toolbarMarginHeight,toolbarButtonWidth,toolbarButtonHeight,0);
+            buttonX+=toolbarButtonWidth+toolbarSpacing;
+        }
+    }
+}
+
+void updateToolbarVisibility(){
+    static constexpr unsigned toggleForGroup[]={0,1,1,2};
+    bool visible=false;
+    for(unsigned i=0;i<toolbarGroups.size();++i){
+        const bool show=toolbarVisible[toggleForGroup[i]] && (i!=3 || toolbarWorld(0));
+        if(show){XtManageChild(toolbarGroups[i]);visible=true;}
+        else XtUnmanageChild(toolbarGroups[i]);
+    }
     if(visible)XtManageChild(toolbarArea);
     else XtUnmanageChild(toolbarArea);
     if(paned)XtVaSetValues(paned,XmNtopWidget,visible?toolbarArea:menuBar,NULL);
+    if(visible)scheduleToolbarLayout();
 }
 
 void toggleToolbar(unsigned index){
@@ -98,13 +166,16 @@ void toolbarStatusHint(Widget button){
 
 void buildToolbars(){
     using namespace mushmenu;
-    toolbarArea=XtVaCreateManagedWidget("toolbars",xmRowColumnWidgetClass,form,
+    toolbarArea=XtVaCreateManagedWidget("toolbars",xmFormWidgetClass,form,
         XmNtopAttachment,XmATTACH_WIDGET,XmNtopWidget,menuBar,XmNleftAttachment,XmATTACH_FORM,
-        XmNrightAttachment,XmATTACH_FORM,XmNspacing,0,XmNmarginHeight,0,XmNmarginWidth,0,NULL);
-    Widget file=toolbarRows[0]=toolbarRow(toolbarArea,"fileToolbar");
-    Widget game=toolbarRows[1]=XtVaCreateManagedWidget("worldToolbar",xmRowColumnWidgetClass,toolbarArea,
-        XmNspacing,0,XmNmarginHeight,0,XmNmarginWidth,0,NULL);
-    Widget activity=toolbarRows[2]=toolbarRow(toolbarArea,"activityToolbar");
+        XmNrightAttachment,XmATTACH_FORM,XmNresizePolicy,XmRESIZE_NONE,XmNheight,1,NULL);
+    XtAddEventHandler(toolbarArea,StructureNotifyMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
+        if(event->type==ConfigureNotify)static_cast<Client*>(data)->scheduleToolbarLayout();
+    },this);
+    Widget file=toolbarGroups[0]=toolbarRow(toolbarArea,"fileToolbar");
+    Widget settings=toolbarGroups[1]=toolbarRow(toolbarArea,"worldSettingsToolbar");
+    Widget tools=toolbarGroups[2]=toolbarRow(toolbarArea,"worldActionsToolbar");
+    Widget activity=toolbarGroups[3]=toolbarRow(toolbarArea,"activityToolbar");
 
     toolbarCommand(file,"newWorld","New",ID_FILE_NEW);
     toolbarCommand(file,"openWorld","Open",ID_FILE_OPEN);
@@ -117,7 +188,6 @@ void buildToolbars(){
     toolbarCommand(file,"about","About",ID_APP_ABOUT);
     mapButton(file,"help","Context Help",[this]{pickContextHelp();});
 
-    Widget settings=toolbarRow(game,"worldSettingsToolbar");
     toolbarCommand(settings,"wrap","Wrap",ID_GAME_WRAPLINES,true);
     toolbarCommand(settings,"log","Log",ID_FILE_LOGSESSION,true);
     toolbarConnection=mapButton(settings,"connection","Connect",[this]{
@@ -131,7 +201,6 @@ void buildToolbars(){
     toolbarCommand(settings,"commands","Commands",ID_GAME_CONFIGURE_COMMANDS);
     toolbarCommand(settings,"scripting","Scripting",ID_GAME_CONFIGURE_SCRIPTING);
 
-    Widget tools=toolbarRow(game,"worldActionsToolbar");
     toolbarCommand(tools,"notes","Notes",ID_GAME_CONFIGURE_NOTES);
     toolbarCommand(tools,"variables","Variables",ID_GAME_CONFIGURE_VARIABLES);
     toolbarCommand(tools,"resetTimers","Reset Timers",ID_GAME_RESETALLTIMERS);
@@ -195,7 +264,8 @@ Pixmap toolbarPixmap(Widget button,const unsigned char *tile,const COLORREF *col
 }
 
 void assignToolbarPixmap(Widget button,Pixmap image){
-    XtVaSetValues(button,XmNlabelType,XmPIXMAP,XmNlabelPixmap,image,NULL);
+    XtVaSetValues(button,XmNlabelType,XmPIXMAP,XmNlabelPixmap,image,
+        XmNrecomputeSize,False,NULL);
     if(XmIsToggleButton(button))XtVaSetValues(button,XmNselectPixmap,image,NULL);
 }
 
@@ -212,10 +282,10 @@ void loadToolbarIcons(){
             toolbarStatusHint(children[i]);
         }
     };
-    loadRow(toolbarRows[0],toolbar1Tiles,toolbar1Colours,toolbar1Background,10);
-    loadRow(XtNameToWidget(toolbarRows[1],"*worldSettingsToolbar"),game_tooTiles,
+    loadRow(toolbarGroups[0],toolbar1Tiles,toolbar1Colours,toolbar1Background,10);
+    loadRow(toolbarGroups[1],game_tooTiles,
         game_tooColours,game_tooBackground,10);
-    loadRow(XtNameToWidget(toolbarRows[1],"*worldActionsToolbar"),game_tooTiles+10,
+    loadRow(toolbarGroups[2],game_tooTiles+10,
         game_tooColours,game_tooBackground,9);
     for(unsigned i=0;i<activityPixmaps.size();++i)
         activityPixmaps[i]=toolbarPixmap(worldButtons[i%10],activity_toolbarTiles[i],
@@ -225,11 +295,16 @@ void loadToolbarIcons(){
 }
 
 void updateToolbarActivity(){
+    bool visibilityChanged=false;
     for(unsigned i=0;i<worldButtons.size();++i){
         Widget button=worldButtons[i];
         if(!button)continue;
         const auto *target=toolbarWorld(i);
-        XtSetSensitive(button,target!=nullptr);
+        if(bool(target)!=bool(XtIsManaged(button))){
+            if(target)XtManageChild(button);
+            else XtUnmanageChild(button);
+            visibilityChanged=true;
+        }
         unsigned offset=0;
         if(target){
             if(target->world->m_iConnectPhase!=mushworld::eConnectConnectedToMud || !target->world->m_pSocket)
@@ -242,6 +317,7 @@ void updateToolbarActivity(){
             assignToolbarPixmap(button,image);
         }
     }
+    if(visibilityChanged)updateToolbarVisibility();
 }
 
 void refreshPeerToolbarActivity(){

@@ -23,6 +23,7 @@
 #include <Xm/FileSB.h>
 #include <Xm/CutPaste.h>
 #include <X11/Shell.h>
+#include <X11/IntrinsicP.h>
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
 #ifndef XK_KOREAN
@@ -381,6 +382,7 @@ public:
         releaseWorldFonts();
         for(const auto &entry:infoFonts)if(entry.second)XFreeFontSet(display,entry.second);
         if(infoGC)XFreeGC(display,infoGC);
+        if(toolbarLayoutWatch)XtRemoveTimeOut(toolbarLayoutWatch);
         if(shell){
             unregisterAcceleratorDispatcher();
             XtDestroyWidget(shell);
@@ -942,6 +944,7 @@ public:
     }
     void resize(){
         if(!draw||!XtIsRealized(draw))return;
+        scheduleToolbarLayout();
         const bool follow=top+visibleRows>=total();
         const auto rect=outputTextRect();
         visibleRows=std::max(1L,(rect.bottom-rect.top)/lineHeight);
