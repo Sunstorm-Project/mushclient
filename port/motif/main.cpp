@@ -1396,6 +1396,38 @@ public:
         telnet->onPluginNumberText=[this](const string &name,long argument,const string &text,bool yes,bool no){return world->SendToAllPluginCallbacks(name,argument,text,yes,no);};
         telnet->globalEntities=&App.m_EntityMap;telnet->customEntities=&world->m_CustomEntityMap;
         world->onMxpElementReport=[this](bool server){return telnet->MxpElementReport(server);};
+        world->onDebugActionReport=[this] {
+            std::vector<CString> report;
+            std::set<CAction *> seen;
+            const auto appendAction = [&](CAction *action) {
+                if (!action || !seen.insert(action).second) return;
+                report.push_back(mushworld::CFormat("Item %i, Count: %i", int(seen.size()),
+                                         action->GetReferenceCount()));
+                report.push_back(mushworld::CFormat("Send: %s", (LPCTSTR)action->m_strAction));
+                if (!action->m_strHint.IsEmpty())
+                    report.push_back(mushworld::CFormat("Hint: %s", (LPCTSTR)action->m_strHint));
+                if (!action->m_strVariable.IsEmpty())
+                    report.push_back(mushworld::CFormat("Var : %s", (LPCTSTR)action->m_strVariable));
+                report.emplace_back("");
+            };
+            for (POSITION pos = telnet->m_ActionList.GetHeadPosition(); pos;)
+                appendAction(telnet->m_ActionList.GetNext(pos));
+
+            // Lua hyperlinks are owned by output styles rather than the parser.
+            const auto appendLine = [&](const CLine *line) {
+                if (!line) return;
+                for (POSITION pos = line->styleList.GetHeadPosition(); pos;) {
+                    const CStyle *style = line->styleList.GetNext(pos);
+                    if (style->iFlags & ACTIONTYPE) appendAction(style->pAction);
+                }
+            };
+            for (const auto &line : lines) appendLine(line.get());
+            for (const auto &line : telnet->readyLines) appendLine(line.get());
+            appendLine(telnet->m_pCurrentLine);
+            int count = int(seen.size());
+            report.push_back(mushworld::TFormat("%i action%s.", count, count == 1 ? "" : "s"));
+            return report;
+        };
         telnet->m_iUseMXP=world->m_iUseMXP;
         telnet->puebloDetectionEnabled=[this]{return world && world->m_bPueblo;};
         telnet->puebloNonce=[]{

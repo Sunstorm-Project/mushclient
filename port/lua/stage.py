@@ -661,6 +661,8 @@ debug_cases=[
     ('server_entities','elements','server_entities'),
     ('elements','server_elements','elements'),
     ('server_elements','actions','server_elements'),
+    ('actions','commands','actions'),
+    ('commands','aliases','commands'),
     ('aliases','triggers','aliases'),
     ('triggers','options','triggers'),
     ('options','alpha_options','options'),
@@ -669,6 +671,7 @@ debug_cases=[
     ('variables','arrays','variables'),
     ('arrays','plugins','arrays'),
     ('plugins','internal_commands','plugins'),
+    ('info','summary','info'),
 ]
 
 def debug_marker(command):
@@ -691,6 +694,32 @@ for command,following,server in [('elements','server_elements','false'),('server
     replacement+="        for(const auto &line:onMxpElementReport("+server+"))Note(line);\n"
     replacement+="    }"
     debug_cases_source=debug_cases_source.replace(debug_case(command,following),replacement)
+debug_cases_source=debug_cases_source.replace(debug_case('actions','commands'), r'''if (strcmp (Command, "actions") == 0) {
+      if (onDebugActionReport)
+        for (const auto &line : onDebugActionReport()) Note(line);
+      else
+        Note("0 actions.");
+    }''')
+debug_cases_source=debug_cases_source.replace(debug_case('commands','aliases'), r'''if (strcmp (Command, "commands") == 0) {
+      std::vector<CString> history;
+      for (POSITION pos = commandView.m_msgList.GetHeadPosition(); pos;)
+        history.push_back(commandView.m_msgList.GetNext(pos));
+      for (const auto &command : history) Note(command);
+      iCount = static_cast<int>(history.size());
+      Note(TFormat("%i command%s.", PLURAL (iCount)));
+    }''')
+debug_cases_source=debug_cases_source.replace(debug_case('info','summary'), r'''if (strcmp (Command, "info") == 0) {
+      for (; InfoTypes[iCount].iInfoType; ++iCount) {
+        const auto &item = InfoTypes[iCount];
+        const auto value = GetInfo(item.iInfoType);
+        CString text;
+        if (DebugInfoText(value, text))
+          Note(CFormat("%03i: %s = %s", item.iInfoType, item.sDescription, (LPCTSTR)text));
+        else
+          Note(CFormat("%s = (UNIMPLEMENTED INFO TYPE)", item.sDescription));
+      }
+      Note(TFormat("%i info item%s.", PLURAL (iCount)));
+    }''')
 debug_cases_source=(debug_cases_source
     .replace('std::basic_string<TCHAR>(strColourName)','strColourName.str()')
     .replace('PLURAL (iCount)','iCount, iCount == 1 ? "" : "s"')
@@ -704,7 +733,22 @@ debug_helpers=(
         .replace('static char *','static const char *')+
     span('world_debug.cpp','// compare-less for colours','VARIANT CMUSHclientDoc::Debug')
         .replace(' : binary_function<COLORREF, COLORREF, bool>','')+
-    'static '+span('Utilities.cpp','CString GetSendToString (','}     // end of GetSendToString')+'}\n')
+    'static '+span('Utilities.cpp','CString GetSendToString (','}     // end of GetSendToString')+'}\n'+
+    'static const struct { int iInfoType; const char *sDescription; } '+
+    span('scripting/methods/methods_info.cpp','InfoTypes [] =','static void GetWindowWidth')+
+    r'''static bool DebugInfoText(const NativeStringVariant &value, CString &text) {
+  switch (value.vt) {
+    case VT_BSTR: text = value.bstrVal; return true;
+    case VT_I2: text = CFormat("%d", value.iVal); return true;
+    case VT_I4: text = CFormat("%ld", value.lVal); return true;
+    case VT_R4: text = CFormat("%.7g", value.fltVal); return true;
+    case VT_R8: text = CFormat("%.15g", value.dblVal); return true;
+    case VT_BOOL: text = value.boolVal ? "True" : "False"; return true;
+    case VT_DATE: text = CTime(value.date).Format("%x %X"); return true;
+    default: return false;
+  }
+}
+''')
 (out / 'world_debug_original.inc').write_text(debug_helpers+
     'NativeStringVariant WorldOptions::Debug(LPCTSTR Command) {\n  int iCount=0;\n  '+
     debug_cases_source+
