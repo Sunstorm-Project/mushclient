@@ -475,6 +475,31 @@ bindings = [
     }
     static int listbox(lua_State *L){return selectListItems(L,false);}
     static int multilistbox(lua_State *L){return selectListItems(L,true);}""",
+    r"""static int filepicker(lua_State *L){
+      const char *title=luaL_optstring(L,1,"");
+      const char *name=luaL_optstring(L,2,"");
+      const char *extension=luaL_optstring(L,3,"");
+      const bool save=optboolean(L,5,false);
+      const bool haveFilters=!lua_isnoneornil(L,4);
+      if(haveFilters){
+        luaL_checktype(L,4,LUA_TTABLE);
+        for(lua_pushnil(L);lua_next(L,4)!=0;lua_pop(L,1)){
+          if(lua_type(L,-2)!=LUA_TSTRING || lua_type(L,-1)!=LUA_TSTRING)
+            return luaL_error(L,"table of filters must contain string suffix and description pairs");
+        }
+      }
+      auto *world=doc(L);
+      if(!world->onScriptFilePicker){lua_pushnil(L);return 1;}
+      ScriptFilePicker options{title,name,extension,save,{}};
+      if(haveFilters){
+        for(lua_pushnil(L);lua_next(L,4)!=0;lua_pop(L,1))
+          options.filters.emplace_back(lua_tostring(L,-2),lua_tostring(L,-1));
+      }
+      const auto path=world->onScriptFilePicker(options);
+      if(path)lua_pushlstring(L,path->data(),path->size());
+      else lua_pushnil(L);
+      return 1;
+    }""",
     r"""static int fontpicker(lua_State *L){
       const char *name=luaL_optstring(L,1,"");
       const int size=luaL_optint(L,2,10);
@@ -525,7 +550,7 @@ register += r"""
   static const luaL_Reg desktopUtilities[]={
     {"getfontfamilies",getfontfamilies},{"timer",timer},
     {"inputbox",inputbox},{"msgbox",msgbox},{"listbox",listbox},
-    {"multilistbox",multilistbox},{"fontpicker",fontpicker},{nullptr,nullptr}
+    {"multilistbox",multilistbox},{"fontpicker",fontpicker},{"filepicker",filepicker},{nullptr,nullptr}
   };
   luaL_register(L,"utils",desktopUtilities);
   lua_pop(L,1);

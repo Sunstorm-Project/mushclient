@@ -42,6 +42,122 @@ std::optional<string> scriptInputBox(const mushworld::ScriptInputBox &options) {
     return result;
 }
 
+inline static string scriptBrowsingDirectory;
+
+static string filePickerDirectory(Widget dialog) {
+    XmString current=nullptr;
+    XtVaGetValues(dialog,XmNdirectory,&current,NULL);
+    char *directory=nullptr;
+    string result;
+    if(current && XmStringGetLtoR(current,XmFONTLIST_DEFAULT_TAG,&directory)){
+        result=directoryPreference(directory).str();
+        XtFree(directory);
+    }
+    if(current)XmStringFree(current);
+    return result;
+}
+
+std::optional<string> scriptFilePicker(const mushworld::ScriptFilePicker &options) {
+    Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("scriptFile"),nullptr,0);
+    Widget field=XmFileSelectionBoxGetChild(dialog,XmDIALOG_TEXT);
+    XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
+
+    const auto slash=options.initial.rfind('/');
+    const string filename=slash==string::npos?options.initial:options.initial.substr(slash+1);
+    const auto directory=browsingDirectory(slash==string::npos?CString(scriptBrowsingDirectory.c_str()):
+                                                               CString(options.initial.substr(0,slash+1).c_str()));
+    const bool isPattern=filename.find_first_of("*?[")!=string::npos;
+    string extension=options.extension;
+    if(!extension.empty() && extension.front()=='.')extension.erase(0,1);
+    string pattern=extension.empty()?"*":"*."+extension;
+    if(!options.filters.empty()){
+        auto initial=std::find_if(options.filters.begin(),options.filters.end(),[&](const auto &filter){
+            return filter.first==extension;
+        });
+        if(initial==options.filters.end())initial=options.filters.begin();
+        pattern=initial->first=="*"?"*":"*."+initial->first;
+    }
+    if(isPattern)pattern=filename;
+    XmString dir=label(directory.str()), mask=label(pattern);
+    XtVaSetValues(dialog,XmNdirectory,dir,XmNpattern,mask,NULL);
+    XmStringFree(dir);
+    XmStringFree(mask);
+    if(!isPattern && !filename.empty()){
+        const auto suggested=directory.str()+filename;
+        setText(field,suggested);
+    }
+
+    struct FilterAction {Widget dialog;string pattern;};
+    std::vector<FilterAction> actions;
+    actions.reserve(options.filters.size());
+    if(!options.filters.empty()){
+        Widget filters=XmCreatePulldownMenu(dialog,const_cast<char*>("fileTypes"),nullptr,0);
+        Widget active=nullptr;
+        for(const auto &filter:options.filters){
+            string filterPattern=filter.first=="*"?"*":"*."+filter.first;
+            XmString caption=label(filter.second+" ("+filterPattern+")");
+            Widget item=XtVaCreateManagedWidget("fileType",xmPushButtonWidgetClass,filters,
+                XmNlabelString,caption,NULL);
+            XmStringFree(caption);
+            if(filterPattern==pattern)active=item;
+            actions.push_back({dialog,std::move(filterPattern)});
+            XtAddCallback(item,XmNactivateCallback,[](Widget,XtPointer data,XtPointer){
+                auto &filter=*static_cast<FilterAction*>(data);
+                XmString pattern=label(filter.pattern);
+                XtVaSetValues(filter.dialog,XmNpattern,pattern,NULL);
+                XmStringFree(pattern);
+                XmFileSelectionDoSearch(filter.dialog,nullptr);
+            },&actions.back());
+        }
+        XmString type=label("File type");
+        Widget menu=XmCreateOptionMenu(dialog,const_cast<char*>("fileTypeMenu"),nullptr,0);
+        XtVaSetValues(menu,XmNsubMenuId,filters,XmNlabelString,type,NULL);
+        if(active)XtVaSetValues(menu,XmNmenuHistory,active,NULL);
+        XmStringFree(type);
+        XtManageChild(menu);
+    }
+    return runScriptFilePicker(dialog,field,options,extension);
+}
+
+std::optional<string> runScriptFilePicker(Widget dialog,Widget field,
+                                          const mushworld::ScriptFilePicker &options,const string &extension) {
+    const string title=options.title.empty()?(options.save?"Save File":"Open File"):options.title;
+    styleDialog(dialog,title);
+    std::optional<string> result;
+    while(dialogAccepted(dialog,field,XtIMXEvent)){
+        string path=getText(field);
+        if(path.empty() || path.back()=='/')continue;
+        if(path.front()!='/')path=filePickerDirectory(dialog)+path;
+        path=Make_Absolute_Path(path.c_str()).str();
+        const auto start=path.rfind('/');
+        if(!extension.empty() && path.find('.',start==string::npos?0:start+1)==string::npos)
+            path+='.'+extension;
+
+        struct stat info{};
+        const bool exists=stat(path.c_str(),&info)==0;
+        if((exists && !S_ISREG(info.st_mode)) || (!exists && !options.save)){
+            scriptMessageBox("Choose an existing file.",title,{"ok"},'!',1);
+            continue;
+        }
+        if(options.save){
+            struct stat parent{};
+            const string directory=path.substr(0,path.rfind('/')+1);
+            if(stat(directory.c_str(),&parent)!=0 || !S_ISDIR(parent.st_mode)){
+                scriptMessageBox("Choose an existing directory.",title,{"ok"},'!',1);
+                continue;
+            }
+            if(exists && scriptMessageBox("Replace "+path+"?",title,{"yes","no"},'?',2)!="yes")
+                continue;
+        }
+        result=std::move(path);
+        break;
+    }
+    scriptBrowsingDirectory=filePickerDirectory(dialog);
+    XtUnmanageChild(dialog);
+    XtDestroyWidget(dialog);
+    return result;
+}
+
 std::optional<mushworld::ScriptFontChoice> scriptFontPicker(const string &preferred,int size,long colour) {
     Widget dialog=mapDialog(shell,"scriptFont","Choose Font");
     Widget box=XtVaCreateManagedWidget("fields",xmRowColumnWidgetClass,dialog,NULL);
@@ -156,7 +272,8 @@ std::optional<vector<int>> scriptListBox(const string &message,const string &tit
     }
     styleDialog(dialog,title);
     std::optional<vector<int>> selected;
-    if(dialogAccepted(dialog,list,XtIMXEvent)){
+    Widget focus=labels.empty()?XmSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON):list;
+    if(dialogAccepted(dialog,focus,XtIMXEvent)){
         selected.emplace();
         int *positions=nullptr;
         int count=0;
