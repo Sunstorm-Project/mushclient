@@ -63,3 +63,49 @@ void keyNameDialog(){
     XtDestroyWidget(dialog);
     inputToolOpen=false;
 }
+
+void matchBrace(Widget editor,bool select){
+    const string local=getText(editor);
+    const char *codeset=nl_langinfo(CODESET);
+    XmTextPosition begin,end;
+    if(!XmTextGetSelectionPosition(editor,&begin,&end))begin=end=XmTextGetInsertionPosition(editor);
+    int first=encoding(local.substr(0,localBytePosition(local,begin)),codeset,"UTF-8").size();
+    int last=encoding(local.substr(0,localBytePosition(local,end)),codeset,"UTF-8").size();
+    const CString text=encoding(local,codeset,"UTF-8").c_str();
+    if(!mushworld::FindMatchingBrace(text,first,last,select,parenMatchFlags)){
+        XBell(display,0);
+        return;
+    }
+    begin=localCharacterCount(encoding(text.Left(first).str(),"UTF-8",codeset));
+    end=localCharacterCount(encoding(text.Left(last).str(),"UTF-8",codeset));
+    const Time time=XtLastTimestampProcessed(display);
+    if(begin!=end)XmTextSetSelection(editor,begin,end,time);
+    else XmTextClearSelection(editor,time);
+    XmTextSetInsertionPosition(editor,end);
+    XmProcessTraversal(editor,XmTRAVERSE_CURRENT);
+}
+
+void braceMatchingOptions(Widget owner,unsigned &value){
+    using namespace mushworld;
+    Widget dialog=mapDialog(owner,"braceMatching","Brace Matching");
+    Widget box=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,dialog,NULL);
+    const struct { unsigned flag; const char *name; const char *caption; } options[]={
+        {PAREN_NEST_BRACES,"nested","Nest different brace types"},
+        {PAREN_BACKSLASH_ESCAPES,"backslash","Backslash escapes"},
+        {PAREN_PERCENT_ESCAPES,"percent","Percent escapes"},
+        {PAREN_SINGLE_QUOTES,"singleQuotes","Skip single-quoted text"},
+        {PAREN_DOUBLE_QUOTES,"doubleQuotes","Skip double-quoted text"},
+        {PAREN_ESCAPE_SINGLE_QUOTES,"escapeSingle","Allow escapes inside single quotes"},
+        {PAREN_ESCAPE_DOUBLE_QUOTES,"escapeDouble","Allow escapes inside double quotes"}
+    };
+    std::vector<Widget> toggles;
+    for(const auto &option:options)toggles.push_back(mapToggle(box,option.name,option.caption,value&option.flag));
+    styleDialog(dialog,"Brace Matching");
+    if(dialogAccepted(dialog)){
+        for(size_t i=0;i<toggles.size();++i){
+            if(XmToggleButtonGetState(toggles[i]))value|=options[i].flag;
+            else value&=~options[i].flag;
+        }
+    }
+    XtDestroyWidget(dialog);
+}

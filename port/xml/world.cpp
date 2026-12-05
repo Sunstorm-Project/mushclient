@@ -14,6 +14,7 @@ CString GetUniqueID() {
 extern UINT iLineLastItemFound;
 namespace mushworld {
 extern UINT iErrorCount;
+#include "find_matching_brace.inc"
 
 CString WorldOptions::RecallText(const CString &query, bool bMatchCase, bool bRegexp,
     bool bCommands, bool bOutput, bool bNotes, long lines, const CString &strRecallLinePreamble,

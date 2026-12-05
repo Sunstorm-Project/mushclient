@@ -18,6 +18,8 @@ CString GetUniqueID();
 CString Replace(CString,CString,CString,bool bAll=true);
 namespace mushworld {
 #include "world_constants.h"
+#include "paren_flags.h"
+bool FindMatchingBrace(const CString &,int &,int &,bool,unsigned);
 extern CString strMacroDescriptions[MACRO_COUNT];
 #include "miniwindow_flags.h"
 #include "array_types.h"

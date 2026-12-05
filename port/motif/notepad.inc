@@ -190,15 +190,23 @@ void note(const string &title,const string &text,bool replace,bool fresh,bool re
                     focusWorldFromNotepad(*pad);
                 }
             });
-            XtAddEventHandler(editor,KeyPressMask,False,[](Widget,XtPointer data,XEvent *event,Boolean *dispatch){
-                const auto &key=event->xkey;
-                if(XLookupKeysym(&event->xkey,0)==XK_space && (key.state&(ControlMask|Mod1Mask|ShiftMask))==(ControlMask|Mod1Mask)){
-                    auto *pad=static_cast<Notepad*>(data);
-                    pad->app->focusWorldFromNotepad(*pad);
-                    *dispatch=False;
-                }
-            },pad);
         }
+        XtAddEventHandler(editor,KeyPressMask,False,[](Widget,XtPointer data,XEvent *event,Boolean *dispatch){
+            const auto &key=event->xkey;
+            const auto modifiers=key.state&(ControlMask|Mod1Mask|ShiftMask);
+            const auto symbol=XLookupKeysym(&event->xkey,0);
+            if(symbol==XK_e && (modifiers==ControlMask || modifiers==(ControlMask|ShiftMask))){
+                auto *pad=static_cast<Notepad*>(data);
+                pad->app->matchBrace(pad->editor,modifiers&ShiftMask);
+                *dispatch=False;
+                return;
+            }
+            if(symbol==XK_space && (key.state&(ControlMask|Mod1Mask|ShiftMask))==(ControlMask|Mod1Mask)){
+                auto *pad=static_cast<Notepad*>(data);
+                pad->app->focusWorldFromNotepad(*pad);
+                *dispatch=False;
+            }
+        },pad);
         Atom close=XmInternAtom(display,const_cast<char*>("WM_DELETE_WINDOW"),False);
         XtVaSetValues(window,XmNdeleteResponse,XmDO_NOTHING,NULL);
         XmAddWMProtocolCallback(window,close,[](Widget,XtPointer data,XtPointer){

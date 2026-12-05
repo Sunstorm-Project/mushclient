@@ -81,12 +81,15 @@ void startupListDialog(){
     defaultFile(timers,"chooseTimers","Choose timer set...","chooseTimersFile","*.mci","Default Timers File");
     Widget triggers=mapField(box,"defaultTriggersFile","Default triggers file",defaultTriggersFile);
     defaultFile(triggers,"chooseTriggers","Choose trigger set...","chooseTriggersFile","*.mct","Default Triggers File");
+    unsigned matching=parenMatchFlags;
+    mapButton(box,"braceMatching","Brace Matching...",[&]{braceMatchingOptions(dialog,matching);});
     styleDialog(dialog,"Global Preferences");
     while(dialogAccepted(dialog)){
         string value;
         for(const string &path:paths){if(!value.empty())value+='*';value+=path;}
         string macroPath=mapValue(macros).str(),aliasPath=mapValue(aliases).str(),timerPath=mapValue(timers).str(),triggerPath=mapValue(triggers).str();
-        if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath},{"DefaultTimersFile",timerPath},{"DefaultTriggersFile",triggerPath}}))continue;
+        if(!savePreferences({{"WorldList",value},{"DefaultMacrosFile",macroPath},{"DefaultAliasesFile",aliasPath},{"DefaultTimersFile",timerPath},{"DefaultTriggersFile",triggerPath},{"ParenMatchFlags",std::to_string(matching)}}))continue;
+        parenMatchFlags=matching;
         defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;defaultTimersFile=timerPath;defaultTriggersFile=triggerPath;
         startupWorlds=value;
         if(windows)for(auto &client:windows->clients)client->startupWorlds=value;

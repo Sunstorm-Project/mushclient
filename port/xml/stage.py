@@ -48,8 +48,38 @@ multiline_trigger=multiline_trigger.replace('trigger_item->regexp           = re
     'trigger_item->regexp           = regexp.release();')
 (out/'multiline_trigger.inc').write_text(multiline_trigger)
 
-# The option schema, field declarations, defaults and value rules come from upstream.
+# Use upstream brace matching and its original global preference bits.
 import re
+paren_flags=re.findall(r'^#define\s+(PAREN_\w+)\s+(0x[0-9A-Fa-f]+)',read('MUSHclient.h'),re.M)
+assert len(paren_flags)==7
+paren_default=re.search(r'"ParenMatchFlags",\s*([^}]+)',read('globalregistryoptions.cpp')).group(1).strip()
+(out/'paren_flags.h').write_text('enum : unsigned {\n'+
+    ''.join(f'    {name}={value},\n' for name,value in paren_flags)+'};\n'+
+    f'constexpr unsigned defaultParenMatchFlags={paren_default};\n')
+brace=between('Utilities.cpp','#define DELIMS "{[()]}"','}  // end of FindMatchingBrace')+'}\n'
+brace=brace.replace('void FindMatchingBrace (CEdit & ctlEdit, const bool bSelect)',
+    'bool FindMatchingBrace (const CString &strBuf, int &first, int &last, bool bSelect, unsigned iFlags)')
+brace=brace.replace('CString strBuf; // text of window\n','').replace('unsigned int iFlags = App.m_nParenMatchFlags;\n','')
+start=brace.index('  // find the selection range')
+end=brace.index('  pStartBuf =',start)
+brace=brace[:start]+'  nEndChar=last;\n  nLength=strBuf.GetLength();\n\n'+brace[end:]
+brace=re.sub(r'::MessageBeep \(MB_ICONEXCLAMATION\);\s*return;', 'return false;', brace)
+# At either end of the string, keep the original scan within valid addresses.
+brace=brace.replace('''           }    // end of skipping quotes
+         }  // end of having a quote''','''           }    // end of skipping quotes
+         if (!*p) break;
+         }  // end of having a quote''',1)
+brace=brace.replace('for (p--; p >= pStartBuf; p--)','for (; p > pStartBuf;)')
+brace=brace.replace('    bBackwards = true;','    bBackwards = true;\n    bool found=false;')
+brace=brace.replace('       int iEscapeCount = 0;\n       c = *p;', '       --p;\n       int iEscapeCount = 0;\n       c = *p;')
+brace=brace.replace('           p += iEscapeCount;\n           break;', '           p += iEscapeCount;\n           found=true;\n           break;')
+brace=brace.replace('           {  // quote skipper\n           // if escaped',
+    '           {  // quote skipper\n           --p;\n           // if escaped')
+brace=brace.replace('if (p < pStartBuf)','if (!found)')
+brace=brace.replace('ctlEdit.SetSel(nStartChar, nEndChar);','first=nStartChar;\n  last=nEndChar;\n  return true;')
+(out/'find_matching_brace.inc').write_text(brace)
+
+# The option schema, field declarations, defaults and value rules come from upstream.
 options=between('scriptingoptions.cpp','#define O(arg)','long CMUSHclientDoc::GetOptionIndex')
 def uncomment(s): return re.sub(r'/\*.*?\*/|//[^\n]*','',s,flags=re.S)
 field_names=list(dict.fromkeys(re.findall(r'\b[OA]\((m_\w+)\)',uncomment(options))))
