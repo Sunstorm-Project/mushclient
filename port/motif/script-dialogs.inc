@@ -42,6 +42,101 @@ std::optional<string> scriptInputBox(const mushworld::ScriptInputBox &options) {
     return result;
 }
 
+std::optional<mushworld::ScriptFontChoice> scriptFontPicker(const string &preferred,int size,long colour) {
+    Widget dialog=mapDialog(shell,"scriptFont","Choose Font");
+    Widget box=XtVaCreateManagedWidget("fields",xmRowColumnWidgetClass,dialog,NULL);
+    auto families=availableFontFamilies();
+    string initial=preferred;
+    const int points=std::clamp(size,1,32767);
+    if(resolveScriptFont(initial,points,400,false).empty())initial="fixed";
+    families.insert(initial);
+
+    Widget list=XmCreateScrolledList(box,const_cast<char*>("fontFamilies"),nullptr,0);
+    XtVaSetValues(list,XmNvisibleItemCount,7,XmNselectionPolicy,XmBROWSE_SELECT,NULL);
+    int position=0;
+    for(const auto &family:families){
+        XmString item=label(family);
+        XmListAddItemUnselected(list,item,0);
+        XmStringFree(item);
+        ++position;
+        if(family==initial){
+            XmListSelectPos(list,position,False);
+            XmListSetPos(list,position);
+        }
+    }
+    XtManageChild(list);
+    Widget name=mapField(box,"fontFamily","Font family",initial);
+    Widget pointSize=mapField(box,"pointSize","Point size",std::to_string(points));
+    Widget fontColour=mapField(box,"fontColour","Text colour",formatRgb(colour));
+    Widget effects=XtVaCreateManagedWidget("effects",xmRowColumnWidgetClass,box,
+        XmNorientation,XmHORIZONTAL,NULL);
+    Widget bold=mapToggle(effects,"bold","Bold",false);
+    Widget italic=mapToggle(effects,"italic","Italic",false);
+    Widget underline=mapToggle(effects,"underline","Underline",false);
+    Widget strikeout=mapToggle(effects,"strikeout","Strikeout",false);
+    Widget sample=XtVaCreateManagedWidget("sample",xmLabelWidgetClass,box,NULL);
+    setLabel(sample,"Aa Bb Cc 0123456789");
+    XtAddCallback(list,XmNbrowseSelectionCallback,[](Widget,XtPointer data,XtPointer info){
+        char *family=nullptr;
+        auto item=static_cast<XmListCallbackStruct*>(info)->item;
+        if(XmStringGetLtoR(item,XmFONTLIST_DEFAULT_TAG,&family)){
+            setText(static_cast<Widget>(data),family);
+            XtFree(family);
+        }
+    },name);
+
+    const auto readChoice=[&]() -> std::optional<mushworld::ScriptFontChoice> {
+        auto sizeText=mapValue(pointSize).str();
+        char *end=nullptr;
+        const long selectedSize=strtol(sizeText.c_str(),&end,10);
+        COLORREF selectedColour;
+        if(end==sizeText.c_str() || *end || selectedSize<1 || selectedSize>32767 ||
+           !parsePickerColour(mapValue(fontColour),selectedColour))return {};
+        mushworld::ScriptFontChoice choice;
+        choice.name=mapValue(name).str();
+        choice.size=selectedSize;
+        choice.colour=selectedColour;
+        choice.bold=XmToggleButtonGetState(bold);
+        choice.italic=XmToggleButtonGetState(italic);
+        choice.underline=XmToggleButtonGetState(underline);
+        choice.strikeout=XmToggleButtonGetState(strikeout);
+        choice.style=choice.bold?(choice.italic?"Bold Italic":"Bold"):(choice.italic?"Italic":"Regular");
+        return choice;
+    };
+    XFontSet preview=nullptr;
+    const auto showPreview=[&]() -> std::optional<mushworld::ScriptFontChoice> {
+        auto choice=readChoice();
+        if(!choice){
+            setLabel(sample,"Enter a valid point size and text colour.");
+            return {};
+        }
+        const string font=resolveScriptFont(choice->name,choice->size,choice->bold?700:400,choice->italic);
+        XFontSet selected=font.empty()?nullptr:loadFont(font.c_str());
+        if(!selected){
+            setLabel(sample,"This font is unavailable.");
+            return {};
+        }
+        applyFontSet(sample,selected);
+        XtVaSetValues(sample,XmNforeground,outputColours->pixel(choice->colour),NULL);
+        setLabel(sample,"Aa Bb Cc 0123456789");
+        if(preview)XFreeFontSet(display,preview);
+        preview=selected;
+        return choice;
+    };
+    mapButton(box,"preview","Preview",[&]{showPreview();});
+    styleDialog(dialog,"Choose Font");
+    showPreview();
+    std::optional<mushworld::ScriptFontChoice> result;
+    while(dialogAccepted(dialog,list,XtIMXEvent)){
+        result=showPreview();
+        if(result)break;
+    }
+    XtUnmanageChild(dialog);
+    XtDestroyWidget(dialog);
+    if(preview)XFreeFontSet(display,preview);
+    return result;
+}
+
 int scriptListBox(const string &message,const string &title,const vector<string> &labels,int initial) {
     Widget dialog=XmCreateSelectionDialog(shell,const_cast<char*>("scriptList"),nullptr,0);
     Widget list=XmSelectionBoxGetChild(dialog,XmDIALOG_LIST);

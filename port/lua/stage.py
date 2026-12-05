@@ -444,6 +444,26 @@ bindings = [
       else lua_pushnil(L);
       return 1;
     }""",
+    r"""static int fontpicker(lua_State *L){
+      const char *name=luaL_optstring(L,1,"");
+      const int size=luaL_optint(L,2,10);
+      const long colour=luaL_optlong(L,3,0);
+      auto *world=doc(L);
+      if(!world->onScriptFontPicker){lua_pushnil(L);return 1;}
+      const auto picked=world->onScriptFontPicker(name,size,colour);
+      if(!picked){lua_pushnil(L);return 1;}
+      lua_newtable(L);
+      MakeTableItem(L,"name",CString(picked->name.c_str()));
+      MakeTableItem(L,"style",CString(picked->style.c_str()));
+      MakeTableItem(L,"size",picked->size);
+      MakeTableItem(L,"colour",picked->colour);
+      MakeTableItem(L,"bold",picked->bold);
+      MakeTableItem(L,"italic",picked->italic);
+      MakeTableItem(L,"underline",picked->underline);
+      MakeTableItem(L,"strikeout",picked->strikeout);
+      MakeTableItem(L,"charset",0.0);
+      return 1;
+    }""",
     r"""static int timer(lua_State *L){
       mushregexp::LARGE_INTEGER counter;
       mushregexp::QueryPerformanceCounter(&counter);
@@ -473,7 +493,7 @@ register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclien
 register += r"""
   static const luaL_Reg desktopUtilities[]={
     {"getfontfamilies",getfontfamilies},{"timer",timer},
-    {"inputbox",inputbox},{"msgbox",msgbox},{"listbox",listbox},{nullptr,nullptr}
+    {"inputbox",inputbox},{"msgbox",msgbox},{"listbox",listbox},{"fontpicker",fontpicker},{nullptr,nullptr}
   };
   luaL_register(L,"utils",desktopUtilities);
   lua_pop(L,1);

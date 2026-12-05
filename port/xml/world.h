@@ -168,6 +168,13 @@ extern const string ON_PLUGIN_COMMAND;
 CString FixUpGerman(CString);
 CString StripAnsi(CString);
 void LoadMapDirections();
+struct ScriptFontChoice {
+    string name, style;
+    int size=0;
+    long colour=0;
+    bool bold=false, italic=false, underline=false, strikeout=false;
+};
+
 struct ScriptInputBox {
     string message, title, initial, font, ok, cancel;
     int fontSize=9, width=0, height=0, promptWidth=0, promptHeight=0;
@@ -252,6 +259,7 @@ public:
     NativeStringVariant GetInfo(long);
     long ChangeDir(LPCTSTR path);
     std::function<std::set<string>()> onFontFamilies;
+    std::function<std::optional<ScriptFontChoice>(const string &,int,long)> onScriptFontPicker;
     std::function<std::optional<string>(const ScriptInputBox &)> onScriptInputBox;
     std::function<int(const string &,const string &,const vector<string> &,int)> onScriptListBox;
     std::function<string(const string &,const string &,const vector<string> &,char,int)> onScriptMessageBox;

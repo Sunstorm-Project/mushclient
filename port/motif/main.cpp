@@ -1535,6 +1535,9 @@ public:
     }
     void bindGraphics(mushworld::WorldOptions &d){
         d.onFontFamilies=[this]{return availableFontFamilies();};
+        d.onScriptFontPicker=[this](const string &name,int size,long colour){
+            return scriptFontPicker(name,size,colour);
+        };
         d.onScriptInputBox=[this](const mushworld::ScriptInputBox &box){return scriptInputBox(box);};
         d.onScriptListBox=[this](const string &message,const string &title,const vector<string> &labels,int initial){
             return scriptListBox(message,title,labels,initial);
