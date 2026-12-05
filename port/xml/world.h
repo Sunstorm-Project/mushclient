@@ -365,6 +365,13 @@ public:
     BOOL NotepadSaveMethod(LPCTSTR title, short method) {
         return method >= 0 && method <= 2 && onNotepadSaveMethod && onNotepadSaveMethod(title, method);
     }
+    static constexpr COLORREF keepNotepadColour=~COLORREF(0);
+    std::function<bool(const CString &, COLORREF, COLORREF)> onNotepadColour;
+    long NotepadColour(LPCTSTR title, LPCTSTR foreground, LPCTSTR background) {
+        COLORREF text=keepNotepadColour, paper=keepNotepadColour;
+        return onNotepadColour && !::SetColour(foreground, text) && !::SetColour(background, paper)
+            && onNotepadColour(title, text, paper);
+    }
     BOOL SendToNotepad(LPCTSTR,LPCTSTR);
     BOOL AppendToNotepad(LPCTSTR,LPCTSTR);
     BOOL ReplaceNotepad(LPCTSTR,LPCTSTR);

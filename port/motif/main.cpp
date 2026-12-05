@@ -213,6 +213,9 @@ struct Notepad {
     unsigned long worldInstance;
     string path;
     bool modified=false;
+    bool placed=false;
+    std::optional<mushworld::WorldOptions::NotepadPosition> pendingGeometry;
+    std::unique_ptr<OutputColours> colours;
     enum class SaveMethod { defaultPolicy, promptIfModified, discard } saveMethod=SaveMethod::defaultPolicy;
 };
 class Client {
@@ -1073,11 +1076,24 @@ public:
         d.onMoveNotepad=[this](const CString &title, const mushworld::WorldOptions::NotepadPosition &position){
             auto *pad=findNotepad(title.str());
             if(!pad)return false;
-            XtVaSetValues(pad->shell,
-                XmNx,static_cast<Position>(std::max(-32768L,std::min(32767L,position.left))),
-                XmNy,static_cast<Position>(std::max(-32768L,std::min(32767L,position.top))),
-                XmNwidth,static_cast<Dimension>(std::max(1L,std::min(65535L,position.width))),
-                XmNheight,static_cast<Dimension>(std::max(1L,std::min(65535L,position.height))),NULL);
+            if(pad->placed)applyNotepadGeometry(*pad,position);
+            else pad->pendingGeometry=position;
+            return true;
+        };
+        d.onNotepadColour=[this](const CString &title, COLORREF foreground, COLORREF background){
+            auto *pad=findNotepad(title.str());
+            if(!pad)return false;
+            if(!pad->colours){
+                XWindowAttributes attributes{};
+                if(!XGetWindowAttributes(display,XtWindow(pad->editor),&attributes))return false;
+                pad->colours.reset(new OutputColours(display,attributes));
+            }
+            const auto keep=mushworld::WorldOptions::keepNotepadColour;
+            Pixel text,paper;
+            XtVaGetValues(pad->editor,XmNforeground,&text,XmNbackground,&paper,NULL);
+            if(foreground!=keep)text=pad->colours->pixel(foreground);
+            if(background!=keep)paper=pad->colours->pixel(background);
+            XtVaSetValues(pad->editor,XmNforeground,text,XmNbackground,paper,NULL);
             return true;
         };
         d.onNotepadSaveMethod=[this](const CString &title, short method){

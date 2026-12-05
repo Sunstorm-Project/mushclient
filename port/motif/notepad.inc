@@ -76,6 +76,14 @@ bool closeNotepad(Notepad &pad,bool query){
     return true;
 }
 
+static void applyNotepadGeometry(Notepad &pad,const mushworld::WorldOptions::NotepadPosition &position){
+    XtVaSetValues(pad.shell,
+        XmNx,static_cast<Position>(std::max(-32768L,std::min(32767L,position.left))),
+        XmNy,static_cast<Position>(std::max(-32768L,std::min(32767L,position.top))),
+        XmNwidth,static_cast<Dimension>(std::max(1L,std::min(65535L,position.width))),
+        XmNheight,static_cast<Dimension>(std::max(1L,std::min(65535L,position.height))),NULL);
+}
+
 void note(const string &title,const string &text,bool replace,bool fresh,bool related=true,bool activate=false){
     const auto instance=related?notepadWorldInstance:0;
     Notepad *pad=!fresh && related?findNotepad(title):nullptr;
@@ -134,6 +142,16 @@ void note(const string &title,const string &text,bool replace,bool fresh,bool re
         XmAddWMProtocolCallback(window,close,[](Widget,XtPointer data,XtPointer){
             auto *pad=static_cast<Notepad*>(data);
             pad->app->closeNotepad(*pad,true);
+        },pad);
+        // CDE can replace geometry requests made before its initial placement.
+        XtAddEventHandler(window,StructureNotifyMask,False,[](Widget,XtPointer data,XEvent *event,Boolean *){
+            if(event->type!=MapNotify)return;
+            auto &pad=*static_cast<Notepad*>(data);
+            pad.placed=true;
+            if(pad.pendingGeometry){
+                applyNotepadGeometry(pad,*pad.pendingGeometry);
+                pad.pendingGeometry.reset();
+            }
         },pad);
         XtPopup(window,XtGrabNone);
     }
