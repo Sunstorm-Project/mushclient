@@ -739,6 +739,7 @@ void commandSettings(){
         {"always_record_command_history","Always record command history",typing,nullptr},
         {"arrows_change_history","Arrow keys browse command history",typing,nullptr},
         {"arrow_keys_wrap","Wrap command history navigation",typing,nullptr},
+        {"wrap_input","Use output wrap column for input",typing,nullptr},
         {"lower_case_tab_completion","Lowercase tab completions",typing,nullptr},
         {"tab_completion_space","Add a space after tab completion",typing,nullptr},
     };
