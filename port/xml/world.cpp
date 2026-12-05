@@ -39,7 +39,7 @@ NativeStringVariant WorldOptions::GetHostAddress(LPCTSTR name){
 CString WorldOptions::GetHostName(LPCTSTR ip){
     in_addr address{};
     address.s_addr=inet_addr(ip);
-    if(address.s_addr==INADDR_NONE)return {};
+    if(address.s_addr==static_cast<decltype(address.s_addr)>(-1))return {};
     const hostent *host=gethostbyaddr(reinterpret_cast<const char*>(&address),sizeof address,AF_INET);
     return host?CString(host->h_name):CString();
 }
