@@ -243,6 +243,7 @@ public:
     void Simulate(LPCTSTR);
     NativeStringVariant GetInfo(long);
     long ChangeDir(LPCTSTR path);
+    std::function<std::set<string>()> onFontFamilies;
     std::function<void()> onFlashIcon,onResetStatusTime;
     void FlashIcon(){if(onFlashIcon)onFlashIcon();}
     void ResetStatusTime(){if(onResetStatusTime)onResetStatusTime();}

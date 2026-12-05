@@ -492,6 +492,22 @@ public:
             font=nullptr;
         }
     }
+    std::set<string> availableFontFamilies() const{
+        std::set<string> families;
+        int count=0;
+        // XLFD lists the foundry first and the family second.
+        char **fonts=XListFonts(display,"-*-*-*-*-*-*-*-*-*-*-*-*-*-*",8192,&count);
+        for(int i=0;i<count;++i){
+            const string name=fonts[i];
+            const auto foundryEnd=name.find('-',1);
+            if(foundryEnd==string::npos)continue;
+            const auto familyEnd=name.find('-',foundryEnd+1);
+            if(familyEnd!=string::npos && familyEnd>foundryEnd+1)
+                families.insert(name.substr(foundryEnd+1,familyEnd-foundryEnd-1));
+        }
+        if(fonts)XFreeFontNames(fonts);
+        return families;
+    }
     bool installedFont(const string &name) const{
         if(name.empty() || name.find(',')!=string::npos)return false;
         int count=0;
@@ -1518,6 +1534,7 @@ public:
         },this);
     }
     void bindGraphics(mushworld::WorldOptions &d){
+        d.onFontFamilies=[this]{return availableFontFamilies();};
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
         bindSpellCheck(d);
         d.onProgressDialog=[this](LPCTSTR title){

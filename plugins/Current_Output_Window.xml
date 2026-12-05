@@ -196,7 +196,7 @@ movewindow.add_drag_handler (win, 0, 0, 0, font_height)
 
 fonts = utils.getfontfamilies ()
 
-if not fonts.Dina then
+if not fonts.Dina and AddFont then
   AddFont (GetInfo (66) .. "\\Dina.fon")
 end -- if Dina not installed
       

@@ -314,6 +314,18 @@ bindings = [
       return 1;
     }""",
     span('scripting/lua_methods.cpp', 'static int l_print (', 'int world2string ('),
+    r"""static int getfontfamilies(lua_State *L){
+      auto *world=doc(L);
+      lua_newtable(L);
+      if(world->onFontFamilies){
+        for(const auto &family:world->onFontFamilies()){
+          lua_pushlstring(L,family.data(),family.size());
+          lua_pushboolean(L,1);
+          lua_rawset(L,-3);
+        }
+      }
+      return 1;
+    }""",
     'static const luaL_Reg worldlib[] = {\n' + '\n'.join(entries) + '\n{"QueueMspDownload",L_QueueMspDownload},\n{NULL,NULL}};',
     span('scripting/lua_methods.cpp', 'int world2string (', 'static flags_pair miniwindow_flags []'),
     error_description.replace('BSTR CMUSHclientDoc::','CString CMUSHclientDoc::').replace('.AllocSysString()',''),
@@ -322,7 +334,15 @@ register = span('scripting/lua_methods.cpp', 'int RegisterLuaRoutines (lua_State
 register = register.replace('RegisterLuaRoutines', 'RegisterNativeLuaRoutines')
 register += span('scripting/lua_methods.cpp', '  // our print function', '  // see manual, 28.2')
 register += span('scripting/lua_methods.cpp', '  luaL_newmetatable (L, mushclient_typename)', '  // add xml reader to utils lib')
-register += '\n  return 0;\n}\n'
+register += r"""
+  static const luaL_Reg desktopUtilities[]={
+    {"getfontfamilies",getfontfamilies},{nullptr,nullptr}
+  };
+  luaL_register(L,"utils",desktopUtilities);
+  lua_pop(L,1);
+  return 0;
+}
+"""
 # Reuse the original COLORREF/HSL transform and world palette accessors.
 palette=span('Utilities.cpp','long AdjustColour (long Colour, short Method)','void SetDefaultAnsiColours (')
 adjustments=span('stdafx.h','  ADJUST_COLOUR_NO_OP = 0,','  ADJUST_COLOUR_MORE_COLOUR // 5')
