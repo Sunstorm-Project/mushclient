@@ -1837,7 +1837,8 @@ public:
         using namespace mushworld;
         if(!world || !running)return eWorldClosed;
         const bool nativeOpen=world->m_iConnectPhase!=eConnectNotConnected &&
-                              world->m_iConnectPhase!=eConnectDisconnecting;
+            (world->m_iConnectPhase!=eConnectDisconnecting ||
+             scriptConnection==ScriptConnection::disconnect || scriptConnection==ScriptConnection::reconnect);
         const bool requestedOpen=scriptConnection==ScriptConnection::connect ||
             scriptConnection==ScriptConnection::reconnect ||
             (scriptConnection==ScriptConnection::none && nativeOpen);
@@ -1848,6 +1849,7 @@ public:
         }else if(nativeOpen){
             scriptConnection=ScriptConnection::disconnect;
             world->m_bDisconnectOK=true;
+            world->m_iConnectPhase=eConnectDisconnecting;
         }else{
             cancelScriptConnection();
             return eOK;
@@ -1873,7 +1875,7 @@ public:
         proxyConnectRequest.clear();proxyResponse.clear();proxyAuth.clear();
         for(auto &download:mediaDownloads)download.cancel();
         if(connectedAt){connectionDuration+=activitySeconds()-connectedAt;connectedAt=0;}
-        tls.reset();tlsContext.reset();tlsHost.clear();tlsRetry=TlsRetry::none;tlsWriteLength=0;bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
+        tls.reset();tlsContext.reset();tlsHost.clear();tlsRetry=TlsRetry::none;tlsWriteLength=0;bool wasConnected=world&&(world->m_iConnectPhase==mushworld::eConnectConnectedToMud || (world->m_iConnectPhase==mushworld::eConnectDisconnecting && world->m_pSocket));++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
         if(status){setLabel(fields[0],"Ready");if(had&&world&&world->m_bShowConnectDisconnect)append("--- disconnected ---");refreshMenus();}if(wasConnected){refreshPeerToolbarActivity();if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
     void connectTo(const string &endpoint){cancelScriptConnection();auto &d=document();
         d.m_bDisconnectOK=true; // An unsuccessful connection attempt ends the retry.
