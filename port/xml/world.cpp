@@ -142,6 +142,32 @@ void WorldOptions::LoadError(const char *type,const char *message,UINT line) {
     errors.push_back(text.str());if(onWarning)onWarning(text.str());
     ++iErrorCount;
 }
+long WorldOptions::SetBackgroundColour(long colour) {
+    const long previous=m_iBackgroundColour;
+    m_iBackgroundColour=colour;
+    Repaint();
+    return previous;
+}
+
+void WorldOptions::MapColour(long original,long replacement) {
+    m_ColourTranslationMap[original]=replacement;
+}
+
+long WorldOptions::GetMapColour(long colour) {
+    return TranslateOutputColour(colour);
+}
+
+COLORREF WorldOptions::TranslateOutputColour(COLORREF colour) const {
+    const auto mapped=m_ColourTranslationMap.find(colour);
+    return mapped==m_ColourTranslationMap.end()?colour:mapped->second;
+}
+
+COLORREF WorldOptions::OutputBackgroundColour() const {
+    if(static_cast<COLORREF>(m_iBackgroundColour)!=NO_COLOUR)
+        return static_cast<COLORREF>(m_iBackgroundColour);
+    return TranslateOutputColour(m_bCustom16isDefaultColour?m_customback[15]:m_normalcolour[0]);
+}
+
 static_assert(sizeof(long)==4,"Original option storage requires the Solaris/Win32 ILP32 ABI");
 CString MUSHCLIENT_VERSION=VERSION_STRING;
 const char *TranslateTime(const char *format) {return format;}

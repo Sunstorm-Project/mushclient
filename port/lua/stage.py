@@ -115,7 +115,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'WindowWrite','WindowInfo','WindowFontList','WindowFontInfo','WindowFont','WindowText','WindowTextWidth','Repaint',
          'BlendPixel', 'FilterPixel', 'MtSrand', 'MtRand', 'ColourNameToRGB', 'RGBColourToName',
          'ImportXML', 'ExportXML', 'GetEntity', 'SetEntity', 'GetXMLEntity',
-         'SetBackgroundImage', 'SetForegroundImage', 'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
+         'MapColour', 'MapColourList', 'GetMapColour', 'SetBackgroundColour', 'SetBackgroundImage', 'SetForegroundImage', 'GetSoundStatus', 'PlaySound', 'PlaySoundMemory', 'StopSound', 'Sound', 'CloseLog', 'FlushLog', 'IsLogOpen', 'OpenLog', 'WriteLog',
          'GetCommandList', 'GetCommand', 'SetCommand', 'PushCommand', 'PasteCommand',
          'SelectCommand', 'SetCommandSelection', 'SetCommandWindowHeight', 'ShiftTabCompleteItem', 'DeleteCommandHistory', 'SendPush', 'SendSpecial']
 wrappers = []

@@ -174,6 +174,13 @@ public:
     std::shared_ptr<const CMiniWindow::Image> backgroundImage,foregroundImage;
     CString m_strBackgroundImageName,m_strForegroundImageName;
     short m_iBackgroundMode=0,m_iForegroundMode=0;
+    long m_iBackgroundColour=-1;
+    long SetBackgroundColour(long);
+    map<COLORREF,COLORREF> m_ColourTranslationMap;
+    void MapColour(long,long);
+    long GetMapColour(long);
+    COLORREF TranslateOutputColour(COLORREF) const;
+    COLORREF OutputBackgroundColour() const;
     long SetBackgroundImage(LPCTSTR,short);
     long SetForegroundImage(LPCTSTR,short);
     long setOutputImage(LPCTSTR,short,bool);
