@@ -433,6 +433,10 @@ Game > Configure > ANSI Colours and Custom Colours edit the original world
 palettes. Swatches use the output colormap allocator. The world retains
 exact RGB values even if the current display has a limited palette.
 
+Game > Configure > Output edits the original scrollback, wrapping, spacing,
+text style, pause, and Telnet settings. It uses the CDE font sets selected
+by the native shell. The per-world output font picker remains unimplemented.
+
 Lua `Simulate()` uses the same input path. `GetInfo(123)` reports when a
 callback is handling simulated input, including nested calls. The port
 also returns original `GetInfo` values for connected document properties,

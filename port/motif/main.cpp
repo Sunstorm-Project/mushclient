@@ -231,7 +231,7 @@ public:
     bool autoConnect=true;
     bool outputPaused=false;
     bool shellFocused=false;
-    int top=0,previousCount=0,visibleRows=1,lineHeight=16,ascent=12;
+    int top=0,previousCount=0,visibleRows=1,baseLineHeight=16,lineHeight=16,ascent=12;
     XtIntervalId pasteWatch=0;
     std::deque<std::pair<CString,bool>> pasteLines;
     long pasteDelay=0,pasteBatch=1,pasteRemaining=0;
@@ -308,7 +308,7 @@ public:
         italic=loadFont("-dt-interface user-medium-i-normal-s*-*-*-*-*-*-*-*-*");
         boldItalic=loadFont("-dt-interface user-bold-i-normal-s*-*-*-*-*-*-*-*-*");
         if(!normal)normal=loadFont("fixed");if(!bold)bold=loadFont("fixed");
-        if(normal){XFontSetExtents *e=XExtentsOfFontSet(normal);lineHeight=std::max(1,int(e->max_logical_extent.height));ascent=-e->max_logical_extent.y;}
+        if(normal){XFontSetExtents *e=XExtentsOfFontSet(normal);baseLineHeight=lineHeight=std::max(1,int(e->max_logical_extent.height));ascent=-e->max_logical_extent.y;}
         gc=XCreateGC(display,XtWindow(draw),0,NULL);
         resize();refreshMenus();XmProcessTraversal(input,XmTRAVERSE_CURRENT);scheduleTimers();
     }
@@ -553,7 +553,7 @@ public:
                     XSetBackground(display,gc,outputColours->pixel(selected?span.fg:span.bg));
                     XmbDrawImageString(display,window,font,gc,x,y,text.data(),text.size());
                     int width=XmbTextEscapement(font,text.data(),text.size());
-                    if(span.flags&UNDERLINE)XDrawLine(display,window,gc,x,y+1,x+width,y+1);
+                    if((span.flags&UNDERLINE) && (!world || world->m_bShowUnderline))XDrawLine(display,window,gc,x,y+1,x+width,y+1);
                     if(span.flags&STRIKEOUT)XDrawLine(display,window,gc,x,y-ascent/3,x+width,y-ascent/3);
                     x+=width;
                 };
@@ -615,6 +615,18 @@ public:
     void prepareOutput(){auto &d=*world;
         telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bUTF_8=d.m_bUTF_8;
         telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;
+        telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;
+        telnet->m_bDisableCompression=d.m_bDisableCompression;
+        telnet->m_strTerminalIdentification=d.m_strTerminalIdentification;
+        const int capacity=d.m_nWrapColumn*(d.m_bUTF_8?4:1);
+        CLine *current=telnet->m_pCurrentLine;
+        if(current && current->iMemoryAllocated<capacity){
+            auto text=std::make_unique<char[]>(capacity);
+            std::memcpy(text.get(),current->text,current->len);
+            delete[] current->text;
+            current->text=text.release();
+            current->iMemoryAllocated=capacity;
+        }
         telnet->m_bAlternativeInverse=d.m_bAlternativeInverse;telnet->m_bCustom16isDefaultColour=d.m_bCustom16isDefaultColour;
         std::copy(d.m_normalcolour,d.m_normalcolour+8,telnet->m_normalcolour);std::copy(d.m_boldcolour,d.m_boldcolour+8,telnet->m_boldcolour);
         std::copy(d.m_customtext,d.m_customtext+16,telnet->m_customtext);std::copy(d.m_customback,d.m_customback+16,telnet->m_customback);
@@ -811,7 +823,9 @@ public:
     void bindGraphics(mushworld::WorldOptions &d){
         d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
     }
-    void bind(){outputPaused=false;auto &d=*world; bindGraphics(d);
+    void bind(){auto &d=*world;outputPaused=d.m_bStartPaused;bindGraphics(d);
+        lineHeight=baseLineHeight+d.m_iLineSpacing;
+        resize();
         syncActiveView(shell ? XmGetFocusWidget(shell) : nullptr);
         miniPointer=MiniPointer{};linkPointerInside=false;updateHotspotFeedback();
         d.onHotspotAdded=[this](mushworld::CMiniWindow &mw,const char *id){miniPointer.added(*world,mw,id);};
@@ -835,9 +849,23 @@ public:
         d.outputLineCount=[this]{
             return long(lines.size())+(!processingRetainedLine && telnet && telnet->m_pCurrentLine?1:0);
         };
-        d.onOptionChanged=[this,limitOption=d.GetOptionIndex("max_output_lines")](int option,bool alpha){
-            if(alpha)return;
+        d.onOptionChanged=[this,limitOption=d.GetOptionIndex("max_output_lines"),
+                           terminalOption=d.GetAlphaOptionIndex("terminal_identification")](int option,bool alpha){
+            if(alpha){if(option==terminalOption)telnet->m_strTerminalIdentification=world->m_strTerminalIdentification;return;}
             if(option==limitOption){trimOutput();changed();}
+            const auto previousWidth=telnet->m_nWrapColumn;
+            prepareOutput();
+            if(world->m_bNAWS!=telnet->m_bNAWS){
+                telnet->m_bNAWS=world->m_bNAWS;
+                if(fd>=0 && !connecting){
+                    if(telnet->m_bNAWS)telnet->Send_IAC_WILL(TELOPT_NAWS);
+                    else {telnet->m_bNAWS_wanted=false;telnet->Send_IAC_WONT(TELOPT_NAWS);}
+                }
+            }else if(fd>=0 && !connecting && telnet->m_bNAWS_wanted && previousWidth!=world->m_nWrapColumn)
+                telnet->SendWindowSizes(world->m_nWrapColumn);
+            const int height=baseLineHeight+world->m_iLineSpacing;
+            if(lineHeight!=height){lineHeight=height;resize();}
+            else redraw();
             const auto previousMode=telnet->m_iUseMXP;
             telnet->m_iUseMXP=world->m_iUseMXP;
             telnet->m_bUnderlineHyperlinks=world->m_bUnderlineHyperlinks;
@@ -1144,7 +1172,7 @@ public:
     void disconnect(bool manual=false){cancelPaste();proxyStage=ProxyStage::none;
         proxyConnectRequest.clear();proxyResponse.clear();proxyAuth.clear();
         tls.reset();tlsContext.reset();tlsHost.clear();tlsRetry=TlsRetry::none;tlsWriteLength=0;bool wasConnected=world&&world->m_iConnectPhase==mushworld::eConnectConnectedToMud;++generation;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}if(readWatch){XtRemoveInput(readWatch);readWatch=0;}if(writeWatch){XtRemoveInput(writeWatch);writeWatch=0;}bool had=fd>=0;if(fd>=0)::close(fd);fd=-1;connecting=false;output.clear();outputOffset=0;if(world){world->m_pSocket=nullptr;world->m_iConnectPhase=mushworld::eConnectNotConnected;if(manual)world->m_bDisconnectOK=true;}
-        if(status){setLabel(fields[0],"Ready");if(had)append("--- disconnected ---");refreshMenus();}if(wasConnected){if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
+        if(status){setLabel(fields[0],"Ready");if(had&&world&&world->m_bShowConnectDisconnect)append("--- disconnected ---");refreshMenus();}if(wasConnected){if(telnet->m_bMXP)telnet->MXP_Off(true);runWorldHandler(world->m_dispidWorldDisconnect,world->m_strWorldDisconnect,"world disconnect","disconnecting from world");world->SendToAllPluginCallbacks("OnPluginDisconnect");}}
     void connectTo(const string &endpoint){auto &d=document();
         d.m_bDisconnectOK=true; // An unsuccessful connection attempt ends the retry.
         size_t colon=endpoint.rfind(':');string host=endpoint.substr(0,colon),port=colon==string::npos?"23":endpoint.substr(colon+1);char *end=nullptr;long number=strtol(port.c_str(),&end,10);
@@ -1320,7 +1348,7 @@ public:
     bool atWorldAddress() const{
         return address==world->m_server.str()+":"+std::to_string(world->m_port);
     }
-    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();append("--- connected ---");
+    void connected(){if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();if(world->m_bShowConnectDisconnect)append("--- connected ---");
         auto epoch=generation;
         if(atWorldAddress()){
             CString password=world->m_password;
@@ -1335,6 +1363,7 @@ public:
             world->SendWorldLogin(password);
             if(epoch!=generation)return;
         }
+        if(telnet->m_bNAWS)telnet->Send_IAC_WILL(TELOPT_NAWS);
         watchRead();refreshMenus();flush();runWorldHandler(world->m_dispidWorldConnect,world->m_strWorldConnect,"world connect","connecting to world");world->SendToAllPluginCallbacks("OnPluginConnect");}
     void watchWrite(){if(!writeWatch&&fd>=0)writeWatch=XtAppAddInput(context,fd,reinterpret_cast<XtPointer>(XtInputWriteMask),writeReady,this);}
     static void writeReady(XtPointer p,int*,XtInputId*){auto *a=static_cast<Client*>(p);
@@ -1426,7 +1455,7 @@ public:
             case ID_GAME_AUTOSAY:enabled=world&&!world->m_strAutoSayString.IsEmpty();break;
             case ID_FILE_RELOADDEFAULTS:enabled=usesDefaultTriggers()||usesDefaultMacros()||usesDefaultAliases()||usesDefaultTimers();break;case ID_ACTIONS_QUIT:enabled=live;break;
             case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
-            case ID_GAME_CONFIGURE_COLOURS:case ID_GAME_CONFIGURE_CUSTOM_COLOURS:case ID_DEBUG_WORLD_INPUT:case ID_GAME_CONFIGURE_SENDFILE:case ID_GAME_CONFIGURE_PASTETOWORLD:case ID_GAME_CONFIGURE_LOGGING:case ID_GAME_CONFIGURE_SCRIPTING:case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:case ID_GAME_CONFIGURE_NOTES:case ID_GAME_CONFIGURE_MXPPUEBLO:case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
+            case ID_GAME_CONFIGURE_OUTPUT:case ID_GAME_CONFIGURE_COLOURS:case ID_GAME_CONFIGURE_CUSTOM_COLOURS:case ID_DEBUG_WORLD_INPUT:case ID_GAME_CONFIGURE_SENDFILE:case ID_GAME_CONFIGURE_PASTETOWORLD:case ID_GAME_CONFIGURE_LOGGING:case ID_GAME_CONFIGURE_SCRIPTING:case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:case ID_GAME_CONFIGURE_NOTES:case ID_GAME_CONFIGURE_MXPPUEBLO:case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
             case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_GAME_RELOAD_SCRIPT_FILE:enabled=world&&(world->m_ScriptEngine||world->m_bSyntaxErrorOnly);break;
@@ -1442,8 +1471,8 @@ public:
                 if(id==ID_GAME_MAPPER)XmToggleButtonSetState(item,world&&world->m_bMapping,False);if(id==ID_FILE_LOGSESSION)XmToggleButtonSetState(item,world&&world->IsLogOpen(),False);if(id==ID_VIEW_STATUS_BAR)XmToggleButtonSetState(item,status&&XtIsManaged(status),False);if(id==ID_VIEW_FULLSCREENMODE)XmToggleButtonSetState(item,fullscreen,False);if(id==ID_DISPLAY_NOCOMMANDECHO)XmToggleButtonSetState(item,world&&!world->m_display_my_input,False);}}
     }
     XFontSet outputFont(const DisplaySpan &span) const {
-        const bool strong=span.flags&HILITE;
-        if(span.flags&BLINK){
+        const bool strong=(span.flags&HILITE) && (!world || world->m_bShowBold);
+        if((span.flags&BLINK) && (!world || world->m_bShowItalic)){
             XFontSet slanted=strong?boldItalic:italic;
             if(slanted)return slanted;
         }
@@ -1784,7 +1813,7 @@ public:
     void sizeWindow(bool maximize){if(maximize){XGetWindowAttributes(display,XtWindow(shell),&savedGeometry);Window child;XTranslateCoordinates(display,XtWindow(shell),RootWindowOfScreen(XtScreen(shell)),0,0,&savedGeometry.x,&savedGeometry.y,&child);XMoveResizeWindow(display,XtWindow(shell),0,0,WidthOfScreen(XtScreen(shell))-12,HeightOfScreen(XtScreen(shell))-40);}else if(savedGeometry.width>0)XMoveResizeWindow(display,XtWindow(shell),savedGeometry.x,savedGeometry.y,savedGeometry.width,savedGeometry.height);}
     void fullScreen(){struct Hints{unsigned long flags,functions,decorations;long inputMode;unsigned long status;};Atom property=XmInternAtom(display,const_cast<char*>("_MOTIF_WM_HINTS"),False);fullscreen=!fullscreen;Hints hints{};hints.flags=2;hints.decorations=fullscreen?0:1;XChangeProperty(display,XtWindow(shell),property,property,32,PropModeReplace,reinterpret_cast<unsigned char*>(&hints),5);sizeWindow(fullscreen);refreshMenus();}
     void command(int id){using namespace mushmenu;Time time=XtLastTimestampProcessed(display);
-        switch(id){case ID_GAME_CONFIGURE_COLOURS:colourSettings(false);break;case ID_GAME_CONFIGURE_CUSTOM_COLOURS:colourSettings(true);break;case ID_DEBUG_WORLD_INPUT:testTrigger();break;case ID_GAME_CONFIGURE_SENDFILE:transferSettings(true);break;case ID_GAME_CONFIGURE_PASTETOWORLD:transferSettings(false);break;case ID_GAME_CONFIGURE_LOGGING:loggingSettings();break;case ID_GAME_CONFIGURE_SCRIPTING:scriptSettings();break;case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:loginSettings();break;case ID_GAME_CONFIGURE_NOTES:worldNotes();break;case ID_GAME_CONFIGURE_MXPPUEBLO:mxpSettings();break;case ID_GAME_CONFIGURE_TRIGGERS:triggerSettings();break;case ID_GAME_CONFIGURE_TIMERS:timerSettings();break;case ID_GAME_CONFIGURE_ALIASES:aliasSettings();break;case ID_GAME_CONFIGURE_VARIABLES:variableSettings();break;case ID_FILE_RELOADDEFAULTS:if(usesDefaultTriggers())loadItemSet(shell,XML_TRIGGERS,defaultTriggersFile,true,true);if(usesDefaultTimers())loadItemSet(shell,XML_TIMERS,defaultTimersFile,true,true);if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,true);if(usesDefaultMacros()&&loadMacroSet(shell,defaultMacrosFile))world->SetModifiedFlag();break;case ID_GAME_CONFIGURE_MACROS:macroSettings();break;case ID_GAME_CONFIGURE_AUTOSAY:autoSaySettings();break;case ID_GAME_CONFIGURE_KEYPAD:keypadSettings();break;case ID_FILE_NEW:worldSettings(true,false);break;case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:worldSettings(false,false);break;case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows){windows->exit();break;}requestWorldClose([this]{running=false;});break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
+        switch(id){case ID_GAME_CONFIGURE_OUTPUT:outputSettings();break;case ID_GAME_CONFIGURE_COLOURS:colourSettings(false);break;case ID_GAME_CONFIGURE_CUSTOM_COLOURS:colourSettings(true);break;case ID_DEBUG_WORLD_INPUT:testTrigger();break;case ID_GAME_CONFIGURE_SENDFILE:transferSettings(true);break;case ID_GAME_CONFIGURE_PASTETOWORLD:transferSettings(false);break;case ID_GAME_CONFIGURE_LOGGING:loggingSettings();break;case ID_GAME_CONFIGURE_SCRIPTING:scriptSettings();break;case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:loginSettings();break;case ID_GAME_CONFIGURE_NOTES:worldNotes();break;case ID_GAME_CONFIGURE_MXPPUEBLO:mxpSettings();break;case ID_GAME_CONFIGURE_TRIGGERS:triggerSettings();break;case ID_GAME_CONFIGURE_TIMERS:timerSettings();break;case ID_GAME_CONFIGURE_ALIASES:aliasSettings();break;case ID_GAME_CONFIGURE_VARIABLES:variableSettings();break;case ID_FILE_RELOADDEFAULTS:if(usesDefaultTriggers())loadItemSet(shell,XML_TRIGGERS,defaultTriggersFile,true,true);if(usesDefaultTimers())loadItemSet(shell,XML_TIMERS,defaultTimersFile,true,true);if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,true);if(usesDefaultMacros()&&loadMacroSet(shell,defaultMacrosFile))world->SetModifiedFlag();break;case ID_GAME_CONFIGURE_MACROS:macroSettings();break;case ID_GAME_CONFIGURE_AUTOSAY:autoSaySettings();break;case ID_GAME_CONFIGURE_KEYPAD:keypadSettings();break;case ID_FILE_NEW:worldSettings(true,false);break;case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:worldSettings(false,false);break;case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows){windows->exit();break;}requestWorldClose([this]{running=false;});break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
         case ID_FILE_CLOSE:requestWorldClose([this]{if(windows&&windows->clients.size()>1){running=false;return;}closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;world.reset();lastTestInput.clear();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();XtVaSetValues(shell,XtNtitle,"MUSHclient",NULL);refreshMenus();});break;
         case ID_CONNECTION_AUTOCONNECT:setConnectionPreference("AutoConnectWorlds",autoConnect);break;
         case ID_CONNECTION_RECONNECTONDISCONNECT:setConnectionPreference("ReconnectOnLinkFailure",App.m_bReconnectOnLinkFailure);break;

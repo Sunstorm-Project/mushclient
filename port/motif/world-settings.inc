@@ -498,3 +498,71 @@ void colourSettings(bool custom){
     }
     XtDestroyWidget(dialog);
 }
+
+void outputSettings(){
+    if(!world)return;
+    auto &doc=*world;
+    Widget dialog=mapDialog(shell,"outputSettings","World Output");
+    Widget columns=XtVaCreateManagedWidget("outputPage",xmRowColumnWidgetClass,dialog,
+        XmNorientation,XmHORIZONTAL,XmNspacing,16,NULL);
+    Widget layout=XtVaCreateManagedWidget("layout",xmRowColumnWidgetClass,columns,NULL);
+    Widget protocol=XtVaCreateManagedWidget("protocol",xmRowColumnWidgetClass,columns,NULL);
+    struct Number { const char *key; const char *label; long min,max; Widget field; };
+    Number numbers[]={
+        {"max_output_lines","Scrollback lines",200,500000,nullptr},
+        {"wrap_column","Wrap column",20,MAX_LINE_WIDTH,nullptr},
+        {"line_spacing","Extra line spacing (pixels)",0,100,nullptr},
+    };
+    for(auto &number:numbers){
+        number.field=mapField(layout,number.key,number.label,std::to_string(doc.GetOption(number.key)));
+        XtVaSetValues(number.field,XmNcolumns,12,NULL);
+    }
+    Widget terminal=mapField(protocol,"terminal_identification","Terminal identification",
+        doc.m_strTerminalIdentification.str());
+    XtVaSetValues(terminal,XmNcolumns,20,XmNmaxLength,20,NULL);
+    struct Toggle { const char *key; const char *label; Widget parent,field; };
+    Toggle toggles[]={
+        {"wrap","Wrap output",layout,nullptr},
+        {"indent_paras","Indent wrapped paragraphs",layout,nullptr},
+        {"start_paused","Start with output paused",layout,nullptr},
+        {"unpause_on_send","Unpause when sending",layout,nullptr},
+        {"enable_beeps","Enable beeps",layout,nullptr},
+        {"show_bold","Draw bold text",layout,nullptr},
+        {"show_italic","Draw italic text",layout,nullptr},
+        {"show_underline","Draw underlined text",layout,nullptr},
+        {"show_connect_disconnect","Show connection and disconnection messages",layout,nullptr},
+        {"utf_8","UTF-8 output",protocol,nullptr},
+        {"naws","Negotiate window size (NAWS)",protocol,nullptr},
+        {"convert_ga_to_newline","Treat Telnet Go Ahead as a newline",protocol,nullptr},
+        {"disable_compression","Disable compression on negotiation",protocol,nullptr},
+    };
+    for(auto &toggle:toggles)
+        toggle.field=mapToggle(toggle.parent,toggle.key,toggle.label,doc.GetOption(toggle.key)!=0);
+
+    styleDialog(dialog,"World Output");
+    while(dialogAccepted(dialog)){
+        long values[sizeof numbers/sizeof numbers[0]];
+        bool valid=true;
+        for(size_t i=0;i<sizeof numbers/sizeof numbers[0];++i){
+            const auto &number=numbers[i];
+            const string input=getText(number.field);
+            char *end=nullptr;
+            values[i]=strtol(input.c_str(),&end,10);
+            if(end==input.c_str() || *end || values[i]<number.min || values[i]>number.max){
+                message(dialog,(string(number.label)+" must be between "+std::to_string(number.min)+
+                    " and "+std::to_string(number.max)+".").c_str());
+                valid=false;
+                break;
+            }
+        }
+        if(!valid)continue;
+        for(size_t i=0;i<sizeof numbers/sizeof numbers[0];++i)
+            doc.SetOption(numbers[i].key,values[i]);
+        for(const auto &toggle:toggles)
+            doc.SetOption(toggle.key,XmToggleButtonGetState(toggle.field));
+        doc.SetAlphaOption("terminal_identification",mapValue(terminal));
+        break;
+    }
+    XtDestroyWidget(dialog);
+    refreshMenus();
+}

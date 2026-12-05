@@ -153,15 +153,20 @@ void CMUSHclientDoc::SendWindowSizes(const int iNewWidth) {
     // a sensible default so the server gets a complete frame. Real impl
     // when the doc gets a real OutputView is iNewHeight from there.
     const int height = 24;
-    unsigned char frame[9] = {
-        IAC, SB, TELOPT_NAWS,
-        static_cast<unsigned char>((iNewWidth >> 8) & 0xFF),
-        static_cast<unsigned char>(iNewWidth        & 0xFF),
-        static_cast<unsigned char>((height   >> 8)  & 0xFF),
-        static_cast<unsigned char>(height           & 0xFF),
-        IAC, SE,
+    const unsigned char payload[]={
+        static_cast<unsigned char>((iNewWidth>>8)&0xff),
+        static_cast<unsigned char>(iNewWidth&0xff),
+        static_cast<unsigned char>((height>>8)&0xff),
+        static_cast<unsigned char>(height&0xff),
     };
-    SendPacket(frame, sizeof frame);
+    std::string frame={char(IAC),char(SB),char(TELOPT_NAWS)};
+    for(unsigned char byte:payload){
+        frame+=char(byte);
+        if(byte==IAC)frame+=char(IAC);
+    }
+    frame+=char(IAC);
+    frame+=char(SE);
+    SendPacket(frame.data(),frame.size());
 }
 
 // ───────────────────────────────────────────────────────────────────────
