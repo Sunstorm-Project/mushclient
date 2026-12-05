@@ -1339,6 +1339,7 @@ public:
     #include "save-world.inc"
     #include "print-output.inc"
     #include "copy-html.inc"
+    #include "text-attributes.inc"
     #include "plugins.inc"
     void openDialog(){Widget dialog=XmCreateFileSelectionDialog(shell,const_cast<char*>("openWorld"),NULL,0);XmString pattern=label("*.mcl");XtVaSetValues(dialog,XmNpattern,pattern,NULL);XmStringFree(pattern);XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
         XtAddCallback(dialog,XmNokCallback,[](Widget w,XtPointer p,XtPointer data){char *name=nullptr;auto *c=static_cast<XmFileSelectionBoxCallbackStruct*>(data);if(XmStringGetLtoR(c->value,XmFONTLIST_DEFAULT_TAG,&name)){string path=name;XtFree(name);auto *client=static_cast<Client*>(p);XtDestroyWidget(w);if(client->windows)client->windows->openWorld(*client,path);else client->open(path);}},this);
@@ -1797,7 +1798,7 @@ public:
                 enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_WINDOW_CASCADE:case ID_WINDOW_TILE_HORZ:case ID_WINDOW_TILE_VERT:
                 enabled=windows&&windows->canArrange();break;
-            case ID_DISPLAY_GOTOURL:case ID_DISPLAY_SENDMAILTO:
+            case ID_DISPLAY_GOTOURL:case ID_DISPLAY_SENDMAILTO:case ID_DISPLAY_TEXTATTRIBUTES:
                 enabled=selectedOutputRange().has_value();break;
             case ID_HELP_TIPOFTHEDAY:case ID_GAME_FUNCTIONSLIST:case ID_VIEW_INFOBAR:enabled=true;break;
             case ID_GAME_CONFIGURE_INFO:enabled=bool(world);break;
@@ -2274,6 +2275,7 @@ public:
         case ID_DISPLAY_MULTILINETRIGGER:multiLineTrigger();break;
         case ID_DISPLAY_GOTOLINE:goToLine();break;
         case ID_DISPLAY_GOTOURL:case ID_DISPLAY_SENDMAILTO:openSelectedAddress(id==ID_DISPLAY_SENDMAILTO);break;
+        case ID_DISPLAY_TEXTATTRIBUTES:showTextAttributes();break;
         case ID_DISPLAY_RECALLTEXT:recallOutput();break;
         case ID_DISPLAY_FIND:findOutput();break;case ID_DISPLAY_FINDAGAIN:findOutputAgain();break;
         case ID_DISPLAY_BOOKMARKSELECTION:toggleBookmark();break;case ID_DISPLAY_GOTOBOOKMARK:gotoBookmark();break;
