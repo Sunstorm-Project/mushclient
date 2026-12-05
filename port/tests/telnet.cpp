@@ -124,11 +124,35 @@ static void testMxpLinks(){
     if(actions!=std::vector<unsigned>{ACTION_SEND,ACTION_NONE,ACTION_PROMPT,ACTION_HYPERLINK})
         throw std::runtime_error("MXP action boundaries");
 }
+static void testMxpImageLinks(){
+    const std::string url="https://example.invalid/atlas.png";
+    const std::string wire="before\x1b[6z<image url='https://example.invalid/' fname='atlas.png'>after\r\n";
+    for(size_t split=0;split<=wire.size();++split){
+        CMUSHclientDoc doc;doc.EnableDisplay();doc.MXP_On();
+        std::vector<std::unique_ptr<CLine>> lines;
+        doc.onDisplayLine=[&](std::unique_ptr<CLine> line){lines.push_back(std::move(line));};
+        doc.Receive(wire.data(),split);doc.Receive(wire.data()+split,wire.size()-split);
+        if(lines.size()!=3)throw std::runtime_error("MXP image line boundaries");
+        auto text=[&](size_t row){return std::string(lines[row]->text,lines[row]->len);};
+        const auto *style=lines[1]->styleList.GetHead();
+        if(text(0)!="before" || text(1)!="["+url+"]" || text(2)!="after" ||
+           !style->pAction || style->pAction->m_strAction!=url.c_str() ||
+           (style->iFlags&ACTIONTYPE)!=ACTION_HYPERLINK ||
+           (lines[2]->styleList.GetHead()->iFlags&ACTIONTYPE)!=ACTION_NONE)
+            throw std::runtime_error("MXP image link text, target or style after image");
+    }
+    CMUSHclientDoc pueblo;pueblo.EnableDisplay();pueblo.MXP_On(true);
+    std::string output;
+    pueblo.onDisplayLine=[&](std::unique_ptr<CLine> line){output.append(line->text,line->len);output+='\n';};
+    const std::string html="\x1b[6z<img src='https://example.invalid/atlas.png' xch_mode='purehtml'>one\r\ntwo<img xch_mode='html'>\r\n";
+    for(char byte:html)pueblo.Receive(&byte,1);
+    if(output!="["+url+"]\nonetwo\n")throw std::runtime_error("Pueblo image src and newline modes");
+}
 int main() {
 #if defined(__sun)
     sst_sol7_run_init_array();
 #endif
-    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();testMxpLinks();testTerminalControls();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
+    try{testMccp();testMxpEntities();testMxpFormatting();testMxpLayout();testMxpLinks();testMxpImageLinks();testTerminalControls();}catch(const std::exception &error){fprintf(stderr,"%s\n",error.what());return 1;}
     const unsigned char stream[] = {
         'A', IAC, DO, TELOPT_NAWS, IAC, SB, 201, 'x', 0, IAC, IAC, 'y', IAC, SE,
         27, '[', '3', '1', 'm', 'B', IAC, IAC, IAC, GO_AHEAD

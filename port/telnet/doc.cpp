@@ -94,7 +94,7 @@ std::size_t CMUSHclientDoc::FilterTelnet(char *data, std::size_t size) {
                     continue;
                 }
                 if(displayEnabled && m_bMXP){
-                    if(c=='\n'){if(!MXP_Open())MXP_CloseOpenTags();MXP_mode_change(-1);}
+                    if(c=='\n' && !m_bPuebloActive){if(!MXP_Open())MXP_CloseOpenTags();MXP_mode_change(-1);}
                     if((MXP_Open() || MXP_Secure()) && (c=='<' || c=='&')){
                         m_strMXPstring.Empty();m_phase=c=='<'?HAVE_MXP_ELEMENT:HAVE_MXP_ENTITY;continue;
                     }
@@ -278,6 +278,7 @@ static bool handlesMxpAction(int action){
     case MXP_ACTION_H5:case MXP_ACTION_H6:case MXP_ACTION_BR:case MXP_ACTION_RESET:
     case MXP_ACTION_P:case MXP_ACTION_OL:case MXP_ACTION_UL:case MXP_ACTION_LI:
     case MXP_ACTION_SEND:case MXP_ACTION_HYPERLINK:
+    case MXP_ACTION_IMG:case MXP_ACTION_IMAGE:
     case MXP_ACTION_HR:case MXP_ACTION_VAR:case MXP_ACTION_VERSION:case MXP_ACTION_SUPPORT:case MXP_ACTION_MXP:return true;
     default:return false;
     }
@@ -327,6 +328,32 @@ void CMUSHclientDoc::OpenMxpFormat(CString text,bool secure){
         return resolveMxpColour?resolveMxpColour(colour,value):!colour.IsEmpty();
     };
     switch(tag->iAction){
+    case MXP_ACTION_IMG:
+    case MXP_ACTION_IMAGE:{
+        GetKeyword(ArgumentList,"ismap");
+        const CString mode=GetArgument(ArgumentList,"xch_mode",0,false);
+        if(!mode.IsEmpty()){
+            m_bPuebloActive=true;
+            if(mode.CompareNoCase("purehtml")==0)m_bSuppressNewline=true;
+            else if(mode.CompareNoCase("html")==0)m_bSuppressNewline=false;
+        }
+        CString url=GetArgument(ArgumentList,"url",0,false);
+        if(url.IsEmpty() && m_bPuebloActive)url=GetArgument(ArgumentList,"src",0,false);
+        if(url.IsEmpty())break;
+        url+=GetArgument(ArgumentList,"fname",0,false);
+
+        // The original client shows an image as a bracketed link on its own line.
+        if(m_pCurrentLine->len)StartNewLine(true,0);
+        unsigned short linkFlags=(flags&~ACTIONTYPE)|ACTION_HYPERLINK;
+        if(m_bUnderlineHyperlinks)linkFlags|=UNDERLINE;
+        if(m_bUseCustomLinkColour)linkFlags=(linkFlags&~COLOURTYPE)|COLOUR_RGB;
+        RememberStyle(AddStyle(linkFlags,m_bUseCustomLinkColour?m_iHyperlinkColour:fore,
+            m_bUseCustomLinkColour?colour2:back,0,new CAction(url)));
+        AddToLine(CString("[")+url+"]",0);
+        StartNewLine(true,0);
+        RememberStyle(AddStyle(flags,fore,back,0,priorAction));
+        break;
+    }
 #include "mxp_format_effects.inc"
     }
     if(active && (tag->iAction==MXP_ACTION_SEND || tag->iAction==MXP_ACTION_HYPERLINK)){
@@ -347,15 +374,15 @@ void CMUSHclientDoc::MXP_Off(bool completely){
     if(!completely)return;
     MXP_mode_change(eMXP_open);
     if(m_phase>=HAVE_MXP_ELEMENT && m_phase<=HAVE_MXP_ENTITY)m_phase=NONE;
-    m_bMXP=false;
+    m_bMXP=false;m_bPuebloActive=false;m_bSuppressNewline=false;
     if(onMxpWorldEvent)onMxpWorldEvent(false);
     SendToAllPluginCallbacks("OnPluginMXPstop");
 }
-void CMUSHclientDoc::MXP_On(bool,bool manual){
+void CMUSHclientDoc::MXP_On(bool pueblo,bool manual){
     if(m_bMXP)return;
     if(onMxpWorldEvent)onMxpWorldEvent(true);
     SendToAllPluginCallbacks("OnPluginMXPstart");
-    m_bMXP=true;m_iMXPentities=0;
+    m_bMXP=true;m_iMXPentities=0;m_bPuebloActive=pueblo;
     m_bInParagraph=false;m_iListMode=eNoList;m_iListCount=0;
     if(!manual){MXP_mode_change(eMXP_open);customEntities->RemoveAll();}
 }
@@ -427,7 +454,7 @@ void CMUSHclientDoc::DisplayByte(unsigned char c) {
     }
     if(c=='\t'){ExpandTab(0);return;}
     m_cLastChar=static_cast<char>(c);
-    if(c=='\n'){StartNewLine(true,0);return;}
+    if(c=='\n'){if(!m_bMXP || !m_bSuppressNewline)StartNewLine(true,0);return;}
     char text[]={static_cast<char>(c),0};AddToLine(text,0);
 }
 
