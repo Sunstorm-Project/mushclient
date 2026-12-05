@@ -187,3 +187,87 @@ void WorldWindows::sendToWorlds(Client &from){
     }
     XtDestroyWidget(dialog);
 }
+
+static bool arrangeableWorld(const Client &client,XWindowAttributes &geometry){
+    return client.running && client.world && !client.fullscreen && client.shell &&
+        XtIsRealized(client.shell) &&
+        XGetWindowAttributes(client.display,XtWindow(client.shell),&geometry) &&
+        geometry.map_state==IsViewable;
+}
+
+bool WorldWindows::canArrange() const{
+    return std::any_of(clients.begin(),clients.end(),[](const auto &client){
+        return client->running && client->world && !client->fullscreen && XtIsRealized(client->shell);
+    });
+}
+
+void WorldWindows::arrange(Layout layout){
+    struct WorldFrame{
+        Client *client;
+        int decorationWidth,decorationHeight,minWidth,minHeight;
+    };
+    std::vector<WorldFrame> visible;
+    int minimumWidth=1,minimumHeight=1;
+    for(const auto &client:clients){
+        XWindowAttributes geometry;
+        if(!arrangeableWorld(*client,geometry))continue;
+        const Window clientWindow=XtWindow(client->shell);
+        Window frameWindow=clientWindow;
+        for(;;){
+            Window root,parent,*children=nullptr;
+            unsigned count=0;
+            const Status found=XQueryTree(client->display,frameWindow,&root,&parent,&children,&count);
+            if(children)XFree(children);
+            if(!found || !parent || parent==root)break;
+            frameWindow=parent;
+        }
+        XWindowAttributes frame;
+        int borderWidth=0,borderHeight=0;
+        if(frameWindow!=clientWindow && XGetWindowAttributes(client->display,frameWindow,&frame)){
+            borderWidth=std::max(0,frame.width-geometry.width+2*frame.border_width);
+            borderHeight=std::max(0,frame.height-geometry.height+2*frame.border_width);
+        }
+        int minWidth=1,minHeight=1;
+        XtVaGetValues(client->shell,XtNminWidth,&minWidth,XtNminHeight,&minHeight,NULL);
+        minimumWidth=std::max(minimumWidth,minWidth+borderWidth);
+        minimumHeight=std::max(minimumHeight,minHeight+borderHeight);
+        visible.push_back({client.get(),borderWidth,borderHeight,minWidth,minHeight});
+    }
+    if(visible.empty())return;
+
+    Screen *screen=XtScreen(visible.front().client->shell);
+    const int screenWidth=WidthOfScreen(screen),screenHeight=HeightOfScreen(screen);
+    const int number=visible.size();
+    int columns=1,rows=1;
+    if(layout==Layout::horizontal){
+        rows=std::min(number,std::max(1,screenHeight/minimumHeight));
+        columns=std::min((number+rows-1)/rows,std::max(1,screenWidth/minimumWidth));
+    }else if(layout==Layout::vertical){
+        columns=std::min(number,std::max(1,screenWidth/minimumWidth));
+        rows=std::min((number+columns-1)/columns,std::max(1,screenHeight/minimumHeight));
+    }
+    const int step=28;
+    const int cascadeSlots=1+std::max(0,std::min((screenWidth-minimumWidth)/step,(screenHeight-minimumHeight)/step));
+    const int offsets=std::min(number,cascadeSlots)-1;
+    for(int i=0;i<number;++i){
+        int x,y,width,height;
+        if(layout==Layout::cascade){
+            x=y=(i%cascadeSlots)*step;
+            width=screenWidth-offsets*step;
+            height=screenHeight-offsets*step;
+        }else{
+            const int index=i%(columns*rows);
+            const int column=layout==Layout::horizontal?index/rows:index%columns;
+            const int row=layout==Layout::horizontal?index%rows:index/columns;
+            x=column*screenWidth/columns;
+            y=row*screenHeight/rows;
+            width=(column+1)*screenWidth/columns-x;
+            height=(row+1)*screenHeight/rows-y;
+        }
+        auto &frame=visible[i];
+        XMoveResizeWindow(frame.client->display,XtWindow(frame.client->shell),x,y,
+            std::max(frame.minWidth,width-frame.decorationWidth),
+            std::max(frame.minHeight,height-frame.decorationHeight));
+    }
+    XFlush(visible.front().client->display);
+}

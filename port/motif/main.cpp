@@ -216,6 +216,9 @@ struct WorldWindows {
     void scheduleActivityUpdate();
     void hideActivity();
     Client *selectedActivityWorld() const;
+    enum class Layout { cascade, horizontal, vertical };
+    bool canArrange() const;
+    void arrange(Layout);
     bool canCloseNotepads() const;
     void closeAllNotepads();
     void exit();
@@ -332,13 +335,13 @@ public:
         App.m_strMUSHclientFileName=ResolveExecutablePath(argv[0]);
         XtSetLanguageProc(NULL,NULL,NULL);
         shell=XtVaAppInitialize(&context,const_cast<char*>("MUSHclient"),NULL,0,&argc,argv,NULL,
-            XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,360,NULL);
+            XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,350,NULL);
         initializeShell();
     }
     void initializePeer(Client &from){
         context=from.context;
         shell=XtVaAppCreateShell(nullptr,"MUSHclient",applicationShellWidgetClass,from.display,
-            XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,360,NULL);
+            XtNtitle,"MUSHclient",XtNwidth,880,XtNheight,632,XtNminWidth,480,XtNminHeight,350,NULL);
         initializeShell();
     }
     void syncActiveView(Widget pane){
@@ -1729,6 +1732,8 @@ public:
             case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_EDIT_GOTOMATCHINGBRACE:case ID_EDIT_SELECTTOMATCHINGBRACE:
                 enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_WINDOW_CASCADE:case ID_WINDOW_TILE_HORZ:case ID_WINDOW_TILE_VERT:
+                enabled=windows&&windows->canArrange();break;
             case ID_GAME_CONFIGURE_INFO:enabled=bool(world);break;
             case ID_DISPLAY_ACTIVITYLIST:enabled=windows!=nullptr;break;
             case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
@@ -2127,6 +2132,10 @@ public:
             matchBrace(input,id==ID_EDIT_SELECTTOMATCHINGBRACE);break;
         case ID_GAME_CONFIGURE_INFO:worldInfo();break;
         case ID_DISPLAY_ACTIVITYLIST:if(windows)windows->showActivity(*this);break;
+        case ID_WINDOW_CASCADE:case ID_WINDOW_TILE_HORZ:case ID_WINDOW_TILE_VERT:
+            if(windows)windows->arrange(id==ID_WINDOW_CASCADE?WorldWindows::Layout::cascade:
+                id==ID_WINDOW_TILE_HORZ?WorldWindows::Layout::horizontal:WorldWindows::Layout::vertical);
+            break;
         case ID_WINDOW_CLOSEALLNOTEPADWINDOWS:
             if(windows)windows->closeAllNotepads();
             else closeAllNotepads();
