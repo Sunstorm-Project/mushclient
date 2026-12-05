@@ -11,13 +11,59 @@ struct CommandEditor {
     void Write(){if(onWrite)onWrite(*this);}
     void GetWindowText(CString &value){Read();value=text;}
     void GetSel(int &a,int &b){Read();a=first;b=last;}
-    void SetWindowText(LPCTSTR value){text=value;first=last=caret=0;Write();}
+    void SetWindowText(LPCTSTR value){
+        undo.reset();
+        pendingUndo.reset();
+        text=value;first=last=caret=0;Write();
+    }
     void SetSel(int a,int b,BOOL=TRUE){Read();int length=text.GetLength();
         if(a<0){first=last=caret;Write();return;}
         a=std::min(a,length);b=b<0?length:std::min(b,length);
         first=std::min(a,b);last=std::max(a,b);caret=b;Write();}
-    void ReplaceSel(LPCTSTR value,BOOL=TRUE){Read();CString insert=value;
-        text=text.Left(first)+insert+text.Mid(last);first=last=caret=first+insert.GetLength();Write();if(onReplace)onReplace();}
+    void ReplaceSel(LPCTSTR value,BOOL canUndo=TRUE){
+        Read();
+        CString insert=value;
+        CString replacement=text.Left(first)+insert+text.Mid(last);
+        if(replacement!=text){
+            if(canUndo)undo=Snapshot();
+            else undo.reset();
+        }
+        text=replacement;first=last=caret=first+insert.GetLength();
+        Write();if(onReplace)onReplace();
+    }
+
+    void BeginNativeEdit(){
+        Read();
+        pendingUndo=Snapshot();
+    }
+
+    void CommitNativeEdit(){
+        if(!pendingUndo)return;
+        Read();
+        if(text!=pendingUndo->text)undo=std::move(pendingUndo);
+        pendingUndo.reset();
+    }
+
+    bool CanUndo() const{return undo.has_value();}
+
+    void Undo(){
+        if(!undo)return;
+        Read();
+        EditState previous=std::move(*undo);
+        undo=Snapshot();
+        pendingUndo.reset();
+        text=std::move(previous.text);
+        first=previous.first;
+        last=previous.last;
+        caret=previous.caret;
+        Write();
+        if(onReplace)onReplace();
+    }
+
+private:
+    struct EditState{CString text;int first,last,caret;};
+    EditState Snapshot() const{return {text,first,last,caret};}
+    std::optional<EditState> undo,pendingUndo;
 };
 inline CString GetText(CommandEditor &editor){CString text;editor.GetWindowText(text);return text;}
 class NativeCommandView {

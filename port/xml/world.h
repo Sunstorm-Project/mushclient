@@ -7,6 +7,7 @@
 #include "output_pane.h"
 #include "../time/time_boundary.h"
 #include <functional>
+#include <optional>
 #include <vector>
 #include <deque>
 #include <list>

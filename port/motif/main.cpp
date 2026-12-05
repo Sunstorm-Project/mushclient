@@ -479,7 +479,21 @@ public:
             },this);
         XtAddCallback(bar,XmNvalueChangedCallback,scroll,this);XtAddCallback(bar,XmNdragCallback,scroll,this);
         XtAddCallback(input,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->sendInput();},this);
-        XtAddCallback(input,XmNvalueChangedCallback,[](Widget,XtPointer p,XtPointer){auto *a=static_cast<Client*>(p);if(!a->inputWrite&&a->world)a->world->commandView.OnChange();a->refreshMenus();},this);
+        XtAddCallback(input,XmNmodifyVerifyCallback,[](Widget,XtPointer p,XtPointer data){
+            auto *app=static_cast<Client*>(p);
+            auto *change=static_cast<XmTextVerifyCallbackStruct*>(data);
+            if(!app->inputWrite && app->world && change->doit)
+                app->world->commandView.editor.BeginNativeEdit();
+        },this);
+        XtAddCallback(input,XmNvalueChangedCallback,[](Widget,XtPointer p,XtPointer){
+            auto *app=static_cast<Client*>(p);
+            if(!app->inputWrite && app->world){
+                auto &view=app->world->commandView;
+                view.editor.CommitNativeEdit();
+                view.OnChange();
+            }
+            app->refreshMenus();
+        },this);
         for(Widget pane : {input,draw}){
             XtAddEventHandler(pane,KeyPressMask,False,[](Widget,XtPointer data,XEvent *event,Boolean *dispatch){
                 auto *client=static_cast<Client*>(data);
@@ -1662,6 +1676,7 @@ public:
             case ID_FILE_IMPORT:case ID_GAME_CONFIGURE_COMMANDS:case ID_GAME_CONFIGURE_OUTPUT:case ID_GAME_CONFIGURE_COLOURS:case ID_GAME_CONFIGURE_CUSTOM_COLOURS:case ID_DEBUG_WORLD_INPUT:case ID_GAME_CONFIGURE_SENDFILE:case ID_GAME_CONFIGURE_PASTETOWORLD:case ID_GAME_CONFIGURE_LOGGING:case ID_GAME_CONFIGURE_SCRIPTING:case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:case ID_GAME_CONFIGURE_NOTES:case ID_GAME_CONFIGURE_MXPPUEBLO:case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
             case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&canPaste();break;case ID_EDIT_PASTE:enabled=input&&canPaste();break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_EDIT_UNDO:enabled=world&&world->commandView.editor.CanUndo();break;
             case ID_INPUT_KEYNAME:enabled=true;break;
             case ID_INPUT_GLOBALCHANGE:enabled=world&&input&&XmTextGetLastPosition(input)>0;break;
             case ID_DISPLAY_MULTILINETRIGGER:case ID_GAME_TRACE:enabled=bool(world);break;
@@ -2045,6 +2060,7 @@ public:
         case ID_DISPLAY_FREEZEOUTPUT:
             if(world){outputPaused=!outputPaused;if(!outputPaused){top=std::max(0,total()-visibleRows);updateScroll();redraw();}}
             break;
+        case ID_EDIT_UNDO:if(world)world->commandView.editor.Undo();break;
         case ID_INPUT_GLOBALCHANGE:globalChange();break;
         case ID_INPUT_KEYNAME:keyNameDialog();break;
         case ID_GAME_COMMANDHISTORY:commandHistory();break;
