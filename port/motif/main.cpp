@@ -943,11 +943,13 @@ public:
         }catch(CException *error){message(shell,error->what());error->Delete();}
         catch(const std::exception &error){message(shell,error.what());}
     }
-    void paint(){if(!gc||!normal||!XtIsRealized(draw))return;Window window=XtWindow(draw);XClearWindow(display,window);
+    #include "output_images.inc"
+    void paint(){if(!gc||!XtIsRealized(draw))return;Window window=XtWindow(draw);XClearWindow(display,window);
+        paintOutputImage(world?world->backgroundImage:nullptr,world?world->m_iBackgroundMode:0,outputBackground);
         paintMiniwindows(world.get(),draw,form,gc,*outputColours,true);
         Dimension outputWidth;
         XtVaGetValues(draw,XmNwidth,&outputWidth,NULL);
-        for(int row=0;row<visibleRows;++row){int index=top+row;std::vector<DisplaySpan> rendered;if(index<int(lines.size()))rendered=spans(*lines[index]);const std::vector<DisplaySpan> *runs=index<int(lines.size())?&rendered:(index==int(lines.size())?&pending:nullptr);if(!runs)break;int x=2,y=row*lineHeight+ascent;
+        for(int row=0;normal && row<visibleRows;++row){int index=top+row;std::vector<DisplaySpan> rendered;if(index<int(lines.size()))rendered=spans(*lines[index]);const std::vector<DisplaySpan> *runs=index<int(lines.size())?&rendered:(index==int(lines.size())?&pending:nullptr);if(!runs)break;int x=2,y=row*lineHeight+ascent;
             if(index<int(lines.size()) && (lines[index]->flags&HORIZ_RULE)){
                 const int inset=x+10;
                 const int width=int(outputWidth)-2*inset;
@@ -987,6 +989,7 @@ public:
                 column+=length;
             }
         }
+        paintOutputImage(world?world->foregroundImage:nullptr,world?world->m_iForegroundMode:0,outputForeground);
         paintMiniwindows(world.get(),draw,form,gc,*outputColours,false);
         XFlush(display);
     }

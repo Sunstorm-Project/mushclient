@@ -171,6 +171,12 @@ class WorldOptions {
 public:
 #include "world_fields.h"
 #include "miniwindow_methods.h"
+    std::shared_ptr<const CMiniWindow::Image> backgroundImage,foregroundImage;
+    CString m_strBackgroundImageName,m_strForegroundImageName;
+    short m_iBackgroundMode=0,m_iForegroundMode=0;
+    long SetBackgroundImage(LPCTSTR,short);
+    long SetForegroundImage(LPCTSTR,short);
+    long setOutputImage(LPCTSTR,short,bool);
     OwnedMiniWindows m_MiniWindows;
     MiniWindowOrder m_MiniWindowsOrder;
     MiniDrawing *miniDrawing=nullptr;

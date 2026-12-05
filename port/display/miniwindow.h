@@ -118,6 +118,7 @@ public:
     long Text(LPCTSTR,LPCTSTR,long,long,long,long,long,BOOL);
     long TextWidth(LPCTSTR,LPCTSTR,BOOL);
 };
+COLORREF sampleMiniImage(const CMiniWindow::Image &,double,double,double,double);
 long WriteMiniBitmap(const CMiniWindow &,LPCTSTR,bool);
 using MiniWindowMap=std::map<std::string,CMiniWindow *>;
 using MiniWindowMapIterator=MiniWindowMap::iterator;

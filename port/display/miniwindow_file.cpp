@@ -142,20 +142,56 @@ static bool decodeBmp(CMiniWindow::Image &image,FILE *file) {
     return true;
 }
 
-long CMiniWindow::LoadImage(LPCTSTR id,LPCTSTR filename) try {
-    m_Images.erase(id);
+static long loadBitmap(CMiniWindow::Image &image,LPCTSTR filename,bool outputLayer) {
     CString name=filename;
     name.TrimLeft();name.TrimRight();
     if(name.IsEmpty()) return eOK;
-    bool png=name.Right(4).CompareNoCase(".png")==0;
+    const bool png=name.Right(4).CompareNoCase(".png")==0;
     if(name.GetLength()<5 || (!png && name.Right(4).CompareNoCase(".bmp")!=0)) return eBadParameter;
     std::unique_ptr<FILE,decltype(&fclose)> file(fopen(filename,"rb"),fclose);
-    if(!file) return png || errno==ENOENT?eFileNotFound:eUnableToLoadImage;
-    Image image;
-    if(!(png?decodePng(image,file.get(),nullptr,false):decodeBmp(image,file.get()))) return eUnableToLoadImage;
-    m_Images[id]=std::move(image);
+    if(!file) {
+        if(png || errno==ENOENT) return eFileNotFound;
+        return outputLayer?eCouldNotOpenFile:eUnableToLoadImage;
+    }
+    if(!(png?decodePng(image,file.get(),nullptr,false):decodeBmp(image,file.get())))
+        return outputLayer && !png?eCouldNotOpenFile:eUnableToLoadImage;
     return eOK;
+}
+
+long CMiniWindow::LoadImage(LPCTSTR id,LPCTSTR filename) try {
+    m_Images.erase(id);
+    Image image;
+    const long result=loadBitmap(image,filename,false);
+    if(result==eOK && !image.pixels.empty())m_Images[id]=std::move(image);
+    return result;
 } catch(const std::bad_alloc &) {return eUnableToLoadImage;}
+
+long WorldOptions::setOutputImage(LPCTSTR filename,short mode,bool foreground) try {
+    if(mode<0 || mode>13)return eBadParameter;
+    auto &layer=foreground?foregroundImage:backgroundImage;
+    auto &name=foreground?m_strForegroundImageName:m_strBackgroundImageName;
+    auto &position=foreground?m_iForegroundMode:m_iBackgroundMode;
+    layer.reset();
+    name.Empty();
+    Repaint();
+    auto image=std::make_shared<CMiniWindow::Image>();
+    const long result=loadBitmap(*image,filename,true);
+    if(result==eOK && !image->pixels.empty()){
+        layer=std::move(image);
+        name=filename;
+        position=mode;
+        Repaint();
+    }
+    return result;
+} catch(const std::bad_alloc &) {return eUnableToLoadImage;}
+
+long WorldOptions::SetBackgroundImage(LPCTSTR filename,short mode) {
+    return setOutputImage(filename,mode,false);
+}
+
+long WorldOptions::SetForegroundImage(LPCTSTR filename,short mode) {
+    return setOutputImage(filename,mode,true);
+}
 
 long CMiniWindow::LoadImageMemory(LPCTSTR id,unsigned char *bytes,size_t size,bool swapAlpha) try {
     m_Images.erase(id);

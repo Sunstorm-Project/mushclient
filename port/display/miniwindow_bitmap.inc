@@ -96,7 +96,7 @@ long CMiniWindow::ImageFromWindow(LPCTSTR id,CMiniWindow *source) {
 }
 
 // Average the source area covered by one destination pixel for a halftone stretch.
-static COLORREF sampleMiniImage(const CMiniWindow::Image &image,double x0,double y0,double x1,double y1) {
+COLORREF sampleMiniImage(const CMiniWindow::Image &image,double x0,double y0,double x1,double y1) {
     // At extreme magnification both bounds can round to the same coordinate.
     if(x0==x1) { x0=std::floor(x0); x1=x0+1; }
     if(y0==y1) { y0=std::floor(y0); y1=y0+1; }

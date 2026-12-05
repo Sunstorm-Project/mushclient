@@ -495,8 +495,8 @@ retro=between('doc.cpp','// no preamble or other crap for a raw log file','} // 
 session+='void WorldOptions::WriteSessionHeader(CLineList &m_LineList,int iLines,bool bAppendToLogFile,bool bWriteWorldName,CString strPreamble) {\n'+retro+'}\n'
 # Preserve the upstream case numbers and value types for native world state.
 info=between('scripting/methods/methods_info.cpp','VARIANT CMUSHclientDoc::GetInfo(', '}  // CMUSHclientDoc::GetInfo')
-info_cases=set(range(1,52))|{53,54,56,57,58,60,65,66,67,68,72,73,85,106,107,108,110,111,112,
-    118,119,123,124,202,203,204,205,216,217,218,219,220,221,222,223,224,226,227,230}
+info_cases=set(range(1,52))|{53,54,56,57,58,60,65,66,67,68,72,73,78,79,85,106,107,108,110,111,112,
+    118,119,123,124,202,203,204,205,216,217,218,219,220,221,222,223,224,226,227,230,269,270}
 cases=re.findall(r'^    case +([0-9]+):.*?\bbreak;',info,re.M|re.S)
 assert info_cases<=set(map(int,cases))
 case_start=list(re.finditer(r'^    case +([0-9]+):',info,re.M))
