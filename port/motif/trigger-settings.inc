@@ -16,31 +16,32 @@ struct TriggerAppearance {
     }
 };
 
+std::function<int()> triggerChoice(Widget group,const char *id,const char *caption,const std::vector<string> &labels,unsigned initial){
+    Widget menu=XmCreatePulldownMenu(group,const_cast<char*>("choices"),nullptr,0);
+    Widget dest=XmCreateOptionMenu(group,const_cast<char*>(id),nullptr,0);std::vector<Widget> buttons;
+    for(const auto &text:labels){
+        Widget b=XtVaCreateManagedWidget("choice",xmPushButtonWidgetClass,menu,NULL);setLabel(b,text);buttons.push_back(b);
+    }
+    XtVaSetValues(dest,XmNsubMenuId,menu,XmNmenuHistory,buttons.at(initial<buttons.size()?initial:0),NULL);
+    setLabel(XmOptionLabelGadget(dest),caption);XtManageChild(dest);
+    return [dest,buttons]{Widget selected=nullptr;XtVaGetValues(dest,XmNmenuHistory,&selected,NULL);
+        return int(std::find(buttons.begin(),buttons.end(),selected)-buttons.begin());};
+}
+
 void editTriggerAppearance(Widget owner,TriggerAppearance &value){
     using namespace mushworld;
     Widget dialog=mapDialog(owner,"triggerAppearance","Trigger colours, styles and sound");
     Widget cols=XtVaCreateManagedWidget("columns",xmRowColumnWidgetClass,dialog,XmNorientation,XmHORIZONTAL,NULL);
     Widget match=XtVaCreateManagedWidget("matching",xmRowColumnWidgetClass,cols,NULL);
     Widget output=XtVaCreateManagedWidget("output",xmRowColumnWidgetClass,cols,NULL);
-    auto choice=[&](Widget group,const char *id,const char *caption,const std::vector<string> &labels,unsigned initial){
-        Widget menu=XmCreatePulldownMenu(group,const_cast<char*>("choices"),nullptr,0);
-        Widget dest=XmCreateOptionMenu(group,const_cast<char*>(id),nullptr,0);std::vector<Widget> buttons;
-        for(const auto &text:labels){
-            Widget b=XtVaCreateManagedWidget("choice",xmPushButtonWidgetClass,menu,NULL);setLabel(b,text);buttons.push_back(b);
-        }
-        XtVaSetValues(dest,XmNsubMenuId,menu,XmNmenuHistory,buttons.at(initial<buttons.size()?initial:0),NULL);
-        setLabel(XmOptionLabelGadget(dest),caption);XtManageChild(dest);
-        return [dest,buttons]{Widget selected=nullptr;XtVaGetValues(dest,XmNmenuHistory,&selected,NULL);
-            return int(std::find(buttons.begin(),buttons.end(),selected)-buttons.begin());};
-    };
     std::vector<string> ansi={"Any","Black","Red","Green","Yellow","Blue","Magenta","Cyan","White"};
-    auto fg=choice(match,"matchText","Match text colour",ansi,value.match&TRIGGER_MATCH_TEXT?1+((value.match>>4)&7):0);
-    auto bg=choice(match,"matchBack","Match background",ansi,value.match&TRIGGER_MATCH_BACK?1+((value.match>>8)&7):0);
+    auto fg=triggerChoice(match,"matchText","Match text colour",ansi,value.match&TRIGGER_MATCH_TEXT?1+((value.match>>4)&7):0);
+    auto bg=triggerChoice(match,"matchBack","Match background",ansi,value.match&TRIGGER_MATCH_BACK?1+((value.match>>8)&7):0);
     unsigned tests[]={TRIGGER_MATCH_HILITE,TRIGGER_MATCH_BLINK,TRIGGER_MATCH_INVERSE,TRIGGER_MATCH_UNDERLINE};
     unsigned bits[]={HILITE,BLINK,INVERSE,UNDERLINE};
     const char *captions[]={"Match bold","Match italic","Match inverse","Match underline"};
     std::vector<std::function<int()>> styles;
-    for(unsigned i=0;i<4;++i)styles.push_back(choice(match,"matchStyle",captions[i],{"Any","Off","On"},
+    for(unsigned i=0;i<4;++i)styles.push_back(triggerChoice(match,"matchStyle",captions[i],{"Any","Off","On"},
         value.match&tests[i]?(value.match&bits[i]?2:1):0));
     Widget sound=mapField(match,"sound","Sound file",value.sound.str());
     Widget inactive=mapToggle(match,"inactive","Play sound only when inactive",value.inactive);
@@ -48,8 +49,8 @@ void editTriggerAppearance(Widget owner,TriggerAppearance &value){
     std::vector<string> colours={"No change"};
     for(unsigned i=0;i<MAX_CUSTOM;++i)colours.push_back(world->m_strCustomColourName[i].IsEmpty()?
         "Custom "+std::to_string(i+1):world->m_strCustomColourName[i].str());
-    colours.push_back("Other");auto colour=choice(output,"colour","Output colour",colours,value.colour==SAMECOLOUR?0:value.colour+1);
-    auto change=choice(output,"colourChange","Change",{"Text and background","Text only","Background only"},value.change);
+    colours.push_back("Other");auto colour=triggerChoice(output,"colour","Output colour",colours,value.colour==SAMECOLOUR?0:value.colour+1);
+    auto change=triggerChoice(output,"colourChange","Change",{"Text and background","Text only","Background only"},value.change);
     Widget fore=mapField(output,"otherText","Other text colour (#RRGGBB)",formatRgb(value.foreground));
     Widget back=mapField(output,"otherBack","Other background colour (#RRGGBB)",formatRgb(value.background));
     Widget bold=mapToggle(output,"bold","Make bold",value.style&HILITE);
@@ -70,6 +71,65 @@ void editTriggerAppearance(Widget owner,TriggerAppearance &value){
                     (XmToggleButtonGetState(underline)?UNDERLINE:0);break;
     }
     XtDestroyWidget(dialog);
+}
+
+void highlightPhrase(){
+    if(!world || inputToolOpen)return;
+    COLORREF originalFore=world->m_normalcolour[7],originalBack=world->m_normalcolour[0];
+    string selected=selectedOutputText();
+    auto end=std::min<size_t>(80,selected.find_first_of("\r\n"));
+    if(world->m_bUTF_8)
+        while(end<selected.size() && (static_cast<unsigned char>(selected[end])&0xc0)==0x80)--end;
+    selected.resize(std::min(end,selected.size()));
+    if(const auto range=selectedOutputRange();range && telnet){
+        auto *line=world->GetOutputLine(range->first.row+1);
+        CStyle *style=nullptr;
+        POSITION position=nullptr;
+        int column=0;
+        if(world->FindStyle(line,range->first.column,column,style,position))
+            telnet->GetStyleRGB(style,originalFore,originalBack);
+    }
+
+    Widget dialog=mapDialog(shell,"highlightPhrase","Highlight Phrase");
+    Widget box=XtVaCreateManagedWidget("highlightOptions",xmRowColumnWidgetClass,dialog,NULL);
+    Widget phrase=mapField(box,"phrase","Text to highlight",selected);
+    XtVaSetValues(phrase,XmNmaxLength,255,NULL);
+    Widget wholeWord=mapToggle(box,"wholeWord","Match whole words",true);
+    Widget matchCase=mapToggle(box,"matchCase","Match case",false);
+    std::vector<string> colours;
+    for(unsigned i=0;i<MAX_CUSTOM;++i)
+        colours.push_back(world->m_strCustomColourName[i].IsEmpty()?
+            "Custom "+std::to_string(i+1):world->m_strCustomColourName[i].str());
+    colours.push_back("Other");
+    auto colour=triggerChoice(box,"colour","Highlight colour",colours,OTHER_CUSTOM);
+    Widget fore=mapField(box,"foreground","Other text colour (#RRGGBB)",formatRgb(originalFore));
+    Widget back=mapField(box,"background","Other background colour (#RRGGBB)",formatRgb(originalBack));
+    styleDialog(dialog,"Highlight Phrase");
+    inputToolOpen=true;
+    while(dialogAccepted(dialog,phrase)){
+        CString text=mapValue(phrase);
+        if(text.IsEmpty()){message(dialog,"The text to highlight cannot be empty.");continue;}
+        const auto selectedColour=colour();
+        COLORREF foreground=originalFore,background=originalBack;
+        if(selectedColour==OTHER_CUSTOM){
+            if(!parseRgb(fore,foreground)||!parseRgb(back,background)){
+                message(dialog,"Enter the other colours as #RRGGBB.");continue;
+            }
+            if(foreground==originalFore && background==originalBack){
+                message(dialog,"Please choose a different colour than the original one.");continue;
+            }
+        }
+        try{
+            world->CreateHighlightTrigger(text,XmToggleButtonGetState(wholeWord),
+                XmToggleButtonGetState(matchCase),selectedColour,foreground,background);
+            break;
+        }catch(CException *error){
+            message(dialog,error->what());
+            error->Delete();
+        }
+    }
+    XtDestroyWidget(dialog);
+    inputToolOpen=false;
 }
 
 void multiLineTrigger(){

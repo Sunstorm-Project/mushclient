@@ -119,6 +119,17 @@ void WorldOptions::CreateMultiLineTrigger(CString strText, bool matchCase){
 #include "multiline_trigger.inc"
 }
 
+void WorldOptions::CreateHighlightTrigger(const CString &phrase, bool wholeWord, bool matchCase,
+                                          unsigned colour, COLORREF foreground, COLORREF background){
+    CString strText;
+    if(wholeWord)strText+="\\b";
+    strText+=ConvertToRegularExpression(phrase,false,false);
+    if(wholeWord)strText+="\\b";
+    const int options=(matchCase?0:PCRE_CASELESS)|(m_bUTF_8?PCRE_UTF8:0);
+    std::unique_ptr<t_regexp> regexp(mushregexp::regcomp(strText,options));
+#include "highlight_trigger.inc"
+}
+
 CLineList &NativeCommandView::CompletionLines(){return onCompletionLines?*onCompletionLines():document->m_LineList;}
 
 void WorldOptions::LoadError(const char *type,const char *message,UINT line) {

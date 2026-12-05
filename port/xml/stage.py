@@ -48,6 +48,20 @@ multiline_trigger=multiline_trigger.replace('trigger_item->regexp           = re
     'trigger_item->regexp           = regexp.release();')
 (out/'multiline_trigger.inc').write_text(multiline_trigger)
 
+highlight_trigger=between('mushview.cpp','void CMUSHView::OnDisplayHighlightphrase()',
+                          '// end of CMUSHView::OnDisplayHighlightphrase')
+highlight_trigger=highlight_trigger[highlight_trigger.index('CString strTriggerName;'):highlight_trigger.rfind('}')]
+for before,after in {
+    'pDoc->':'',
+    'dlg.m_iColour - 1':'colour',
+    '!dlg.m_bMatchCase':'!matchCase',
+    'dlg.m_iOtherForeground':'foreground',
+    'dlg.m_iOtherBackground':'background',
+    '= regexp;':'= regexp.release();',
+}.items():
+    highlight_trigger=highlight_trigger.replace(before,after)
+(out/'highlight_trigger.inc').write_text(highlight_trigger)
+
 # Use upstream brace matching and its original global preference bits.
 import re
 paren_flags=re.findall(r'^#define\s+(PAREN_\w+)\s+(0x[0-9A-Fa-f]+)',read('MUSHclient.h'),re.M)

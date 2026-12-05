@@ -578,6 +578,8 @@ public:
     bool Load_One_Timer_XML(CXMLelement &,unsigned long,long,bool,unsigned long);
     void Save_Timers_XML(CArchive &);void Save_One_Timer_XML(CArchive &,CTimer *);
     void CreateMultiLineTrigger(CString expression, bool matchCase);
+    void CreateHighlightTrigger(const CString &phrase, bool wholeWord, bool matchCase,
+                                unsigned colour, COLORREF foreground, COLORREF background);
     void SortTriggers();
     void SortAliases();
     long CheckObjectName(CString &,bool conform=true);
