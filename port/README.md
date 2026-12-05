@@ -395,6 +395,10 @@ The shell uses Xt/Motif directly; wxWidgets is no longer a build or runtime
 dependency. Socket readiness uses Xt input callbacks, without periodic polling.
 A ten-second connection deadline preserves the previous shell behavior.
 
+File > Import imports selected world sections from a file or the X clipboard
+using the original XML loader. Import leaves plugin installation to File >
+Plugins.
+
 The native client can open `.mcl` worlds through File/Open or a positional world
 filename, import original world settings plus alias/trigger definitions, and
 connect through the native POSIX socket transport. Loaded NAWS/window-width settings
