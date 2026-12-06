@@ -61,8 +61,12 @@ void WorldOptions::FinishParagraph(ParagraphTriggers &result) {
     POSITION pos;CTrigger *trigger_item;
     if(onFlushOutstandingNotes)onFlushOutstandingNotes();
     if(!strExtraOutput.IsEmpty())DisplayMsg(strExtraOutput,strExtraOutput.GetLength(),COMMENT);
+    const auto pluginRemoved=[this](CPlugin *plugin){
+        return plugin && std::find(m_PluginList.begin(),m_PluginList.end(),plugin)==m_PluginList.end();
+    };
     m_bInSendToScript=false;
     for(const auto &deferred:result.deferred){
+        if(pluginRemoved(deferred.pWhichPlugin))continue;
         int depth=m_iExecutionDepth;m_iExecutionDepth=0;
         m_iCurrentActionSource=eTriggerFired;m_CurrentPlugin=deferred.pWhichPlugin;
         if(auto *engine=GetScriptEngine())engine->SetTriggerStyleRuns(StyledLine);
@@ -71,6 +75,8 @@ void WorldOptions::FinishParagraph(ParagraphTriggers &result) {
     }
 #include "trigger_named_scripts.inc"
     m_bInSendToScript=true;
+    // A deferred or named script can unload the owner of a queued one-shot.
+    mapOneShotItems.remove_if([&](const auto &item){return pluginRemoved(item.pWhichPlugin);});
 #include "trigger_one_shots.inc"
 }
 }

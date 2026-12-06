@@ -68,6 +68,22 @@ int main(int argc,char **argv){
   require(wire=="before\r\nworld\r\nafter\r\n","original plugin/world sequence order");
   require(before.m_TriggerMap.IsEmpty()&&after.m_TriggerMap.IsEmpty()&&ordered.m_TriggerMap.IsEmpty(),"one-shot plugin context isolation");
  }
+ {
+  WorldOptions unloaded;
+  mushworld::PluginImportContext plugin;
+  unloaded.m_PluginList.push_back(&plugin);
+  unloaded.m_CurrentPlugin=&plugin;
+  load(unloaded,argv[1],"<trigger name='pending' match='unload' enabled='y' one_shot='y'><send>ignored</send></trigger>");
+  unloaded.m_CurrentPlugin=nullptr;
+  Paragraph p{"unload"};
+  state=unloaded.BeginParagraph(p.lines);
+  require(!state->oneShots.empty(),"plugin one-shot is pending before removal");
+  // Keep the retired object alive so a stale access is detected deterministically.
+  unloaded.m_PluginList.clear();
+  unloaded.FinishParagraph(*state);
+  mushworld::CTrigger *pending=nullptr;
+  require(plugin.m_TriggerMap.Lookup("pending",pending),"paragraph cleanup must skip a removed plugin");
+ }
  unlink(argv[1]);puts("Original MUSHclient trigger dispatch/style/omission regression passed");return 0;
  }catch(CException *e){fprintf(stderr,"Trigger regression: %s\n",e->what());e->Delete();return 1;}
  catch(const std::exception &e){fprintf(stderr,"Trigger regression: %s\n",e.what());return 1;}
