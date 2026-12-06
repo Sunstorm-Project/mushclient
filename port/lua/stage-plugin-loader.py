@@ -29,7 +29,8 @@ remember='    strOriginalName = strFileName;'
 assert includes.count(remember)==1
 includes=includes.replace(remember, remember+'\n'+r'    strFileName.Replace("\\", "/");')
 metadata=span('xml/xml_load_world.cpp','void CMUSHclientDoc::Load_Plugin_XML (','void CMUSHclientDoc::InternalLoadPlugin (')
-metadata=metadata.replace('Frame.SetStatusMessageNow','PortStatusMessage')
+# Plugin load progress is transient. The original frame call never changes the Lua status text.
+metadata=metadata.replace('Frame.SetStatusMessageNow','if (onStatus) onStatus')
 metadata=metadata.replace('p->m_strName);','(LPCTSTR) p->m_strName);')
 state=span('plugins.cpp','bool CPlugin::SaveState (','  } // end of CPlugin::SaveState')+'  } // end of CPlugin::SaveState'
 start=state.index('  // if some error, alert the media');end=state.index('  CPlugin * oldPlugin',start)
