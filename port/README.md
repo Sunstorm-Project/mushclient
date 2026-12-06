@@ -711,6 +711,10 @@ This sequence passed on Solaris 7 SPARC under QEMU using Shift+Ctrl+J and the
 Motif dialogs. The core regression also checks wrap boundaries, omission and
 selection of the last completed line before an unfinished tail.
 
+The Xt event loop owns the process lifecycle. SDL starts audio with its
+signal handlers disabled, so Unix SIGTERM still terminates the process
+after playback has begun.
+
 The native shell links the Solaris SDL2 and SDL2_mixer libraries for frame
 sound. The original world.Sound and trigger playback paths dispatch
 OnPluginPlaySound before reaching the frame. A plugin can call Sound again to

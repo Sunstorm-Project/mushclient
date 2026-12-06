@@ -29,6 +29,9 @@ struct FrameSound::State {
     bool open(){
         if(opened)return true;
         if(!initialized){
+            // Xt owns the application lifecycle. Keep the process signal
+            // dispositions when SDL starts its audio subsystem.
+            SDL_SetHintWithPriority(SDL_HINT_NO_SIGNAL_HANDLERS,"1",SDL_HINT_OVERRIDE);
             if(SDL_InitSubSystem(SDL_INIT_AUDIO)<0)return false;
             initialized=true;
         }
