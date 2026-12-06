@@ -1484,6 +1484,7 @@ public:
         world->m_iNoteStyle=telnet->m_iNoteStyle;
     }
     void prepareOutput(){auto &d=*world;
+        telnet->m_font=normal; // Original CHARSET handler checks for an output font.
         telnet->m_nWrapColumn=d.m_nWrapColumn;telnet->m_bUTF_8=d.m_bUTF_8;
         telnet->m_wrap=d.m_wrap;telnet->m_indent_paras=d.m_indent_paras;
         telnet->m_bConvertGAtoNewline=d.m_bConvertGAtoNewline;

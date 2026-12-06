@@ -489,8 +489,9 @@ limited to the current world. `GetNotepadList(true)` lists all open pads.
 The native client can open `.mcl` worlds through File/Open or a positional world
 filename, import original world settings plus alias/trigger definitions, and
 connect through the native POSIX socket transport. Loaded NAWS/window-width settings
-feed the original Telnet handler. Canceling the connection dialog cancels the
-action. The native transport supports SOCKS 4, SOCKS 5 and TLS. TLS uses
+feed the original Telnet handler. With an output font loaded, CHARSET
+accepts the configured UTF-8 or US-ASCII mode when the server offers it.
+Canceling the connection dialog cancels the action. The native transport supports SOCKS 4, SOCKS 5 and TLS. TLS uses
 the Sunstorm OpenSSL package and verifies the certificate chain and destination
 name or IP address. OpenSSL uses its default trust paths and also loads
 `/opt/sst/etc/ssl/certs/ca-bundle.crt` when present.
