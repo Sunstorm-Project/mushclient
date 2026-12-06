@@ -1,11 +1,11 @@
 static const char *helpAddress(int id){
     using namespace mushmenu;
     switch(id){
-    case ID_HELP_GETTINGSTARTED:return "https://www.gammon.com.au/mushclient/doc/general/starting.html";
+    case ID_HELP_GETTINGSTARTED:return "https://www.gammon.com.au/forum/topics/120.html?bbtopic_id=120";
     case ID_HELP_CONTENTS:case ID_HELP_INDEX:case ID_HELP_USING:case ID_HELP_DOCUMENTATIONWEBPAGE:
         return "https://www.gammon.com.au/mushclient/doc/";
-    case ID_HELP_BUGREPORTSUGGESTION:return "http://www.gammon.com.au/forum/?bbtopic_id=5";
-    case ID_HELP_FORUM:return "http://www.gammon.com.au/forum/?bbsection_id=1";
+    case ID_HELP_BUGREPORTSUGGESTION:return "https://www.gammon.com.au/forum/topics/5.html";
+    case ID_HELP_FORUM:return "https://www.gammon.com.au/forum/sections/1.html";
     case ID_HELP_FUNCTIONSWEBPAGE:return "https://www.gammon.com.au/mushclient/functions/";
     case ID_HELP_MUDLISTS:return "http://www.gammon.com.au/links/muds.htm";
     case ID_WEB_PAGE:return "http://www.gammon.com.au/mushclient/";
