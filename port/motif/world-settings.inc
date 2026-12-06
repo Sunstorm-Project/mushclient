@@ -189,9 +189,32 @@ void scriptSettings(){
     modes[mushworld::eReloadNever]=mapToggle(reload,"neverReload","Never reload",doc.m_nReloadOption==mushworld::eReloadNever);
     XtManageChild(reload);
 
+    Widget language=nullptr,lua=nullptr;
+    if(doc.m_strLanguage.CompareNoCase("lua")!=0){
+        // Keep a loaded world's saved language until the user chooses Lua.
+        Widget choices=XmCreatePulldownMenu(general,const_cast<char*>("scriptLanguages"),nullptr,0);
+        const string legacy=doc.m_strLanguage.IsEmpty()?"Unspecified":doc.m_strLanguage.str();
+        XmString legacyLabel=label(legacy+" (unavailable)");
+        Widget saved=XtVaCreateManagedWidget("savedLanguage",xmPushButtonWidgetClass,choices,
+            XmNlabelString,legacyLabel,NULL);
+        XmStringFree(legacyLabel);
+        XmString luaLabel=label("Lua");
+        lua=XtVaCreateManagedWidget("luaLanguage",xmPushButtonWidgetClass,choices,
+            XmNlabelString,luaLabel,NULL);
+        XmStringFree(luaLabel);
+        XmString caption=label("Script language");
+        Arg args[3];
+        XtSetArg(args[0],XmNsubMenuId,choices);
+        XtSetArg(args[1],XmNlabelString,caption);
+        XtSetArg(args[2],XmNmenuHistory,saved);
+        language=XmCreateOptionMenu(general,const_cast<char*>("scriptLanguage"),args,3);
+        XmStringFree(caption);
+        XtManageChild(language);
+    }
+
     struct Field { const char *key; const char *label; Widget parent; Widget widget; };
     Field fields[]={
-        {"script_filename","Lua script file",general,nullptr},
+        {"script_filename","Script file",general,nullptr},
         {"script_prefix","Script command prefix",general,nullptr},
         {"on_world_open","World open",events,nullptr},
         {"on_world_save","World save",events,nullptr},
@@ -216,6 +239,15 @@ void scriptSettings(){
     styleDialog(dialog,"World Scripting");
     if(dialogAccepted(dialog)){
         const CString previousFile=doc.m_strScriptFilename;
+        bool languageChanged=false;
+        if(language){
+            Widget selected=nullptr;
+            XtVaGetValues(language,XmNmenuHistory,&selected,NULL);
+            if(selected==lua){
+                doc.SetAlphaOption("script_language","lua");
+                languageChanged=true;
+            }
+        }
         const bool wasEnabled=doc.m_bEnableScripts;
         const bool enabled=XmToggleButtonGetState(enable);
         bool handlersChanged=false;
@@ -231,9 +263,9 @@ void scriptSettings(){
         doc.SetOption("edit_script_with_notepad",XmToggleButtonGetState(useNotepad));
         doc.SetOption("enable_scripts",enabled);
         const bool fileChanged=previousFile!=doc.m_strScriptFilename;
-        if(!enabled || fileChanged)doc.DisableScripting();
+        if(!enabled || fileChanged || languageChanged)doc.DisableScripting();
         if(!enabled)doc.m_bSyntaxErrorOnly=false;
-        else if(!wasEnabled || fileChanged)doc.CreateScriptEngine();
+        else if(!wasEnabled || fileChanged || languageChanged)doc.CreateScriptEngine();
         else if(handlersChanged && doc.m_ScriptEngine)doc.FindAllEntryPoints();
     }
     XtDestroyWidget(dialog);
