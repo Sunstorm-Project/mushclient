@@ -286,19 +286,27 @@ struct XMiniDrawing : mushworld::MiniDrawing {
         long long w=static_cast<long long>(box.right)-box.left,h=static_cast<long long>(box.bottom)-box.top;
         if(w<=0 || h<=0 || w>65535 || h>65535) return;
         long pen=std::clamp(penWidth,1L,65535L);
+        const bool insideFrame=(style&15)==6 && pen>1;
+        const int framePen=insideFrame?std::min<long long>({pen,w,h}):pen;
         auto render=[&](Pixmap bits,GC gc,long tx,long ty,bool fill) {
-            long x=box.left-tx,y=box.top-ty;
-            int width=int(w)-!fill,height=int(h)-!fill;
-            if(!fill) setPen(gc,style,pen);
+            // X centres the stroke on the path. Inset the outline for the
+            // GDI inside-frame pen while keeping the brush in the original box.
+            const bool insetOutline=insideFrame && !fill;
+            const int inset=insetOutline?framePen/2:0;
+            const int trim=fill?0:(insetOutline?framePen:1);
+            long x=box.left-tx+inset,y=box.top-ty+inset;
+            int width=int(w)-trim,height=int(h)-trim;
+            if(!fill) setPen(gc,style,framePen);
             auto arc=[&](int ax,int ay,int aw,int ah,int start,int sweep) {
                 if(fill) XFillArc(display,bits,gc,ax,ay,aw,ah,start,sweep);
                 else XDrawArc(display,bits,gc,ax,ay,aw,ah,start,sweep);
             };
-            if(action==2 || (action==3 && (first.x<=0 || first.y<=0))) {
+            const int cornerTrim=insetOutline?framePen-1:0;
+            if(action==2 || (action==3 && (first.x<=cornerTrim || first.y<=cornerTrim))) {
                 if(fill) XFillRectangle(display,bits,gc,x,y,width,height);
                 else XDrawRectangle(display,bits,gc,x,y,width,height);
             } else if(action==3) {
-                int ew=std::min<long>(width,first.x),eh=std::min<long>(height,first.y);
+                int ew=std::min<long>(width,first.x-cornerTrim),eh=std::min<long>(height,first.y-cornerTrim);
                 if(fill){
                     XFillRectangle(display,bits,gc,x+ew/2,y,width-ew+1,height);
                     XFillRectangle(display,bits,gc,x,y+eh/2,width,height-eh+1);
@@ -337,7 +345,8 @@ struct XMiniDrawing : mushworld::MiniDrawing {
             MiniRect bounds(std::max(0L,box.left)-margin,std::max(0L,box.top)-margin,
                 long(std::min<long long>(LONG_MAX,static_cast<long long>(box.right)+margin)),
                 long(std::min<long long>(LONG_MAX,static_cast<long long>(box.bottom)+margin)));
-            mask(window,bounds,penColour,[&](Pixmap p,GC gc,long x,long y){render(p,gc,x,y,false);});
+            mask(window,insideFrame?box:bounds,penColour,
+                [&](Pixmap p,GC gc,long x,long y){render(p,gc,x,y,false);});
         }
     }
 
