@@ -91,6 +91,13 @@ The staged world field header is generated from the original option tables and
 missing/ambiguous source anchors or field declarations. Generated files belong
 in the build output, not in Git.
 
+## Additional world windows
+
+Window > New Window opens another output and command view of the open world.
+Views have independent scrolling and drafts. Commands run through the same
+world, connection, scripting state, and command history. The original world
+window owns settings and closing the world.
+
 ## Window stacking
 
 View > Always On Top applies to the last active MUSHclient world. On CDE

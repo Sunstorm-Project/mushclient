@@ -382,7 +382,7 @@ public:
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
         if(shellFocused)dispatchWorldFocus(true);
     }return *world;}
-    ~Client(){if(inputResizeWatch)XtRemoveTimeOut(inputResizeWatch);stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
+    ~Client(){additionalViews.clear();if(inputResizeWatch)XtRemoveTimeOut(inputResizeWatch);stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         cancelScriptConnection();
         if(scriptCommandWatch)XtRemoveTimeOut(scriptCommandWatch);
         world.reset();
@@ -1050,7 +1050,8 @@ public:
     }
     static void scroll(Widget,XtPointer p,XtPointer data){auto *a=static_cast<Client*>(p);a->top=static_cast<XmScrollBarCallbackStruct*>(data)->value;a->redraw();}
     int total()const{return int(lines.size())+(!pending.empty());}
-    mushworld::MiniRect outputTextRect(){
+    mushworld::MiniRect outputTextRect(){return outputTextRect(draw);}
+    mushworld::MiniRect outputTextRect(Widget draw){
         Dimension width=0,height=0;
         XtVaGetValues(draw,XmNwidth,&width,XmNheight,&height,NULL);
         if(!world || !world->textArea.active())return {0,0,width,height};
@@ -1072,7 +1073,10 @@ public:
         redraw();
     }
     void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
-    void redraw(){if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);}
+    void redraw(){
+        if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);
+        redrawAdditionalViews();
+    }
     void clearOutputBuffer(){
         if(!world)return;
         if(outputDispatchDepth){
@@ -1130,6 +1134,10 @@ public:
         world->discardedOutputLines+=drop;
         top=std::max(0,top-int(drop));
         previousCount=std::max(0,previousCount-int(drop));
+        for(auto &view:additionalViews){
+            view->top=std::max(0,view->top-int(drop));
+            view->previousCount=std::max(0,view->previousCount-int(drop));
+        }
     }
     void changed(){bool follow=!outputPaused && top+visibleRows>=previousCount;if(follow)top=std::max(0,total()-visibleRows);previousCount=total();updateScroll();redraw();setLabel(fields[1],std::to_string(lines.size()));}
     void append(string text,int flags=COMMENT){
@@ -1207,7 +1215,7 @@ public:
         catch(const std::exception &error){message(shell,error.what());}
     }
     #include "output_images.inc"
-    void paintTextAreaFill(Window window,Dimension width,Dimension height){
+    void paintTextAreaFill(GC gc,Window window,Dimension width,Dimension height){
         const auto &area=world->textArea;
         if(!area.active() || area.fillStyle==1)return;
         auto pixel=[&](long colour){return outputColours->pixel(colour&0xffffff);};
@@ -1230,11 +1238,34 @@ public:
         XSetFillStyle(display,gc,FillSolid);
         XFreePixmap(display,stipple);
     }
-    void paint(){if(!gc||!XtIsRealized(draw))return;Window window=XtWindow(draw);
+    void paint(){
+        paintWorldView(draw,form,gc,top,visibleRows,outputBackground,outputForeground,true);
+    }
+    void paintWorldView(Widget draw,Widget form,GC gc,int top,int visibleRows,
+                        OutputImageCache &background,OutputImageCache &foreground,bool primary){
+        if(!gc||!XtIsRealized(draw))return;
+        Window window=XtWindow(draw);
         ++outputRedrawCount;
+        struct RestoreMiniwindows {
+            struct State {mushworld::CMiniWindow *window;mushworld::MiniRect rectangle;bool hidden;};
+            std::vector<State> states;
+            ~RestoreMiniwindows(){
+                for(const auto &state:states){
+                    state.window->m_rect=state.rectangle;
+                    state.window->m_bTemporarilyHide=state.hidden;
+                }
+            }
+        } restore;
+        if(!primary && world){
+            restore.states.reserve(world->m_MiniWindowsOrder.size());
+            for(const auto &item:world->m_MiniWindowsOrder){
+                auto *window=item.second;
+                restore.states.push_back({window,window->m_rect,window->m_bTemporarilyHide!=0});
+            }
+        }
         Dimension outputWidth,outputHeight;
         XtVaGetValues(draw,XmNwidth,&outputWidth,XmNheight,&outputHeight,NULL);
-        const auto textRect=outputTextRect();
+        const auto textRect=outputTextRect(draw);
         const bool inset=world && world->textArea.active();
         const long borderWidth=inset?std::clamp(world->textArea.borderWidth,0L,32767L):0;
         const long padding=inset?std::clamp(world->textArea.borderOffset,0L,32767L):0;
@@ -1247,12 +1278,12 @@ public:
                 pending=spans(*telnet->m_pCurrentLine);
             XSetForeground(display,gc,outputColours->pixel(world->OutputBackgroundColour()));
             if(inset && world->textArea.fillStyle!=1){
-                paintTextAreaFill(window,outputWidth,outputHeight);
+                paintTextAreaFill(gc,window,outputWidth,outputHeight);
                 XSetForeground(display,gc,outputColours->pixel(world->OutputBackgroundColour()));
                 XFillRectangle(display,window,gc,left,topEdge,right-left,bottom-topEdge);
             }else XFillRectangle(display,window,gc,0,0,outputWidth,outputHeight);
         }else XClearWindow(display,window);
-        paintOutputImage(world?world->backgroundImage:nullptr,world?world->m_iBackgroundMode:0,outputBackground);
+        paintOutputImage(world?world->backgroundImage:nullptr,world?world->m_iBackgroundMode:0,background,draw,form,gc);
         if(borderWidth){
             XSetForeground(display,gc,outputColours->pixel(world->textArea.borderColour&0xffffff));
             const long horizontal=std::min(borderWidth,bottom-topEdge);
@@ -1284,7 +1315,7 @@ public:
                     XFillRectangle(display,window,gc,inset,middle+1,width,1);
                 }
             }
-            const bool wholeLine=highlightOutputLine && index==selectedOutputLine;
+            const bool wholeLine=primary && highlightOutputLine && index==selectedOutputLine;
             size_t column=0;
             for(const auto &span:*runs){
                 XFontSet font=outputFont(span);
@@ -1300,7 +1331,7 @@ public:
                     x+=width;
                 };
                 const size_t length=span.text.size();
-                if(outputSelection && index>=outputSelection->first.row && index<=outputSelection->second.row){
+                if(primary && outputSelection && index>=outputSelection->first.row && index<=outputSelection->second.row){
                     const auto &match=*outputSelection;
                     auto offset=[&](size_t byte){return byte<=column?size_t(0):std::min(length,byte-column);};
                     const size_t begin=index==match.first.row?offset(match.first.column):0;
@@ -1313,7 +1344,7 @@ public:
             }
         }
         if(inset)XSetClipMask(display,gc,None);
-        paintOutputImage(world?world->foregroundImage:nullptr,world?world->m_iForegroundMode:0,outputForeground);
+        paintOutputImage(world?world->foregroundImage:nullptr,world?world->m_iForegroundMode:0,foreground,draw,form,gc);
         paintMiniwindows(world.get(),draw,form,gc,*outputColours,false);
         XFlush(display);
     }
@@ -1986,6 +2017,7 @@ public:
         d.onClipboard=[this](CString &s,bool utf8){return clipboard(s,utf8);};
         d.onClipboardWrite=[this](const CString &s,bool utf8){if(!writeClipboard(s,utf8))message(shell,"The clipboard is busy. The trigger could not copy its text.");};
         d.commandView.editor.onRead=[this](mushworld::CommandEditor &edit){
+            Widget input=commandViewOverride?commandViewOverride:this->input;
             string local=getText(input);XmTextPosition first,last;
             if(!XmTextGetSelectionPosition(input,&first,&last))first=last=XmTextGetInsertionPosition(input);
             edit.text=encoding(local,nl_langinfo(CODESET),"UTF-8").c_str();
@@ -1994,6 +2026,7 @@ public:
             edit.caret=encoding(local.substr(0,localBytePosition(local,XmTextGetInsertionPosition(input))),nl_langinfo(CODESET),"UTF-8").size();
         };
         d.commandView.editor.onWrite=[this](const mushworld::CommandEditor &edit){
+            Widget input=commandViewOverride?commandViewOverride:this->input;
             bool previous=inputWrite;inputWrite=true;string local=encoding(edit.text.str(),"UTF-8",nl_langinfo(CODESET));
             if(getText(input)!=local)setText(input,local);
             XmTextPosition first=localCharacterCount(encoding(edit.text.Left(edit.first).str(),"UTF-8",nl_langinfo(CODESET)));
@@ -2189,6 +2222,7 @@ public:
     #include "chat-dialogs.inc"
     #include "world-info.inc"
     #include "info-bar.inc"
+    #include "additional-world-views.inc"
     void updateWorldTitle(){
         // CDE gives each world one shell. Use the world title for its icon
         // and let the main title override the window caption when both are set.
@@ -2200,6 +2234,7 @@ public:
         if(world && !world->m_strMainWindowTitle.IsEmpty())
             caption=world->m_strMainWindowTitle.str();
         XtVaSetValues(shell,XtNtitle,caption.c_str(),XtNiconName,iconName.c_str(),NULL);
+        for(const auto &view:additionalViews)titleAdditionalView(*view,caption);
     }
     void updateWorldTitleAndAddress(){
         address=world->m_server.IsEmpty()||world->m_server=="0.0.0.0"||world->m_port<=0?"":world->m_server.str()+":"+std::to_string(world->m_port);
@@ -2210,7 +2245,7 @@ public:
             next->m_bUseDefaultInputFont=!defaultInputFont.empty();
             next->m_bUseDefaultOutputFont=!defaultOutputFont.empty();
         }
-        closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;outputRedrawCount=0;world=std::move(next);++notepadWorldInstance;lastTestInput.clear();tree.reset();worldPath=path;bind();
+        additionalViews.clear();closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;outputRedrawCount=0;world=std::move(next);++notepadWorldInstance;lastTestInput.clear();tree.reset();worldPath=path;bind();
         if(path.empty()&&!defaultMacrosFile.empty())world->m_bUseDefaultMacros=true;
         if(path.empty()&&!defaultAliasesFile.empty())world->m_bUseDefaultAliases=true;
         if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,false);
@@ -2808,7 +2843,15 @@ public:
         if(got){pending=spans(*telnet->m_pCurrentLine);changed();}
         if(tls && tlsRetry==TlsRetry::none && !output.empty())flush();
     }
-    void sendInput(){string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
+    void sendInput(){sendInput(input);}
+    void sendInput(Widget input){
+        struct EditorScope {
+            Widget &target;
+            Widget previous;
+            ~EditorScope(){target=previous;}
+        } scope{commandViewOverride,commandViewOverride};
+        commandViewOverride=input==this->input?nullptr:input;
+        string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
         try{
             auto &d=document();
             const bool script=d.m_bEnableScripts && !d.m_strScriptPrefix.IsEmpty() &&
@@ -2847,6 +2890,7 @@ public:
             case ID_FILE_WINSOCK:case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&pasteAvailable;break;case ID_EDIT_PASTE:enabled=input&&pasteAvailable;break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_EDIT_GOTOMATCHINGBRACE:case ID_EDIT_SELECTTOMATCHINGBRACE:
                 enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_WINDOW_NEW:enabled=world!=nullptr;break;
             case ID_WINDOW_CASCADE:case ID_WINDOW_TILE_HORZ:case ID_WINDOW_TILE_VERT:
                 enabled=windows&&windows->canArrange();break;
             case ID_DISPLAY_GOTOURL:case ID_DISPLAY_SENDMAILTO:case ID_DISPLAY_TEXTATTRIBUTES:
@@ -3401,7 +3445,7 @@ public:
         if(toolbar>=0){toggleToolbar(toolbar);return;}
         if(const char *address=helpAddress(id)){openOutputUrl(address);return;}
         switch(id){case ID_EDIT_NOTESWORKAREA:openWorldNotepad(true);break;case ID_EDIT_FLIPTONOTEPAD:openWorldNotepad(false);break;case ID_GAME_SENDTOALLWORLDS:if(windows)windows->sendToWorlds(*this);break;case ID_FILE_IMPORT:importWorldDialog();break;case ID_GAME_CONFIGURE_COMMANDS:commandSettings();break;case ID_GAME_CONFIGURE_OUTPUT:outputSettings();break;case ID_GAME_CONFIGURE_COLOURS:colourSettings(false);break;case ID_GAME_CONFIGURE_CUSTOM_COLOURS:colourSettings(true);break;case ID_DEBUG_WORLD_INPUT:testTrigger();break;case ID_GAME_CONFIGURE_SENDFILE:transferSettings(true);break;case ID_GAME_CONFIGURE_PASTETOWORLD:transferSettings(false);break;case ID_GAME_CONFIGURE_LOGGING:loggingSettings();break;case ID_GAME_CONFIGURE_SCRIPTING:scriptSettings();break;case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:loginSettings();break;case ID_GAME_CONFIGURE_NOTES:worldNotes();break;case ID_GAME_CONFIGURE_MXPPUEBLO:mxpSettings();break;case ID_GAME_CONFIGURE_TRIGGERS:triggerSettings();break;case ID_GAME_CONFIGURE_TIMERS:timerSettings();break;case ID_GAME_CONFIGURE_ALIASES:aliasSettings();break;case ID_GAME_CONFIGURE_VARIABLES:variableSettings();break;case ID_FILE_RELOADDEFAULTS:if(usesDefaultFonts()){updateInputFont();updateOutputFont();}if(usesDefaultColours())loadDefaultColours(shell,true);if(usesDefaultTriggers())loadItemSet(shell,XML_TRIGGERS,defaultTriggersFile,true,true);if(usesDefaultTimers())loadItemSet(shell,XML_TIMERS,defaultTimersFile,true,true);if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,true);if(usesDefaultMacros()&&loadMacroSet(shell,defaultMacrosFile))world->SetModifiedFlag();break;case ID_GAME_CONFIGURE_MACROS:macroSettings();break;case ID_GAME_CONFIGURE_AUTOSAY:autoSaySettings();break;case ID_GAME_CONFIGURE_KEYPAD:keypadSettings();break;case ID_FILE_NEW:worldSettings(true,false);break;case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:worldSettings(false,false);break;case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_PLUGINWIZARD:pluginWizard();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows)windows->exit();else closeWindow();break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
-        case ID_FILE_CLOSE:if(hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();world.reset();++notepadWorldInstance;updateInputFont();updateInputColours();updateInputWrap();scheduleInputResize();updateOutputFont();lastTestInput.clear();scriptCursor.reset();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();updateWorldTitle();refreshMenus();});break;
+        case ID_FILE_CLOSE:if(commandViewOverride || hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();additionalViews.clear();world.reset();++notepadWorldInstance;updateInputFont();updateInputColours();updateInputWrap();scheduleInputResize();updateOutputFont();lastTestInput.clear();scriptCursor.reset();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();updateWorldTitle();refreshMenus();});break;
         case ID_EDIT_DEBUGINCOMINGPACKETS:
             if(world)world->m_bDebugIncomingPackets=!world->m_bDebugIncomingPackets;
             break;
@@ -3426,6 +3470,7 @@ public:
         case ID_GAME_CHATSESSIONS:chatSessionsDialog();break;
         case ID_GAME_CONFIGURE_INFO:worldInfo();break;
         case ID_DISPLAY_ACTIVITYLIST:if(windows)windows->showActivity(*this);break;
+        case ID_WINDOW_NEW:openAdditionalView();break;
         case ID_WINDOW_CASCADE:case ID_WINDOW_TILE_HORZ:case ID_WINDOW_TILE_VERT:
             if(windows)windows->arrange(id==ID_WINDOW_CASCADE?WorldWindows::Layout::cascade:
                 id==ID_WINDOW_TILE_HORZ?WorldWindows::Layout::horizontal:WorldWindows::Layout::vertical);

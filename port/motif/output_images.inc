@@ -8,7 +8,7 @@ struct OutputImageCache {
 };
 
 void paintOutputImage(const std::shared_ptr<const mushworld::CMiniWindow::Image> &source,
-                      short mode,OutputImageCache &cache){
+                      short mode,OutputImageCache &cache,Widget draw,Widget form,GC gc){
     if(!source){
         cache.bitmap.reset();
         cache.source.reset();
