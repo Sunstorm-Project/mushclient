@@ -180,7 +180,8 @@ function OnSound(name, line, wildcards)
   end
   local surrounding = wildcards[1] .. wildcards[5]
   if surrounding ~= "" then
-    ColourNote("white", "black", surrounding)
+    ColourNote(RGBColourToName(GetNormalColour(8)),
+               RGBColourToName(GetNormalColour(1)), surrounding)
   end
 end
 
