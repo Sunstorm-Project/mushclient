@@ -580,15 +580,18 @@ void CMUSHclientDoc::MXP_Off(bool completely){
     if(!m_bMXP)return;
     MXP_CloseAllTags();
     m_bInParagraph=false;m_bPreMode=false;m_iListMode=eNoList;m_iListCount=0;
+    MXP_error(DBG_INFO,infoMXP_ResetReceived,"MXP reset.");
     if(!completely)return;
     MXP_mode_change(eMXP_open);
-    if(m_phase>=HAVE_MXP_ELEMENT && m_phase<=HAVE_MXP_ENTITY)m_phase=NONE;
+    if(m_phase>=HAVE_MXP_ELEMENT && m_phase<=HAVE_MXP_WELCOME)m_phase=NONE;
+    MXP_error(DBG_INFO,infoMXP_off,m_bPuebloActive?"Pueblo turned off.":"MXP turned off.");
     m_bMXP=false;m_bPuebloActive=false;m_bSuppressNewline=false;
     if(onMxpWorldEvent)onMxpWorldEvent(false);
     SendToAllPluginCallbacks("OnPluginMXPstop");
 }
 void CMUSHclientDoc::MXP_On(bool pueblo,bool manual){
     if(m_bMXP)return;
+    MXP_error(DBG_INFO,infoMXP_on,pueblo?"Pueblo turned on.":"MXP turned on.");
     if(onMxpWorldEvent)onMxpWorldEvent(true);
     SendToAllPluginCallbacks("OnPluginMXPstart");
     m_bMXP=true;m_iMXPentities=0;mxpErrors=mxpTags=mxpLastTagWarning=0;m_bPuebloActive=pueblo;
