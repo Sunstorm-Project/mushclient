@@ -965,6 +965,7 @@ public:
                             client->activateOutputLink(*link);
                     }else if(std::abs(event->xmotion.x-client->linkPressX)>3 ||
                              std::abs(event->xmotion.y-client->linkPressY)>3)client->pressedLink.reset();
+                    if(!released && client->world)client->miniPointer.textDrag(*client->world,event->xmotion);
                     *dispatch=False;
                     return;
                 }
@@ -2132,8 +2133,8 @@ public:
                 break;
             }
             case 263:case 264: dimension(shell,id==264);break;
-            case 283: world->SetUpVariantLong(value,linkPointerX);break;
-            case 284: world->SetUpVariantLong(value,linkPointerY);break;
+            case 283: world->SetUpVariantLong(value,miniPointer.lastMousePosition().x);break;
+            case 284: world->SetUpVariantLong(value,miniPointer.lastMousePosition().y);break;
             case 285: world->SetUpVariantBool(value,telnet->m_pCurrentLine!=nullptr);break;
             case 289: world->SetUpVariantLong(value,telnet->m_last_line_with_IAC_GA);break;
             case 294: world->SetUpVariantLong(value,scriptKeyState());break;

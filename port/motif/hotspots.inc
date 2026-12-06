@@ -9,7 +9,7 @@ class MiniPointer {
     unsigned button=0,lastButton=0;
     Time lastTime=0;
     Point lastClickPoint;
-    Point point;
+    Point point,lastMotion;
     bool havePoint=false;
     unsigned modifiers=0;
 
@@ -55,11 +55,13 @@ class MiniPointer {
             send(doc,old,&Spot::m_sCancelMouseOver,&Spot::m_dispid_CancelMouseOver);
         }
     }
-    void motion(Doc &doc) {
+    void motion(Doc &doc,bool trackHotspots=true) {
         Hit hit=hitTest(doc);
         Window *mw=lookup(doc,hit);
         if(mw) position(*mw);
+        lastMotion=point;
         doc.SendToAllPluginCallbacks(mushworld::ON_PLUGIN_MOUSE_MOVED,point.x,point.y,hit.window,false,false);
+        if(!trackHotspots)return;
         if(button) {
             if(auto *origin=lookup(doc,pressed)) {
                 origin->m_client_mouseposition=point;
@@ -86,6 +88,11 @@ class MiniPointer {
         }
     }
 public:
+    Point lastMousePosition() const {return lastMotion;}
+    void textDrag(Doc &doc,const XMotionEvent &event) {
+        point={event.x,event.y};
+        motion(doc,false);
+    }
     const Spot *hover(Doc &doc) const {
         if(!havePoint || button) return nullptr;
         auto hit=hitTest(doc);
@@ -102,7 +109,7 @@ public:
     bool event(Doc &doc,const XEvent &e,int multiClickTime) {
         unsigned state;
         if(e.type==MotionNotify) {point={e.xmotion.x,e.xmotion.y};state=e.xmotion.state;}
-        else if(e.type==LeaveNotify) {point={e.xcrossing.x,e.xcrossing.y};state=e.xcrossing.state;}
+        else if(e.type==LeaveNotify) {point={-1,-1};state=e.xcrossing.state;}
         else {point={e.xbutton.x,e.xbutton.y};state=e.xbutton.state;}
         havePoint=true;
         modifiers=((state&ShiftMask)?MW_MOUSE_SHIFT:0)|((state&ControlMask)?MW_MOUSE_CTRL:0)|
