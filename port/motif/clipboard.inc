@@ -163,7 +163,7 @@ void pasteCommand(){
         const CString original=editor.text;
         const int first=editor.first,last=editor.last;
         CString text;
-        if(clipboard(text,true) && world.get()==doc)editor.ReplaceRange(first,last,text,original);
+        if(clipboard(text,doc->m_bUTF_8) && world.get()==doc)editor.ReplaceRange(first,last,text,original);
         return;
     }
     const string original=getText(input);

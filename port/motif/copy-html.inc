@@ -27,6 +27,6 @@ string selectedOutputHtml(){
 void copyOutputHtml(){
     if(!canCopyOutput())return;
     const string html=selectedOutputHtml();
-    if(!html.empty() && !writeClipboard(html.c_str(),true,true))message(shell,"The clipboard is busy.");
+    if(!html.empty() && !writeClipboard(html.c_str(),utf8World(),true))message(shell,"The clipboard is busy.");
     XmProcessTraversal(input,XmTRAVERSE_CURRENT);
 }

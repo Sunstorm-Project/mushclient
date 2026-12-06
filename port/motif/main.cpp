@@ -103,16 +103,23 @@ string encoding(const string &s,const char *from,const char *to) {
     iconv_close(converter);return result;
 }
 // XmText positions count locale characters; original command strings use bytes.
+size_t localCharacterBytes(const char *text,size_t available,std::mbstate_t &state){
+    const size_t n=std::mbrlen(text,available,&state);
+    if(n==size_t(-1)||n==size_t(-2)||n==0){state={};return 1;}
+    return n;
+}
 size_t localBytePosition(const string &text,size_t characters){
     std::mbstate_t state{};size_t offset=0;
-    while(offset<text.size()&&characters--){size_t n=std::mbrlen(text.data()+offset,text.size()-offset,&state);
-        if(n==size_t(-1)||n==size_t(-2)||n==0){state={};n=1;}offset+=n;}
+    while(offset<text.size()&&characters--)
+        offset+=localCharacterBytes(text.data()+offset,text.size()-offset,state);
     return offset;
 }
 XmTextPosition localCharacterCount(const string &text){
     std::mbstate_t state{};size_t offset=0;XmTextPosition count=0;
-    while(offset<text.size()){size_t n=std::mbrlen(text.data()+offset,text.size()-offset,&state);
-        if(n==size_t(-1)||n==size_t(-2)||n==0){state={};n=1;}offset+=n;++count;}
+    while(offset<text.size()){
+        offset+=localCharacterBytes(text.data()+offset,text.size()-offset,state);
+        ++count;
+    }
     return count;
 }
 extern "C" int _pcre_ord2utf(int,unsigned char *);
@@ -1472,7 +1479,7 @@ public:
                 XFontSet font=outputFont(span);
                 auto drawText=[&](size_t begin,size_t end,bool selected){
                     if(begin==end)return;
-                    string text=encoding(span.text.substr(begin,end-begin),"UTF-8",nl_langinfo(CODESET));
+                    string text=worldToLocal(span.text.substr(begin,end-begin));
                     XSetForeground(display,gc,textPixel(selected?span.bg:span.fg));
                     XSetBackground(display,gc,textPixel(selected?span.fg:span.bg));
                     XmbDrawImageString(display,window,font,gc,x,y,text.data(),text.size());
@@ -2179,20 +2186,20 @@ public:
             Widget input=commandEditorWidget();
             string local=getText(input);XmTextPosition first,last;
             if(!XmTextGetSelectionPosition(input,&first,&last))first=last=XmTextGetInsertionPosition(input);
-            edit.text=encoding(local,nl_langinfo(CODESET),"UTF-8").c_str();
-            edit.first=encoding(local.substr(0,localBytePosition(local,first)),nl_langinfo(CODESET),"UTF-8").size();
-            edit.last=encoding(local.substr(0,localBytePosition(local,last)),nl_langinfo(CODESET),"UTF-8").size();
-            edit.caret=encoding(local.substr(0,localBytePosition(local,XmTextGetInsertionPosition(input))),nl_langinfo(CODESET),"UTF-8").size();
+            edit.text=localToWorld(local).c_str();
+            edit.first=localToWorld(local.substr(0,localBytePosition(local,first))).size();
+            edit.last=localToWorld(local.substr(0,localBytePosition(local,last))).size();
+            edit.caret=localToWorld(local.substr(0,localBytePosition(local,XmTextGetInsertionPosition(input)))).size();
         };
         d.commandView.editor.onWrite=[this](const mushworld::CommandEditor &edit){
             Widget input=commandEditorWidget();
-            bool previous=inputWrite;inputWrite=true;string local=encoding(edit.text.str(),"UTF-8",nl_langinfo(CODESET));
+            bool previous=inputWrite;inputWrite=true;string local=worldToLocal(edit.text.str());
             if(getText(input)!=local)setText(input,local);
-            XmTextPosition first=localCharacterCount(encoding(edit.text.Left(edit.first).str(),"UTF-8",nl_langinfo(CODESET)));
-            XmTextPosition last=localCharacterCount(encoding(edit.text.Left(edit.last).str(),"UTF-8",nl_langinfo(CODESET)));
+            XmTextPosition first=localCharacterCount(worldToLocal(edit.text.Left(edit.first).str()));
+            XmTextPosition last=localCharacterCount(worldToLocal(edit.text.Left(edit.last).str()));
             Time time=XtLastTimestampProcessed(display);
             if(first!=last)XmTextSetSelection(input,first,last,time);else XmTextClearSelection(input,time);
-            XmTextPosition caret=localCharacterCount(encoding(edit.text.Left(edit.caret).str(),"UTF-8",nl_langinfo(CODESET)));
+            XmTextPosition caret=localCharacterCount(worldToLocal(edit.text.Left(edit.caret).str()));
             XmTextSetInsertionPosition(input,caret);inputWrite=previous;refreshMenus();
         };
         d.commandView.onCompletionLines=[this]{completionLines.RemoveAll();
@@ -2990,17 +2997,25 @@ public:
         if(got){pending=spans(*telnet->m_pCurrentLine);changed();}
         if(tls && tlsRetry==TlsRetry::none && !output.empty())flush();
     }
+    // The original non-UTF-8 world uses the platform's local encoding.
+    bool utf8World() const{return world && world->m_bUTF_8;}
+    string localToWorld(const string &text) const{
+        return utf8World()?encoding(text,nl_langinfo(CODESET),"UTF-8"):text;
+    }
+    string worldToLocal(const string &text) const{
+        return utf8World()?encoding(text,"UTF-8",nl_langinfo(CODESET)):text;
+    }
     void sendInput(){sendInput(input);}
     void sendInput(Widget input){
         CommandEditorScope scope(commandViewOverride,input);
-        string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
+        string command=localToWorld(getText(input));
         try{
             auto &d=document();
             const bool script=d.m_bEnableScripts && !d.m_strScriptPrefix.IsEmpty() &&
                 command.compare(0,d.m_strScriptPrefix.GetLength(),d.m_strScriptPrefix.str())==0;
             if(d.m_bSpellCheckOnSend && !script && !command.empty() && !d.spellAssetsDirectory.IsEmpty()){
                 if(d.SpellCheckCommand(-1,-1)<=0)return;
-                command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
+                command=localToWorld(getText(input));
             }
             d.lastPlayerActivity=activitySeconds();
             d.m_bNoEcho=telnet->m_bNoEcho;
@@ -3100,10 +3115,15 @@ public:
             if(!font)return {row,column};
             size_t offset=0;
             int previousWidth=0;
+            std::mbstate_t state{};
             while(offset<run.text.size()){
                 size_t end=offset+1;
-                while(end<run.text.size() && (run.text[end]&0xc0)==0x80)++end;
-                const string prefix=encoding(run.text.substr(0,end),"UTF-8",nl_langinfo(CODESET));
+                if(utf8World()){
+                    while(end<run.text.size() && (run.text[end]&0xc0)==0x80)++end;
+                }else{
+                    end=offset+localCharacterBytes(run.text.data()+offset,run.text.size()-offset,state);
+                }
+                const string prefix=worldToLocal(run.text.substr(0,end));
                 const int width=XmbTextEscapement(font,prefix.data(),prefix.size());
                 if(x<left+(glyph?width:(previousWidth+width)/2))return {row,column+offset};
                 previousWidth=width;
@@ -3330,7 +3350,7 @@ public:
             if(world->m_bCopySelectionToClipboard){
                 const bool html=world->m_bAutoCopyInHTML;
                 const string text=html?selectedOutputHtml():selectedOutputText();
-                if(!text.empty())writeClipboard(text.c_str(),true,html);
+                if(!text.empty())writeClipboard(text.c_str(),utf8World(),html);
             }
         }
         redraw();
@@ -3500,7 +3520,7 @@ public:
         XtVaSetValues(dialog,XmNselectionLabelString,caption,NULL);
         XmStringFree(caption);
         Widget text=XmSelectionBoxGetChild(dialog,XmDIALOG_TEXT);
-        setText(text,encoding(outputFindText,"UTF-8",nl_langinfo(CODESET)));
+        setText(text,worldToLocal(outputFindText));
         inheritFont(text,true);
         Widget options=XtVaCreateManagedWidget("options",xmRowColumnWidgetClass,dialog,NULL);
         auto toggle=[&](const char *name,const char *title,bool checked){
@@ -3522,7 +3542,7 @@ public:
                 client->outputFindCase=checked("*matchCase");
                 client->outputFindRegexp=checked("*regexp");
                 client->outputFindBackwards=checked("*backwards");
-                client->outputFindText=encoding(query,nl_langinfo(CODESET),"UTF-8");
+                client->outputFindText=client->localToWorld(query);
                 client->outputFindLine=0;
             }
             XtDestroyWidget(w);
@@ -3680,7 +3700,7 @@ public:
         case ID_EDIT_COPYASHTML:copyOutputHtml();break;
         case ID_EDIT_CUT:copyCommand(true);break;case ID_EDIT_COPY:
             if(canCopyOutput()){
-                if(!writeClipboard(selectedOutputText().c_str(),true))message(shell,"The clipboard is busy.");
+                if(!writeClipboard(selectedOutputText().c_str(),utf8World()))message(shell,"The clipboard is busy.");
             }else copyCommand(false);
             break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:pasteCommand();break;case ID_EDIT_SELECT_ALL:
             if(primaryOutputFocused())selectAllOutput(time);
