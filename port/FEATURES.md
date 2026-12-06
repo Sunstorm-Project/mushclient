@@ -48,6 +48,13 @@ It checked edge and interior pixels, rejected invalid arguments, and exported
 the result to BMP. The client rendered the test beneath the CDE window manager
 on an 8-bit emulated TCX display.
 
+The installed `abcd7f2` package accepted Telnet MSP and played a fragmented
+looping SOUND cue, stopped on Off, and then played a half-volume one-shot.
+The emulated CS4231 capture preserved signed stereo samples and measured
+a half/full RMS ratio of 0.500 with no clipping. The Solaris syscall trace
+showed `/dev/audio` closed for 1.93 seconds between the two cues. This
+measurement covers the guest PCM path through the emulated sound chip.
+
 The QEMU qualification used preview runtime packages and retained Solaris
 system directory attributes during the upgrade. Physical SS4 testing and
 packaged release qualification remain open.
