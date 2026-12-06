@@ -294,7 +294,7 @@ struct XMiniDrawing : mushworld::MiniDrawing {
     void shape(CMiniWindow &window,short action,MiniRect box,mushworld::MiniPoint first,mushworld::MiniPoint last,
                long penColour,long style,long penWidth,const mushworld::MiniBrush &brush) override {
         long long w=static_cast<long long>(box.right)-box.left,h=static_cast<long long>(box.bottom)-box.top;
-        if(w<=0 || h<=0 || w>65535 || h>65535) return;
+        if(w<=0 || h<=0 || (action!=2 && (w>65535 || h>65535))) return;
         long pen=std::clamp(penWidth,1L,65535L);
         const bool insideFrame=(style&15)==6 && pen>1;
         const int framePen=insideFrame?std::min<long long>({pen,w,h}):pen;
@@ -304,6 +304,36 @@ struct XMiniDrawing : mushworld::MiniDrawing {
             const bool insetOutline=insideFrame && !fill;
             const int inset=insetOutline?framePen/2:0;
             const int trim=fill?0:(insetOutline?framePen:1);
+            if(action==2) {
+                const long long left=static_cast<long long>(box.left)-tx+inset;
+                const long long top=static_cast<long long>(box.top)-ty+inset;
+                const long long right=left+w-trim,bottom=top+h-trim;
+                if(fill) {
+                    // Each mask tile is at most 1024 pixels in either dimension.
+                    const long long x=std::max(0LL,left),y=std::max(0LL,top);
+                    const long long r=std::min(1024LL,right),b=std::min(1024LL,bottom);
+                    if(x<r && y<b) XFillRectangle(display,bits,gc,x,y,r-x,b-y);
+                }else{
+                    setPen(gc,style,framePen);
+                    if(left>=SHRT_MIN && left<=SHRT_MAX && top>=SHRT_MIN && top<=SHRT_MAX &&
+                       right-left<=USHRT_MAX && bottom-top<=USHRT_MAX) {
+                        XDrawRectangle(display,bits,gc,left,top,right-left,bottom-top);
+                    }else{
+                        // Clip each real edge. Clipping the box would invent a
+                        // border along the edge of the visible mask.
+                        const long l=box.left+inset,t=box.top+inset;
+                        const long r=box.right-(trim-inset),b=box.bottom-(trim-inset);
+                        const mushworld::MiniPoint corners[]={{l,t},{r,t},{r,b},{l,b},{l,t}};
+                        for(size_t i=0;i<4;++i){
+                            XPoint from{},to{};
+                            double lo=0,hi=1;
+                            if(clipStroke(corners[i],corners[i+1],tx,ty,from,to,lo,hi))
+                                XDrawLine(display,bits,gc,from.x,from.y,to.x,to.y);
+                        }
+                    }
+                }
+                return;
+            }
             long x=box.left-tx+inset,y=box.top-ty+inset;
             int width=int(w)-trim,height=int(h)-trim;
             if(!fill) setPen(gc,style,framePen);
@@ -312,7 +342,7 @@ struct XMiniDrawing : mushworld::MiniDrawing {
                 else XDrawArc(display,bits,gc,ax,ay,aw,ah,start,sweep);
             };
             const int cornerTrim=insetOutline?framePen-1:0;
-            if(action==2 || (action==3 && (first.x<=cornerTrim || first.y<=cornerTrim))) {
+            if(action==3 && (first.x<=cornerTrim || first.y<=cornerTrim)) {
                 if(fill) XFillRectangle(display,bits,gc,x,y,width,height);
                 else XDrawRectangle(display,bits,gc,x,y,width,height);
             } else if(action==3) {
