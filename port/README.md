@@ -427,6 +427,12 @@ the client with `DISPLAY=:0` under that session. Bare Xsun is useful for
 low-level checks but omits the `dtwm` title bar, controls and resize border;
 it is not the intended desktop presentation.
 
+For manually started Xsun sessions, keep Solaris's default font path. It
+includes `/usr/openwin/lib/X11/fonts/F3bitmaps`, which provides the CDE
+`dt-interface` aliases. The Latin system alias resolves to Lucida Sans.
+An explicit bitmap-only `-fp` override can remove those aliases and change
+the appearance of menus and status text.
+
 The direct Xt/Motif shell was checked in Solaris 7 SPARC QEMU/CDE with
 `dtwm` decorations, all nine top-level menus, the original File dropdown,
 world-open dialog, and a real PennMUSH session. Keyboard input exercised the
