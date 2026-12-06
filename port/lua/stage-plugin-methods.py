@@ -22,6 +22,18 @@ parts=[predicates,
 # Release the unique owner at the original deletion points. Borrowed diagnostic
 # contexts keep their existing lifetime; normal loaded plugins are owned.
 parts=[part.replace('delete pPlugin;', 'DeleteOwnedPlugin (pPlugin);') for part in parts]
+# Native dialog actions notify once after a multi-selection batch. Script
+# callers keep the original per-call notification through the default argument.
+for signature in ('ReloadPlugin', 'UnloadPlugin'):
+    marker=f'long CMUSHclientDoc::{signature}(LPCTSTR PluginID)'
+    indices=[i for i,part in enumerate(parts) if marker in part]
+    assert len(indices)==1,marker
+    index=indices[0]
+    part=parts[index]
+    start=part.index(marker)
+    notification=part.index('PluginListChanged ();',start)
+    parts[index]=(part[:notification]+'if (notify) '+part[notification:]).replace(
+        marker, f'long CMUSHclientDoc::{signature}(LPCTSTR PluginID, bool notify)', 1)
 call=method('long CMUSHclientDoc::CallPlugin(', 'long CMUSHclientDoc::PluginSupports(')
 start=call.index('  else\n    {');end=call.index('  m_CurrentPlugin = pSavedPlugin;',start)
 call=call[:start]+call[end:]

@@ -997,7 +997,9 @@ public:
         SetUpVariantDate(value,CTime(date.GetYear(),date.GetMonth(),date.GetDay(),
             date.GetHour(),date.GetMinute(),date.GetSecond()));
     }
-    long LoadPlugin(LPCTSTR);long ReloadPlugin(LPCTSTR);long UnloadPlugin(LPCTSTR);
+    long LoadPlugin(LPCTSTR);
+    long ReloadPlugin(LPCTSTR,bool notify=true);
+    long UnloadPlugin(LPCTSTR,bool notify=true);
     long EnablePlugin(LPCTSTR,BOOL);long PluginSupports(LPCTSTR,LPCTSTR);
     BOOL IsPluginInstalled(LPCTSTR);
     long SaveState();long BroadcastPlugin(long,LPCTSTR);long CallPlugin(LPCTSTR,LPCTSTR,LPCTSTR);

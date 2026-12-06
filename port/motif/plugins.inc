@@ -134,8 +134,17 @@ void pluginAction(PluginAction action){
             if(bool(p->m_bEnabled)==enable)continue;
             result=world->EnablePlugin(id.c_str(),enable);notify=true;verb=enable?"Enabled":"Disabled";break;
         }
-        case Reload:result=world->ReloadPlugin(id.c_str());verb="Reinstalled";break;
-        case Remove:result=world->UnloadPlugin(id.c_str());verb="Removed";break;
+        case Reload:
+            result=world->ReloadPlugin(id.c_str(),false);
+            // Reload removes the old plugin before attempting to read the file.
+            notify|=result==0 || !world->GetPlugin(id.c_str());
+            verb="Reinstalled";
+            break;
+        case Remove:
+            result=world->UnloadPlugin(id.c_str(),false);
+            notify|=result==0;
+            verb="Removed";
+            break;
         default:continue;
         }
         if(result==0)world->Note((verb+" plugin "+name+" ("+id+")").c_str());
