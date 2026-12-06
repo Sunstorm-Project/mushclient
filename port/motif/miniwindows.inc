@@ -81,6 +81,24 @@ struct XMiniDrawing : mushworld::MiniDrawing {
     };
     std::unique_ptr<mushworld::MiniFont> font(const char *name,double size,bool bold,bool italic,
                                               bool underline,bool strike,short charset,short pitch) override {
+        auto *displayScreen=DefaultScreenOfDisplay(display);
+        const unsigned dpi=unsigned(25.4*HeightOfScreen(displayScreen)/std::max(1,HeightMMOfScreen(displayScreen))+0.5);
+        const auto points=FT_F26Dot6(std::clamp(size>0?size:10.0,1.0,1024.0)*64);
+        const FT_Pos target=long(points)*dpi/72;
+        auto match=privateFonts.match(name,bold,italic,target);
+        if(FT_Face face=match.second){
+            FT_Error error=FT_Set_Char_Size(face,0,points,dpi,dpi);
+            if(error && face->num_fixed_sizes>0){
+                int nearest=0;
+                for(int index=1;index<face->num_fixed_sizes;++index)
+                    if(std::abs(long(face->available_sizes[index].y_ppem)-target)<
+                       std::abs(long(face->available_sizes[nearest].y_ppem)-target))nearest=index;
+                error=FT_Select_Size(face,nearest);
+            }
+            if(!error)return std::make_unique<PrivateMiniFont>(std::move(match.first),face,
+                underline,strike,charset,pitch);
+            FT_Done_Face(face);
+        }
         string family=name;
         if(family.empty()) family=(pitch&3)==1?"courier":"helvetica";
         if(!strcasecmp(name,"Courier New")) family="courier";

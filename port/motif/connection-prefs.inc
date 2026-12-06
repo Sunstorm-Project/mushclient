@@ -95,6 +95,10 @@ void loadConnectionPreferences() {
                     continue;
                 }
                 const int number=sqlite3_column_int(stmt,1);
+                if(key==toolbarPositionPreference){
+                    loadToolbarPositions(stored);
+                    continue;
+                }
                 if(key=="SolarisToolbarMask"){
                     for(unsigned i=0;i<toolbarVisible.size();++i)toolbarVisible[i]=(number&(1<<i))!=0;
                     continue;

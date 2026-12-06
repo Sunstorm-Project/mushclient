@@ -98,7 +98,16 @@ The world toolbar has two groups so it can reflow at narrow widths. The Info
 Bar defaults to the bottom, above the status bar. `SetToolBarPosition` can
 dock each bar on any side or float it in a native window. The View menu's
 Reset Toolbar Locations command restores the default positions without changing
-which bars are shown.
+which bars are shown. The native preferences database saves scripted
+positions and resets between sessions.
+
+## Private fonts
+
+`AddFont` loads a file into the application with FreeType. Other applications
+use their normal X fonts. Lua can list registered families using
+`utils.getfontfamilies` and select them with `WindowFont`. Existing Motif
+controls and the world text panes use X font sets. Miniwindows draw private
+fonts in one-bit coverage at the requested colour, including on 8-bit TCX.
 
 ## Lua locale files
 

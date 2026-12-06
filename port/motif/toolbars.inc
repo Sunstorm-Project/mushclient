@@ -261,21 +261,48 @@ void notifyToolbarPositions(){
     }else scheduleToolbarLayout();
 }
 
+static constexpr const char *toolbarPositionPreference="SolarisToolbarPositions";
+
+static void loadToolbarPositions(const string &value){
+    std::istringstream input(value);
+    auto positions=defaultToolbarPositions();
+    for(auto &position:positions){
+        int side=0,floating=0;
+        long top=0,left=0;
+        if(!(input>>side>>floating>>top>>left) || (floating!=0 && floating!=1) ||
+           (floating?(side!=1 && side!=3):(side<1 || side>4)) ||
+           top<-32768L || top>32767L || left<-32768L || left>32767L)
+            return;
+        position={unsigned(side),floating!=0,top,left};
+    }
+    input>>std::ws;
+    if(input.eof())toolbarPositions=positions;
+}
+
+bool saveToolbarPositions(const std::array<ToolbarPosition,4> &positions){
+    std::ostringstream value;
+    for(const auto &position:positions)
+        value<<position.side<<' '<<int(position.floating)<<' '<<position.top<<' '<<position.left<<' ';
+    if(!savePreference(toolbarPositionPreference,value.str()))return false;
+    toolbarPositions=positions;
+    notifyToolbarPositions();
+    return true;
+}
+
 long positionToolbar(short which,bool floating,short side,long top,long left){
     using namespace mushworld;
     if(which<1 || which>4 || (floating?(side!=1 && side!=3):(side<0 || side>4)))
         return eBadParameter;
     // Native geometry uses signed X11 positions. Bound stored coordinates
     // before computing frame-relative positions or docking offsets.
-    toolbarPositions[which-1]={unsigned(side?side:1),floating,
+    auto positions=toolbarPositions;
+    positions[which-1]={unsigned(side?side:1),floating,
         std::clamp(top,-32768L,32767L),std::clamp(left,-32768L,32767L)};
-    notifyToolbarPositions();
-    return eOK;
+    return saveToolbarPositions(positions)?eOK:eCouldNotOpenFile;
 }
 
 void resetToolbarPositions(){
-    toolbarPositions=defaultToolbarPositions();
-    notifyToolbarPositions();
+    saveToolbarPositions(defaultToolbarPositions());
 }
 
 void toggleToolbar(unsigned index){
@@ -416,8 +443,9 @@ void updateToolbarParents(){
                 const auto found=std::find(popups.begin(),popups.end(),widget);
                 if(found!=popups.end()){
                     const auto slot=found-popups.begin();
-                    toolbarPositions[slot]=defaultToolbarPositions()[slot];
-                    client.notifyToolbarPositions();
+                    auto positions=toolbarPositions;
+                    positions[slot]=defaultToolbarPositions()[slot];
+                    client.saveToolbarPositions(positions);
                 }
             },this);
         }

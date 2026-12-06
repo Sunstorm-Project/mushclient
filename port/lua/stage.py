@@ -66,7 +66,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
          'GetOptionList', 'GetAlphaOptionList', 'GetLoadedValue', 'GetDefaultValue', 'GetCurrentValue',
          'GetDeviceCaps', 'GetSystemMetrics', 'GetSysColor', 'Debug',
-         'DoCommand', 'GetInternalCommandsList', 'GetHostAddress', 'GetHostName', 'GetFrame', 'ResetIP', 'SetFrameBackgroundColour', 'Transparency', 'SetToolBarPosition',
+         'DoCommand', 'GetInternalCommandsList', 'GetHostAddress', 'GetHostName', 'GetFrame', 'ResetIP', 'SetFrameBackgroundColour', 'Transparency', 'SetToolBarPosition', 'AddFont',
          'Base64Decode', 'Base64Encode', 'FixupEscapeSequences', 'FixupHTML', 'MakeRegularExpression',
          'Replace', 'StripANSI', 'TranslateGerman', 'TranslateDebug', 'Trim',
          'GetUniqueID', 'GetUniqueNumber', 'CreateGUID', 'GetScriptTime', 'Hash', 'ErrorDesc', 'OpenBrowser', 'Help', 'Hyperlink', 'SetInputFont', 'SetOutputFont',

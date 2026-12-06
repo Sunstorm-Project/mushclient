@@ -51,6 +51,8 @@
 #include <clocale>
 #include <functional>
 #include <fstream>
+#include <ft2build.h>
+#include FT_FREETYPE_H
 #include <map>
 #include <limits>
 #include <memory>
@@ -179,6 +181,7 @@ void prompt(Widget parent,const string &title,const string &initial,std::functio
     XtAddCallback(dialog,XmNcancelCallback,[](Widget w,XtPointer,XtPointer){XtDestroyWidget(w);},NULL);
     XtAddCallback(dialog,XmNdestroyCallback,[](Widget,XtPointer p,XtPointer){delete static_cast<Prompt*>(p);},p);styleDialog(dialog,title);XtManageChild(dialog);
 }
+#include "private-fonts.inc"
 #include "miniwindows.inc"
 #include "hotspots.inc"
 #include "media-download.inc"
@@ -1586,7 +1589,11 @@ public:
         },this);
     }
     void bindGraphics(mushworld::WorldOptions &d){
-        d.onFontFamilies=[this]{return availableFontFamilies();};
+        d.onFontFamilies=[this]{
+            auto families=availableFontFamilies();
+            privateFonts.list(families);
+            return families;
+        };
         d.onScriptDebugger=[this](const mushworld::ScriptDebugSession &session){return scriptDebugger(session);};
         d.onSystemQuery=[this](mushworld::WorldOptions::SystemQuery query,long index){
             using Query=mushworld::WorldOptions::SystemQuery;
@@ -1802,7 +1809,9 @@ public:
             }
             return true;
         };
-        d.onLiveInfo=[this](long id){
+        auto fontFiles=std::make_shared<PrivateFonts::Files>();
+        d.onAddFont=[fontFiles](LPCTSTR path){return privateFonts.add(path,*fontFiles);};
+        d.onLiveInfo=[this,fontFiles](long id){
             mushworld::NativeStringVariant value;
             // Preserve the original information IDs and Lua value types.
             const auto dimension=[this,&value](Widget widget,bool width) {
@@ -1815,6 +1824,7 @@ public:
             case 70: world->SetUpVariantString(value,translatorLocale);break;
             case 115: world->SetUpVariantBool(value,mushworld::TranslatorLoaded());break;
             case 75: world->SetUpVariantString(value,telnet->m_IAC_subnegotiation_data.c_str());break;
+            case 76: world->SetUpVariantString(value,fontFiles->empty()?"":fontFiles->front()->path.c_str());break;
             case 82: world->SetUpVariantString(value,preferencesPath.c_str());break;
             case 84: world->SetUpVariantString(value,scriptBrowsingDirectory.c_str());break;
             case 101: world->SetUpVariantBool(value,telnet->m_bNoEcho);break;

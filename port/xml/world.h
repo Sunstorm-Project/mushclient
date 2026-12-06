@@ -277,6 +277,8 @@ public:
     long SetToolBarPosition(short which,BOOL floating,short side,long top,long left){
         return onToolbarPosition?onToolbarPosition(which,floating!=0,side,top,left):eBadParameter;
     }
+    std::function<long(LPCTSTR)> onAddFont;
+    long AddFont(LPCTSTR path){return onAddFont?onAddFont(path):eNoSuchCommand;}
     long GetFrame(){return onFrame?onFrame():0;}
     std::function<void(COLORREF)> onFrameBackground;
     void SetFrameBackgroundColour(long colour){if(onFrameBackground)onFrameBackground(colour);}
