@@ -104,7 +104,8 @@ static void testMxpLinks(){
         for(auto &line:lines)if(line->m_nLineNumber>=first)buffer.AddTail(line.get());
     };
     const std::string wire="\x1b[6z<send href='look &text;' hint='See &text;'><b>gate</b></send>."
-        "<send prompt>say </send><a href='https://example.invalid/'>help</a>\r\n";
+        "<send prompt>say </send><a href='https://example.invalid/'>help</a>"
+        "<a xch_cmd='Look &text;' xch_hint='See &text;'>plaque</a>\r\n";
     for(char byte:wire)doc.Receive(&byte,1);
     if(lines.size()!=1)throw std::runtime_error("MXP links: missing display line");
     const auto &line=*lines[0];
@@ -113,21 +114,30 @@ static void testMxpLinks(){
         const CStyle *style=line.styleList.GetNext(pos);
         if(!style->iLength)continue;
         actions.push_back(style->iFlags&ACTIONTYPE);
-        if(actions.back()==ACTION_SEND &&
-           (!style->pAction || style->pAction->m_strAction!="look gate" || style->pAction->m_strHint!="See gate" || !(style->iFlags&HILITE)))
-            throw std::runtime_error("MXP SEND action, hint, or nested bold");
+        if(actions.back()==ACTION_SEND){
+            if(!style->pAction)throw std::runtime_error("MXP SEND action missing");
+            if(actions.size()==1){
+                if(style->pAction->m_strAction!="look gate" || style->pAction->m_strHint!="See gate" || !(style->iFlags&HILITE))
+                    throw std::runtime_error("MXP SEND action, hint, or nested bold");
+            }else if(style->pAction->m_strAction!="Look plaque" || style->pAction->m_strHint!="See plaque")
+                throw std::runtime_error("Pueblo command link target or hint");
+        }
         if(actions.back()==ACTION_PROMPT && (!style->pAction || style->pAction->m_strAction!="say "))
             throw std::runtime_error("MXP PROMPT uses visible text");
         if(actions.back()==ACTION_HYPERLINK && (!style->pAction || style->pAction->m_strAction!="https://example.invalid/"))
             throw std::runtime_error("MXP A action");
     }
-    if(actions!=std::vector<unsigned>{ACTION_SEND,ACTION_NONE,ACTION_PROMPT,ACTION_HYPERLINK})
-        throw std::runtime_error("MXP action boundaries");
+    if(actions!=std::vector<unsigned>{ACTION_SEND,ACTION_NONE,ACTION_PROMPT,ACTION_HYPERLINK,ACTION_SEND} ||
+       !doc.m_bPuebloActive)
+        throw std::runtime_error("MXP action boundaries or Pueblo command link type");
 }
 static void testMxpImageLinks(){
     const std::string url="https://example.invalid/atlas.png";
-    const std::string wire="before\x1b[6z<image url='https://example.invalid/' fname='atlas.png'>after\r\n";
-    for(size_t split=0;split<=wire.size();++split){
+    const std::string cases[]={
+        "before\x1b[6z<image url='https://example.invalid/' fname='atlas.png'>after\r\n",
+        "before\x1b[6z<img src='https://example.invalid/atlas.png'>after\r\n"
+    };
+    for(const auto &wire:cases)for(size_t split=0;split<=wire.size();++split){
         CMUSHclientDoc doc;doc.EnableDisplay();doc.MXP_On();
         std::vector<std::unique_ptr<CLine>> lines;
         doc.onDisplayLine=[&](std::unique_ptr<CLine> line){lines.push_back(std::move(line));};

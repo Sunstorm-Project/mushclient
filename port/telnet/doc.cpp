@@ -506,7 +506,14 @@ void CMUSHclientDoc::ApplyMxpAtom(const CString &name,CArgumentList &ArgumentLis
     auto SetColour=[this](const CString &colour,COLORREF &value){
         return resolveMxpColour?resolveMxpColour(colour,value):!colour.IsEmpty();
     };
-    switch(tag->iAction){
+    int actionCode=tag->iAction;
+    // The original client accepts Pueblo command links in either MXP mode.
+    if(actionCode==MXP_ACTION_HYPERLINK &&
+       !GetArgument(ArgumentList,"xch_cmd",0,true).IsEmpty()){
+        m_bPuebloActive=true;
+        actionCode=MXP_ACTION_SEND;
+    }
+    switch(actionCode){
     case MXP_ACTION_USER:
     case MXP_ACTION_PASSWORD:{
         const bool password=tag->iAction==MXP_ACTION_PASSWORD;
@@ -536,7 +543,7 @@ void CMUSHclientDoc::ApplyMxpAtom(const CString &name,CArgumentList &ArgumentLis
             else if(mode.CompareNoCase("html")==0)m_bSuppressNewline=false;
         }
         CString url=GetArgument(ArgumentList,"url",0,false);
-        if(url.IsEmpty() && m_bPuebloActive)url=GetArgument(ArgumentList,"src",0,false);
+        if(url.IsEmpty())url=GetArgument(ArgumentList,"src",0,false);
         if(url.IsEmpty())break;
         url+=GetArgument(ArgumentList,"fname",0,false);
 
@@ -557,7 +564,7 @@ void CMUSHclientDoc::ApplyMxpAtom(const CString &name,CArgumentList &ArgumentLis
 #include "mxp_format_effects.inc"
     }
     if(active && !m_ActiveTagList.Find(active))active=nullptr;
-    if(active && (tag->iAction==MXP_ACTION_SEND || tag->iAction==MXP_ACTION_HYPERLINK)){
+    if(active && (actionCode==MXP_ACTION_SEND || actionCode==MXP_ACTION_HYPERLINK)){
         // A link expanded at tag close needs its own mutable action while open.
         CAction *action;
         if (strAction.IsEmpty() || strAction.Find("&text;") >= 0 || strHint.Find("&text;") >= 0) {
