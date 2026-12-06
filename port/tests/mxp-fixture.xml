@@ -1,5 +1,5 @@
 <muclient><plugin name="MXP_Acceptance" language="Lua" id="bb0011223344556677889900"/>
-<triggers><trigger name="send_style" match="Inspect torch" enabled="y" script="inspect_send"/><trigger name="incoming" match="Seen: *" enabled="y" script="received"/><trigger name="map" match="inspect mapper" enabled="y" script="inspect_map"/></triggers>
+<triggers><trigger name="image_link" match="inspect image" enabled="y" script="inspect_image"/><trigger name="send_style" match="Inspect torch" enabled="y" script="inspect_send"/><trigger name="incoming" match="Seen: *" enabled="y" script="received"/><trigger name="map" match="inspect mapper" enabled="y" script="inspect_map"/></triggers>
 <script><![CDATA[
 local started,entity=false,''
 function OnPluginMXPstart() started=true end
@@ -69,6 +69,25 @@ function inspect_send()
     end
   end
   error("Missing MXP SEND style")
+end
+function inspect_image()
+  local url = "https://example.invalid/torch.png"
+  local last = GetLinesInBufferCount()
+  for row = last, math.max(1, last - 5), -1 do
+    local text, linked = "", true
+    for _,run in ipairs(GetStyleInfo(row) or {}) do
+      if run.text ~= "" then
+        text = text .. run.text
+        linked = linked and run.actiontype == 2 and run.action == url
+      end
+    end
+    if text == "[" .. url .. "]" then
+      assert(linked)
+      SendNoEcho("mxp-image-link-ok")
+      return
+    end
+  end
+  error("Missing MXP IMAGE link")
 end
 function OnPluginMXPstop() assert(started);Send('mxp-stop-ok') end
 ]]></script></muclient>

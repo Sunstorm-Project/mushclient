@@ -56,12 +56,16 @@ def main():
                 raise ValueError(f"Unsupported capability advertised: {complete!r}")
             peer.sendall(b"\x1b[4z<send href='look at torch' hint='Inspect the torch'>Inspect torch</send>\r\n")
             expect(stream.readline(), b"mxp-send-style-ok\r\n")
+            # IMAGE follows the upstream bracketed-link behavior without
+            # advertising support for inline bitmap rendering.
+            peer.sendall(b"\x1b[4z<image url='https://example.invalid/' fname='torch.png'>\r\ninspect image\r\n")
+            expect(stream.readline(), b"mxp-image-link-ok\r\n")
             peer.sendall(b"\x1b[4z<mxp off>")
             expect(stream.readline(), b'mxp-stop-ok\r\n')
             peer.sendall(bytes([IAC, DONT, MXP]))
             expect(stream.read(3), bytes([IAC, WONT, MXP]))
 
-        print("Passed MXP negotiation, entity expansion, styled trigger, capability discovery, version and shutdown")
+        print("Passed MXP negotiation, entity expansion, styled trigger, capability discovery, version, image links and shutdown")
 
 
 if __name__ == "__main__":
