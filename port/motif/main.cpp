@@ -1001,12 +1001,17 @@ public:
             app->refreshMenus();
         },this);
         for(Widget pane : {input,draw}){
-            XtAddEventHandler(pane,KeyPressMask,False,[](Widget,XtPointer data,XEvent *event,Boolean *dispatch){
+            XtAddEventHandler(pane,KeyPressMask,False,[](Widget pane,XtPointer data,XEvent *event,Boolean *dispatch){
                 auto *client=static_cast<Client*>(data);
                 const unsigned modifiers=event->xkey.state&(ControlMask|ShiftMask|Mod1Mask);
                 if(!client->world)return;
                 const KeySym key=XLookupKeysym(&event->xkey,0);
                 if(client->hasCustomAccelerator(key,modifiers))return;
+                if(pane==client->draw && key==XK_a && modifiers==ControlMask){
+                    client->selectAllOutput(event->xkey.time);
+                    *dispatch=False;
+                    return;
+                }
                 if(key==XK_c && modifiers==ControlMask && client->canCopyOutput()){
                     client->command(mushmenu::ID_EDIT_COPY);
                     *dispatch=False;
@@ -1052,6 +1057,11 @@ public:
             CommandEditorScope scope(a->commandViewOverride,editor);
             if(key==XK_Return || key==XK_KP_Enter){a->sendInput(editor);*dispatch=False;return;}
             if(!a->world)return;
+            if(key==XK_a && modifiers==ControlMask){
+                XmTextSetSelection(editor,0,XmTextGetLastPosition(editor),event->xkey.time);
+                *dispatch=False;
+                return;
+            }
             if((key==XK_Tab || key==XK_ISO_Left_Tab) && modifiers==ShiftMask){
                 a->completeFunction();*dispatch=False;return;
             }
@@ -2982,7 +2992,9 @@ public:
             case ID_GAME_DOMAPPERCOMMENT:case ID_GAME_DOMAPPERSPECIAL:enabled=world&&world->m_bMapping;break;
             case ID_FILE_IMPORT:case ID_GAME_CONFIGURE_COMMANDS:case ID_GAME_CONFIGURE_OUTPUT:case ID_GAME_CONFIGURE_COLOURS:case ID_GAME_CONFIGURE_CUSTOM_COLOURS:case ID_DEBUG_WORLD_INPUT:case ID_GAME_CONFIGURE_SENDFILE:case ID_GAME_CONFIGURE_PASTETOWORLD:case ID_GAME_CONFIGURE_LOGGING:case ID_GAME_CONFIGURE_SCRIPTING:case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:case ID_GAME_CONFIGURE_NOTES:case ID_GAME_CONFIGURE_MXPPUEBLO:case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:case ID_GAME_CONFIGURE_AUTOSAY:case ID_GAME_CONFIGURE_KEYPAD:case ID_GAME_CONFIGURE_MACROS:case ID_GAME_CONFIGURE_TRIGGERS:case ID_GAME_CONFIGURE_TIMERS:case ID_GAME_CONFIGURE_ALIASES:case ID_GAME_CONFIGURE_VARIABLES:case ID_GAME_MAPPER:case ID_FILE_PLUGINS:case ID_FILE_PLUGINWIZARD:case ID_FILE_SAVE:case ID_FILE_SAVE_AS:case ID_DISPLAY_STOPSOUNDPLAYING:case ID_FILE_LOGSESSION:enabled=world!=nullptr;break;case ID_FILE_CLOSE:enabled=world!=nullptr;break;case ID_FILE_OPENWORLDSINSTARTUPLIST:case ID_CONNECTION_CONNECTTOWORLDSINSTARTUPLIST:enabled=windows&&!startupWorlds.empty();break;
             case ID_CONNECTION_CONNECTTOALLOPENWORLDS:enabled=windows?windows->canConnect():fd<0&&!address.empty();break;case ID_CONNECTION_CONNECT:enabled=fd<0&&!address.empty();break;case ID_CONNECTION_DISCONNECT:enabled=fd>=0;break;
-            case ID_FILE_WINSOCK:case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&pasteAvailable;break;case ID_EDIT_PASTE:enabled=input&&pasteAvailable;break;case ID_EDIT_SELECT_ALL:enabled=input&&XmTextGetLastPosition(input)>0;break;
+            case ID_FILE_WINSOCK:case ID_FILE_PRINT_SETUP:enabled=true;break;case ID_GAME_CONFIGURE_PRINTING:enabled=bool(world);break;case ID_FILE_PRINT_WORLD:enabled=world&&total()>0;break;case ID_FILE_SAVESELECTION:enabled=selectedOutputRange().has_value();break;case ID_EDIT_CUT:enabled=selection;break;case ID_EDIT_COPY:enabled=selection||canCopyOutput();break;case ID_EDIT_COPYASHTML:enabled=canCopyOutput();break;case ID_GAME_PASTEFILE:enabled=live&&pasteLines.empty();break;case ID_EDIT_PASTETOMUSH:enabled=live&&pasteLines.empty()&&pasteAvailable;break;case ID_EDIT_PASTE:enabled=input&&pasteAvailable;break;case ID_EDIT_SELECT_ALL:
+                enabled=primaryOutputFocused()?total()>0:input&&XmTextGetLastPosition(commandEditorWidget())>0;
+                break;
             case ID_EDIT_GOTOMATCHINGBRACE:case ID_EDIT_SELECTTOMATCHINGBRACE:
                 enabled=input&&XmTextGetLastPosition(input)>0;break;
             case ID_WINDOW_NEW:enabled=world!=nullptr;break;
@@ -3297,6 +3309,21 @@ public:
             return {};
         return range;
     }
+    bool primaryOutputFocused() const{
+        Widget focused=XmGetFocusWidget(shell);
+        if(focused==input || focused==draw)return focused==draw;
+        return focusedOutputView==draw;
+    }
+    void selectAllOutput(Time time){
+        if(!world || !total())return;
+        stopOutputDrag();
+        XmTextClearSelection(input,time);
+        outputSelection=std::make_pair(OutputPosition{0,0},OutputPosition{total()-1,SIZE_MAX});
+        selectedOutputLine=0;
+        highlightOutputLine=false;
+        redraw();
+        refreshMenus();
+    }
     bool canCopyOutput(){
         return XmGetFocusWidget(shell)!=input && selectedOutputRange().has_value();
     }
@@ -3606,7 +3633,10 @@ public:
             if(canCopyOutput()){
                 if(!writeClipboard(selectedOutputText().c_str(),true))message(shell,"The clipboard is busy.");
             }else copyCommand(false);
-            break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:pasteCommand();break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
+            break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:pasteCommand();break;case ID_EDIT_SELECT_ALL:
+            if(primaryOutputFocused())selectAllOutput(time);
+            else if(Widget editor=commandEditorWidget())XmTextSetSelection(editor,0,XmTextGetLastPosition(editor),time);
+            break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().DiscardQueue();break;
         case ID_VIEW_ALWAYSONTOP:toggleAlwaysOnTop();break;
         case ID_VIEW_RESET_TOOLBARS:resetToolbarPositions();break;
