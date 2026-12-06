@@ -22,6 +22,30 @@ binary and passed `pkgchk SSTmush`.
 The final physical SS4 pass remains open for this preview. Earlier physical
 evidence below applies to its recorded revision. Audible MT-32 playback remains a separate check.
 
+## Solaris 7 shared runtime qualification
+
+The installed `58e7377` preview passed `pkgchk SSTmush` and ran on an 8-bit
+Xsun display after a Solaris 7 QEMU reboot. The executable resolved OpenSSL
+3.6.2, libsolcompat and libgcc from `/opt/sst/lib`. PRNGD created the system
+and SSH jail sockets during startup, and OpenSSH 10.3p1 accepted a new session.
+The loopback world exercised connection and Lua callbacks, aliases, triggers,
+timers, bundled MSP plugin loading, and miniwindow text and pixel readback.
+
+The native client also completed a TLS world connection with a trusted
+certificate for `127.0.0.1` and sent a command. A certificate for a different
+IP address and a certificate outside the test trust store each failed before
+the world connect callback. These tests used an isolated loopback peer and
+the installed client with the shared OpenSSL libraries.
+
+The original world menu still includes Arrange Icons, which has no Motif
+handler. The recent-file menu is populated separately at runtime. Other
+menu actions can be disabled when their world, connection or selection
+requirements are absent.
+
+The QEMU qualification used preview runtime packages and retained Solaris
+system directory attributes during the upgrade. Physical SS4 testing and
+packaged release qualification remain open.
+
 ## Earlier integration checkpoints
 
 | Area | Original source | Native port state / remaining work |
