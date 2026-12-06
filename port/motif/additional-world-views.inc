@@ -97,9 +97,10 @@ void openAdditionalView(){
         client.paintWorldView(view.draw,view.form,view.gc,view.top,view.rows,
                               view.background,view.foreground,false);
     },&view);
-    XtAddCallback(view.draw,XmNresizeCallback,[](Widget,XtPointer data,XtPointer){
+    XtAddCallback(view.draw,XmNresizeCallback,[](Widget widget,XtPointer data,XtPointer){
         auto &view=*static_cast<AdditionalWorldView*>(data);
         view.client.redrawAdditionalView(view,view.top+view.rows>=view.previousCount);
+        view.client.scheduleOutputResizeNotification(widget);
     },&view);
     auto scroll=[](Widget,XtPointer data,XtPointer value){
         auto &view=*static_cast<AdditionalWorldView*>(data);

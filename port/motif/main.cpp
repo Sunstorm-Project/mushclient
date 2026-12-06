@@ -340,7 +340,8 @@ public:
     std::unique_ptr<OutputColours> outputColours,inputColours;
     Pixel inputThemeText=0,inputThemeBackground=0,inputPaneThemeBackground=0;
     Widget inputPane=nullptr;
-    XtIntervalId inputResizeWatch=0;
+    XtIntervalId inputResizeWatch=0,outputResizeWatch=0;
+    unsigned long outputResizeWorld=0;
     Dimension inputWrapWidth=0;
     bool inputAutoLayout=false;
     bool autoConnect=true;
@@ -386,6 +387,7 @@ public:
     }return *world;}
     ~Client(){if(worldFocusWatch)XtRemoveTimeOut(worldFocusWatch);additionalViews.clear();if(inputResizeWatch)XtRemoveTimeOut(inputResizeWatch);stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         cancelScriptConnection();
+        if(outputResizeWatch)XtRemoveTimeOut(outputResizeWatch);
         if(scriptCommandWatch)XtRemoveTimeOut(scriptCommandWatch);
         world.reset();
         releaseWorldFonts();
@@ -928,7 +930,11 @@ public:
             }
         },this);
         XtAddCallback(draw,XmNexposeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->paint();},this);
-        XtAddCallback(draw,XmNresizeCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->resize();},this);
+        XtAddCallback(draw,XmNresizeCallback,[](Widget widget,XtPointer data,XtPointer){
+            auto &client=*static_cast<Client*>(data);
+            client.resize();
+            client.scheduleOutputResizeNotification(widget);
+        },this);
         XtAddEventHandler(draw,PointerMotionMask|LeaveWindowMask|ButtonPressMask|ButtonReleaseMask,False,
             [](Widget,XtPointer data,XEvent *event,Boolean *dispatch){
                 auto *client=static_cast<Client*>(data);
@@ -1129,6 +1135,18 @@ public:
         const long right=area.right<=0?std::max(left+20,width+area.right):area.right;
         const long bottom=area.bottom<=0?std::max(topEdge+20,height+area.bottom):area.bottom;
         return {left,topEdge,std::clamp(right,left,long(width)),std::clamp(bottom,topEdge,long(height))};
+    }
+    void scheduleOutputResizeNotification(Widget drawing){
+        if(!world || !running || !XtIsRealized(drawing))return;
+        outputResizeWorld=notepadWorldInstance;
+        if(outputResizeWatch)return;
+        // Let Motif finish layout before a script reads or changes the output geometry.
+        outputResizeWatch=XtAppAddTimeOut(context,0,[](XtPointer data,XtIntervalId*){
+            auto &client=*static_cast<Client*>(data);
+            client.outputResizeWatch=0;
+            if(client.running && client.world && client.outputResizeWorld==client.notepadWorldInstance)
+                client.world->SendToAllPluginCallbacks("OnPluginWorldOutputResized");
+        },this);
     }
     void resize(bool textRectangleChanged=false){
         if(!draw||!XtIsRealized(draw))return;
