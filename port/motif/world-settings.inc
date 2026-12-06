@@ -623,7 +623,7 @@ void outputSettings(){
     Number numbers[]={
         {"max_output_lines","Scrollback lines",200,500000,nullptr},
         {"wrap_column","Wrap column",20,MAX_LINE_WIDTH,nullptr},
-        {"line_spacing","Extra line spacing (pixels)",0,100,nullptr},
+        {"line_spacing","Line height (pixels, 0 uses font)",0,100,nullptr},
     };
     for(auto &number:numbers){
         number.field=mapField(layout,number.key,number.label,std::to_string(doc.GetOption(number.key)));

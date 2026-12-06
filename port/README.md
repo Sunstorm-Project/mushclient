@@ -533,7 +533,8 @@ Game > Configure > Output edits the original scrollback, wrapping, spacing,
 text style, pause, and Telnet settings. Choose Font lists installed Xsun
 fixed-width fonts and stores the selected font name with the world. The CDE
 font applies when requested or when a saved font is unavailable. Lua `GetInfo(240)` reports
-the active output font width used for automatic wrapping.
+the active output font width used for automatic wrapping. A positive saved
+`line_spacing` sets the full row height in pixels. Zero uses the font height.
 
 Game > Configure > Commands edits the world defaults for stacking,
 speedwalk pacing, command history, and tab completion. Active worlds

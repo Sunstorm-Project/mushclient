@@ -831,6 +831,10 @@ public:
         if(XFontSet font=regularOutputFont())return XmbTextEscapement(font,"M",1);
         return 0;
     }
+    int outputRowHeight() const{
+        // A positive saved line spacing overrides the font's natural height.
+        return world && world->m_iLineSpacing>0?world->m_iLineSpacing:baseLineHeight;
+    }
     void updateOutputFont(){
         string name;
         if(world)name=world->m_bUseDefaultOutputFont?defaultOutputFont:world->m_font_name.str();
@@ -858,7 +862,7 @@ public:
             baseLineHeight=std::max(1,int(extents->max_logical_extent.height));
             ascent=-extents->max_logical_extent.y;
         }
-        lineHeight=baseLineHeight+(world?world->m_iLineSpacing:0);
+        lineHeight=outputRowHeight();
         resize();
     }
     void buildMenus() {
@@ -1897,7 +1901,7 @@ public:
         updateInputColours();
         updateInputWrap();
         updateOutputFont();
-        lineHeight=baseLineHeight+d.m_iLineSpacing;
+        lineHeight=outputRowHeight();
         resize();
         syncActiveView();
         miniPointer=MiniPointer{};linkPointerInside=false;scriptCursor.reset();updateHotspotFeedback();
@@ -1974,7 +1978,7 @@ public:
                 }
             }else if(fd>=0 && !connecting && telnet->m_bNAWS_wanted && previousWidth!=world->m_nWrapColumn)
                 telnet->SendWindowSizes(world->m_nWrapColumn);
-            const int height=baseLineHeight+world->m_iLineSpacing;
+            const int height=outputRowHeight();
             if(lineHeight!=height){lineHeight=height;resize();}
             else redraw();
             const auto previousMode=telnet->m_iUseMXP;
