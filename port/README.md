@@ -767,25 +767,23 @@ The Solaris 7 QEMU test downloaded the exact WAV bytes from HTTP and HTTPS
 loopback servers. For HTTPS it used a fixture trust bundle and confirmed
 that a hostname mismatch leaves no cached file.
 
-World Save is not exposed until all original document sections are loaded and
-serialized; opening a world never overwrites it or discards unported sections.
+World saves use the native Save World Details commands and the original
+XML serializer. The save path runs world and plugin callbacks and preserves
+the tested regular includes and plugin state.
 
-Next original components to connect:
+## Preview acceptance
 
-* Remaining command-view behavior: input layout and full editing behavior.
-* Complete original display/receive processing, reflow, selection,
-  search, output-font handling and trigger integration around the now-active
-  original ANSI/line/style model.
-* Complete lossless document-save acceptance.
-* Existing Lua/plugin engine and native adapters for its platform services.
-* Audio/MSP, miniwindows/graphics, MXP, chat and the remaining scripting APIs.
-  See [the source-based functionality audit](FEATURES.md) for their dependencies.
-* Complete logging, remaining input behavior,
-  and remaining native dialogs.
+The native SVR4 preview installs on Solaris 7 SPARC with its declared Sunstorm
+dependencies. The build pipeline has a preview recipe and distribution
+publication remains gated.
 
-This is a development port, not feature parity. No distribution recipe is
-enabled or repinned by these builds. Physical hardware is reserved for explicit
-final-validation authorization.
+The installed `021403e` preview passed the loopback Lua world checks for
+ANSI triggers, aliases, timers, bundled plugins and miniwindows. Live peers
+also confirmed MXP entity and element updates, MudMaster chat traffic, and
+MSP negotiation with a split sound cue. The MSP plugin opened the expected
+WAV, and the SDL dummy driver exercised numbered file and memory playback.
+See [the functionality audit](FEATURES.md) for the checked behavior and
+physical acceptance still required.
 
 ## Native shell validation checkpoint
 

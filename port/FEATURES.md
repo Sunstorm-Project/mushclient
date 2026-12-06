@@ -1,9 +1,28 @@
 # Solaris functionality audit
 
-Baseline: original MUSHclient source through upstream commit
-`0f3064d2ca58e24b38399a8a1ecd3e3253e1a4d9`. This is a working audit, not a
-claim of complete API coverage. A compiled function or loaded definition does
-not establish functional parity. The distribution package remains disabled.
+The original source baseline is upstream commit
+`0f3064d2ca58e24b38399a8a1ecd3e3253e1a4d9`. The current Solaris preview
+exposes all 434 upstream Lua entry-point names. The evidence below covers
+the behaviors exercised on the stated builds.
+
+## Installed QEMU preview
+
+The installed executable from `021403e` matched the cross-built SPARC
+binary and passed `pkgchk SSTmush`.
+
+| Surface | Verified behavior |
+| --- | --- |
+| World and Lua integration | A loopback MUD triggered ANSI style callbacks. The original Lua engine ran the world-open, connect, alias, trigger and timer cases. The installed Calculator plugin and Lua modules loaded, and the miniwindow test read back the expected fill pixel. |
+| MXP | The client expanded and inspected server entities and elements, reported their attributes and flags, and reflected their deletion. |
+| Chat | A MudMaster peer verified name changes, direct messages, group messages, broadcasts and clipboard frames. Lua read native connection details and peer metadata. |
+| MSP and audio | The bundled Lua plugin accepted Telnet WILL MSP and opened the nominated WAV after a fragmented cue. SDL's dummy driver verified the lifecycle of looping file and memory slots. |
+| Desktop | The preview's CDE regression verified secondary-window history, Lua accelerators, local scrolling, and focus inside the shared world. |
+
+The final physical SS4 pass remains open for this preview. Earlier physical
+evidence below applies to its recorded revision. Audible MT-32 playback
+and a fresh pass against the PennMUSH game remain separate checks.
+
+## Earlier integration checkpoints
 
 | Area | Original source | Native port state / remaining work |
 | --- | --- | --- |
@@ -27,11 +46,3 @@ not establish functional parity. The distribution package remains disabled.
 | Utilities / data | `scripting/methods/methods_database.cpp`, `methods_arrays.cpp`, `methods_spellchecker.cpp`, `methods_utilities.cpp` | Original bundled Lua `rex`, `bit`, LPeg, `bc` arbitrary-precision arithmetic and compression/encoding/hash/split utility modules connected. Original bc shared precision and process constant lifetime preserved and tested across multiple VMs. Native `utils.readdir` returns file metadata; unavailable Solaris creation/archive/system attributes are omitted. Complete original array methods and 19 Lua array wrappers connected, preserving numeric key ordering, import/export escaping, typed lists and world/plugin scope. Arrays remain available during Lua finalizers and are released with their owner. Original `sqlite3` Lua module connected, including BLOB binding, prepared queries, iterators and scalar/aggregate callbacks; exact large-integer string fallbacks tested. All 21 original database APIs and Lua wrappers connected with bundled SQLite 3.50.1 and its original soundex/FTS3/R-tree/URI build options. Transactions, typed rows, persistence, plugin sharing and cleanup tested on SPARC. The original edit distance and Double Metaphone are available through both the world API and Lua utils. The Motif command pane, notepad, on-send option and four original spell-check Lua APIs use the bundled dictionary and separate per-user SQLite storage. |
 | Desktop UI | original resource repository, native Motif shell | Original menu hierarchy active with unsupported actions disabled. Closing, exiting and replacing a world share the native Save/Discard/Cancel decision. The original automatic-save option and variables-only confirmation are connected; canceling a file chooser retains an untitled document. New World and World Properties share the general address settings, including saved proxy, TLS and automatic-save options. Game > Configure > Auto Say edits the prefix, override and evaluation rules. The Keypad page edits all 15 ordinary and 15 Control mappings. Other configuration pages, default-set overrides for colours, triggers, aliases and timers, toolbars/icons, help and further window management remain. |
 | Qualification | `port/tests/`, native build recipe | Focused host and Solaris/QEMU core tests exist. On physical Solaris 7 SPARCstation 4 at revision `6ce3685`, a CDE session rendered the toolbar and a Lua miniwindow with text, filled colour swatches and a line on the 1152x900 8-bit TCX. A startup Lua Sound call returned zero and the syscall trace recorded five channel-2 note-on/off pairs written to `/dev/midi0`. This verified the device write path with the existing hardware test runtime. A loopback TCP peer on the physical SS4 offered Telnet MSP, received DO MSP and sent a split `!!MUSIC` cue. The bundled Lua plugin opened the nominated MIDI file and the trace again recorded all five channel-2 note pairs on `/dev/midi0`. The same physical build passed a live loopback MXP exchange covering split entity expansion, styled triggers, plugin/world callbacks, mapper updates, capability/version replies, SEND action and hint metadata, and shutdown negotiation. Audible MT-32 output, full feature acceptance and packaging remain. |
-
-## Implementation order
-
-Continue connecting original output/style/receive behavior first, then trigger
-runtime and timers, then Lua/plugin integration. Audio/MSP and graphics stay
-explicit parity requirements; their engine and platform dependencies determine
-when they can be exercised end to end. This order is not permission to remove
-features or replace original document formats and engines.
