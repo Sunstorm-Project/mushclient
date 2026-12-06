@@ -91,6 +91,13 @@ The staged world field header is generated from the original option tables and
 missing/ambiguous source anchors or field declarations. Generated files belong
 in the build output, not in Git.
 
+## Window stacking
+
+View > Always On Top applies to the last active MUSHclient world. On CDE
+the application raises that world when another window obscures it. On
+window managers that advertise EWMH's above state, the application requests
+the window-manager layer. The preference is shared by the world windows.
+
 ## Toolbars
 
 The native file, world, and activity toolbars dock above the world by default.

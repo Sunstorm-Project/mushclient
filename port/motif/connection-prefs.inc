@@ -99,6 +99,7 @@ void loadConnectionPreferences() {
                     loadToolbarPositions(stored);
                     continue;
                 }
+                if(key=="AlwaysOnTop"){alwaysOnTop=number!=0;continue;}
                 if(key=="SolarisToolbarMask"){
                     for(unsigned i=0;i<toolbarVisible.size();++i)toolbarVisible[i]=(number&(1<<i))!=0;
                     continue;

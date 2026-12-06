@@ -390,6 +390,7 @@ public:
         for(const auto &entry:infoFonts)if(entry.second)XFreeFontSet(display,entry.second);
         if(infoGC)XFreeGC(display,infoGC);
         if(toolbarLayoutWatch)XtRemoveTimeOut(toolbarLayoutWatch);
+        if(topWorld==this)topWorld=nullptr;
         if(shell){
             unregisterAcceleratorDispatcher();
             XtDestroyWidget(shell);
@@ -444,6 +445,69 @@ public:
         if(running && world.get()==focusedWorld && notepadWorldInstance==instance)
             world->SendToAllPluginCallbacks(focused ? "OnPluginGetFocus" : "OnPluginLoseFocus");
     }
+    inline static bool alwaysOnTop=false;
+    inline static Client *topWorld=nullptr;
+    Atom aboveHint=None;
+
+    void findAboveHint(){
+        const Atom supported=XInternAtom(display,"_NET_SUPPORTED",True);
+        const Atom above=XInternAtom(display,"_NET_WM_STATE_ABOVE",True);
+        if(!supported || !above)return;
+        Atom type=None;
+        int format=0;
+        unsigned long count=0,remaining=0;
+        unsigned char *property=nullptr;
+        if(XGetWindowProperty(display,RootWindowOfScreen(XtScreen(shell)),supported,0,4096,
+            False,XA_ATOM,&type,&format,&count,&remaining,&property)==Success &&
+            type==XA_ATOM && format==32 && property){
+            const auto *atoms=reinterpret_cast<const Atom*>(property);
+            if(std::find(atoms,atoms+count,above)!=atoms+count)aboveHint=above;
+        }
+        if(property)XFree(property);
+    }
+
+    void requestTopLayer(bool enabled){
+        if(!XtIsRealized(shell))return;
+        if(aboveHint){
+            XEvent event{};
+            event.xclient.type=ClientMessage;
+            event.xclient.window=XtWindow(shell);
+            event.xclient.message_type=XInternAtom(display,"_NET_WM_STATE",False);
+            event.xclient.format=32;
+            event.xclient.data.l[0]=enabled?1:0;
+            event.xclient.data.l[1]=aboveHint;
+            event.xclient.data.l[3]=1; // Normal application request.
+            XSendEvent(display,RootWindowOfScreen(XtScreen(shell)),False,
+                       SubstructureRedirectMask|SubstructureNotifyMask,&event);
+        }else if(enabled)raiseTopWorld();
+    }
+
+    void raiseTopWorld(){
+        XWindowAttributes attributes{};
+        if(running && XtIsRealized(shell) && XGetWindowAttributes(display,XtWindow(shell),&attributes) &&
+           attributes.map_state==IsViewable)
+            XRaiseWindow(display,XtWindow(shell));
+    }
+
+    void selectTopWorld(){
+        if(!alwaysOnTop || topWorld==this)return;
+        if(topWorld)topWorld->requestTopLayer(false);
+        topWorld=this;
+        requestTopLayer(true);
+    }
+
+    void toggleAlwaysOnTop(){
+        if(!savePreference("AlwaysOnTop",alwaysOnTop?"0":"1"))return;
+        alwaysOnTop=!alwaysOnTop;
+        if(alwaysOnTop)selectTopWorld();
+        else if(topWorld){
+            topWorld->requestTopLayer(false);
+            topWorld=nullptr;
+        }
+        if(windows)for(auto &client:windows->clients)client->refreshMenus();
+        else refreshMenus();
+    }
+
     void initializeShell(){
         display=XtDisplay(shell);
         form=XtVaCreateManagedWidget("main",xmFormWidgetClass,shell,NULL);
@@ -476,11 +540,23 @@ public:
         XtVaGetValues(input,XmNforeground,&inputThemeText,XmNbackground,&inputThemeBackground,NULL);
         XtVaGetValues(inputPane,XmNbackground,&inputPaneThemeBackground,NULL);
         loadToolbarIcons();
+        findAboveHint();
+        XtAddEventHandler(shell,VisibilityChangeMask|StructureNotifyMask,False,
+            [](Widget,XtPointer data,XEvent *event,Boolean*){
+                auto &client=*static_cast<Client*>(data);
+                if(!alwaysOnTop || !client.running)return;
+                if(event->type==MapNotify && !topWorld)client.selectTopWorld();
+                if(!client.aboveHint && topWorld==&client && event->type==VisibilityNotify &&
+                   event->xvisibility.state!=VisibilityUnobscured)client.raiseTopWorld();
+            },this);
         XtAddEventHandler(shell,FocusChangeMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
             if(event->xfocus.detail==NotifyInferior || event->xfocus.mode!=NotifyNormal)return;
             auto *client=static_cast<Client*>(data);
             const bool focused=event->type==FocusIn;
-            if(focused)client->setWindowUrgency(false);
+            if(focused){
+                client->setWindowUrgency(false);
+                client->selectTopWorld();
+            }
             if(client->shellFocused==focused)return;
             client->shellFocused=focused;
             client->syncActiveView(XmGetFocusWidget(client->shell));
@@ -2761,7 +2837,7 @@ public:
     void refreshMenus(){refreshRecentWorlds();refreshToolbarActions();using namespace mushmenu;bool selection=false;if(input){XmTextPosition a,b;selection=XmTextGetSelectionPosition(input,&a,&b);}bool live=fd>=0&&!connecting;
         const bool pasteAvailable=canPaste();
         for(const auto &pair:menuItems){int id=pair.first;bool enabled=helpAddress(id)!=nullptr;
-            switch(id){case ID_EDIT_NOTESWORKAREA:case ID_FILE_NEW:case ID_FILE_OPEN:case ID_FILE_PREFERENCES:case ID_APP_EXIT:case ID_APP_ABOUT:case ID_CONNECTION_QUICK_CONNECT:case ID_CONNECTION_AUTOCONNECT:case ID_CONNECTION_RECONNECTONDISCONNECT:case ID_KEYS_ACTIVATECOMMANDVIEW:case ID_VIEW_STATUS_BAR:case ID_VIEW_FULLSCREENMODE:case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:case ID_WINDOW_MAXIMIZE:case ID_WINDOW_RESTORE:case ID_TEST_START:case ID_TEST_END:case ID_TEST_PAGEUP:case ID_TEST_PAGEDOWN:case ID_TEST_LINEUP:case ID_TEST_LINEDOWN:case ID_DISPLAY_NOCOMMANDECHO:enabled=true;break;
+            switch(id){case ID_EDIT_NOTESWORKAREA:case ID_FILE_NEW:case ID_FILE_OPEN:case ID_FILE_PREFERENCES:case ID_APP_EXIT:case ID_APP_ABOUT:case ID_CONNECTION_QUICK_CONNECT:case ID_CONNECTION_AUTOCONNECT:case ID_CONNECTION_RECONNECTONDISCONNECT:case ID_KEYS_ACTIVATECOMMANDVIEW:case ID_VIEW_STATUS_BAR:case ID_VIEW_FULLSCREENMODE:case ID_VIEW_ALWAYSONTOP:case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:case ID_WINDOW_MAXIMIZE:case ID_WINDOW_RESTORE:case ID_TEST_START:case ID_TEST_END:case ID_TEST_PAGEUP:case ID_TEST_PAGEDOWN:case ID_TEST_LINEUP:case ID_TEST_LINEDOWN:case ID_DISPLAY_NOCOMMANDECHO:enabled=true;break;
             case ID_EDIT_FLIPTONOTEPAD:case ID_GAME_WRAPLINES:case ID_DISPLAY_FREEZEOUTPUT:enabled=world!=nullptr;break;
             case ID_GAME_AUTOSAY:enabled=world&&!world->m_strAutoSayString.IsEmpty();break;
             case ID_GAME_SENDTOALLWORLDS:enabled=windows&&windows->canSend();break;case ID_FILE_RELOADDEFAULTS:enabled=usesDefaultFonts()||usesDefaultColours()||usesDefaultTriggers()||usesDefaultMacros()||usesDefaultAliases()||usesDefaultTimers();break;case ID_ACTIONS_QUIT:enabled=live;break;
@@ -2802,6 +2878,7 @@ public:
                 const int toolbar=toolbarIndex(id);
                 if(toolbar>=0)XmToggleButtonSetState(item,toolbarVisible[toolbar],False);
                 if(id==ID_VIEW_INFOBAR)XmToggleButtonSetState(item,infoModel().visible,False);
+                if(id==ID_VIEW_ALWAYSONTOP)XmToggleButtonSetState(item,alwaysOnTop,False);
                 if(id==ID_GAME_TRACE)XmToggleButtonSetState(item,world&&world->m_bTrace,False);
                 if(id==ID_GAME_WRAPLINES)XmToggleButtonSetState(item,world&&world->m_wrap,False);
                 if(id==ID_GAME_AUTOSAY)XmToggleButtonSetState(item,world&&world->m_bEnableAutoSay,False);
@@ -3391,6 +3468,7 @@ public:
             }else copyCommand(false);
             break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:pasteCommand();break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().DiscardQueue();break;
+        case ID_VIEW_ALWAYSONTOP:toggleAlwaysOnTop();break;
         case ID_VIEW_RESET_TOOLBARS:resetToolbarPositions();break;
         case ID_VIEW_INFOBAR:infoModel().visible=!infoModel().visible;notifyInfoBars();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
