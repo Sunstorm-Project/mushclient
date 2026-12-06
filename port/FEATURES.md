@@ -5,7 +5,34 @@ The original source baseline is upstream commit
 exposes all 434 upstream Lua entry-point names. The evidence below covers
 the behaviors exercised on the stated builds.
 
-## Current Solaris 7 SPARC preview
+## Solaris 7 SPARC preview 8
+
+Local preview `5.07-port1,REV=8` was built from
+`ac910191e53a2497a46440003975954d8c8abc0a` and installed in a disposable
+Solaris 7 SPARCstation 4 QEMU guest. The installed binary passed
+`pkgchk SSTmush`, resolved `libdga.so.1` from `/usr/openwin/lib`, and
+matched the cross-built executable SHA-256. Xsun reported a 1024×768
+root window with 8 planes.
+
+| Surface | Preview 8 evidence |
+| --- | --- |
+| Core | All 15 Solaris SPARC suites passed. A focused regression failed on the previous trigger boundary and passed with preview 8's trigger boundary. |
+| Installed client | The loopback world exercised Lua startup, connection, an alias, a timer, and a trigger. During the trigger callback the world unloaded another plugin after confirming that plugin's one-shot trigger had matched the same line. The client completed the callback and continued running. |
+| Graphics and MSP | The live fixture loaded the bundled MSP Lua plugin and drew bold oblique miniwindow text with 155 foreground pixels. Playback and the full graphics API require their own checks. |
+
+The local SVR4 package SHA-256 is
+`7dc83749f1cb8017c0e12f05ec4dd2340cdb65c45d4302f735af906987667e67`.
+Physical SS4 acceptance and a repeatable end-to-end MT-32 recording for
+preview 8 remain open. Earlier QEMU MIDI testing verified writes to
+`/dev/midi0` and heard MT-32 playback. A separate guest reproduced a
+MIDI installer regression involving the PCM device links. Those results
+apply to their recorded builds and guests.
+
+Lua is the supported script engine. Windows Active Scripting languages
+remain an implementation gap. The Lua function inventory records API
+names, while behavior coverage is tracked by individual tests.
+
+## Solaris 7 SPARC preview 3
 
 The installed `5.07-port1,REV=3` executable qualified from
 `cb80c8d930ab2fee5af28417f526900259c99ab2` matched the cross-built
@@ -78,7 +105,11 @@ The QEMU qualification used preview runtime packages and retained Solaris
 system directory attributes during the upgrade. Physical SS4 testing and
 packaged release qualification remain open.
 
-## Earlier integration checkpoints
+## Historical integration checkpoints
+
+The following rows record implementation checkpoints. Remaining-work notes
+in this section describe the corresponding checkpoint and may have been
+superseded by later code or qualification.
 
 | Area | Original source | Native port state / remaining work |
 | --- | --- | --- |
