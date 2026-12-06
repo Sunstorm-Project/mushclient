@@ -68,7 +68,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'GetDeviceCaps', 'GetSystemMetrics', 'GetSysColor', 'Debug',
          'DoCommand', 'GetInternalCommandsList', 'GetHostAddress', 'GetHostName', 'GetFrame', 'ResetIP', 'SetFrameBackgroundColour', 'Transparency',
          'Base64Decode', 'Base64Encode', 'FixupEscapeSequences', 'FixupHTML', 'MakeRegularExpression',
-         'Replace', 'StripANSI', 'TranslateGerman', 'Trim',
+         'Replace', 'StripANSI', 'TranslateGerman', 'TranslateDebug', 'Trim',
          'GetUniqueID', 'GetUniqueNumber', 'CreateGUID', 'GetScriptTime', 'Hash', 'ErrorDesc', 'OpenBrowser', 'Help', 'Hyperlink', 'SetInputFont', 'SetOutputFont',
          'GetLogInput', 'SetLogInput', 'GetLogNotes', 'SetLogNotes', 'GetLogOutput', 'SetLogOutput', 'LogSend',
          'GetWorld', 'GetWorldById', 'GetWorldList', 'GetWorldIdList', 'GetVariable', 'GetAlphaOption', 'SetAlphaOption',

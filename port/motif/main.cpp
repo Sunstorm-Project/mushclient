@@ -396,6 +396,7 @@ public:
         if(inputFont)XFreeFontSet(display,inputFont);
         for(Pixmap image:toolbarPixmaps)XFreePixmap(display,image);
         if(gc)XFreeGC(display,gc);if(normal)XFreeFontSet(display,normal);if(bold)XFreeFontSet(display,bold);if(italic)XFreeFontSet(display,italic);if(boldItalic)XFreeFontSet(display,boldItalic);}
+    inline static CString translatorPath,translatorLocale;
     void initialize(int &argc,char **argv) {
         App.m_strMUSHclientFileName=ResolveExecutablePath(argv[0]);
         const CString installedPlugins=CString(installedDataDirectory)+"plugins/";
@@ -443,7 +444,21 @@ public:
     void initializeShell(){
         display=XtDisplay(shell);
         form=XtVaCreateManagedWidget("main",xmFormWidgetClass,shell,NULL);
-        loadConnectionPreferences();buildMenus();buildArea();XtRealizeWidget(shell);
+        loadConnectionPreferences();
+        if(translatorLocale.IsEmpty()){
+            CString locale;
+            if(!globalPreferenceValue("Locale",locale) || locale.IsEmpty() ||
+               locale.str().find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")!=string::npos)
+                locale="EN";
+            translatorLocale=locale;
+            translatorPath=ExtractDirectory(App.m_strMUSHclientFileName)+"locale/"+locale+".lua";
+            if(access(translatorPath,R_OK)!=0){
+                const CString installed=CString(installedDataDirectory)+"locale/"+locale+".lua";
+                if(access(installed,R_OK)==0)translatorPath=installed;
+            }
+            mushworld::LoadTranslator(translatorPath);
+        }
+        buildMenus();buildArea();XtRealizeWidget(shell);
         auto &dispatch=acceleratorDispatchers[display];
         if(dispatch.worlds.empty())dispatch.previous=XtSetEventDispatcher(display,KeyPress,dispatchWorldKey);
         dispatch.worlds.emplace(shell,this);
@@ -1792,6 +1807,9 @@ public:
                 world->SetUpVariantLong(value,widget?long(size):-1L);
             };
             switch(id){
+            case 69: world->SetUpVariantString(value,translatorPath);break;
+            case 70: world->SetUpVariantString(value,translatorLocale);break;
+            case 115: world->SetUpVariantBool(value,mushworld::TranslatorLoaded());break;
             case 75: world->SetUpVariantString(value,telnet->m_IAC_subnegotiation_data.c_str());break;
             case 82: world->SetUpVariantString(value,preferencesPath.c_str());break;
             case 84: world->SetUpVariantString(value,scriptBrowsingDirectory.c_str());break;

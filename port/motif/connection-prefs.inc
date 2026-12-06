@@ -130,7 +130,8 @@ void loadConnectionPreferences() {
     sqlite3_close(db);
 }
 bool globalPreferenceValue(const string &name,CString &value) const{
-    if(name=="AutoConnectWorlds")value=autoConnect?"1":"0";
+    if(name=="Locale" && !translatorLocale.IsEmpty())value=translatorLocale;
+    else if(name=="AutoConnectWorlds")value=autoConnect?"1":"0";
     else if(name=="ReconnectOnLinkFailure")value=App.m_bReconnectOnLinkFailure?"1":"0";
     else if(name=="AppendToLogFiles")value=App.m_bAppendToLogFiles?"1":"0";
     else if(name=="ConfirmLogFileClose")value=App.m_bConfirmLogFileClose?"1":"0";

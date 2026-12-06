@@ -91,6 +91,17 @@ The staged world field header is generated from the original option tables and
 missing/ambiguous source anchors or field declarations. Generated files belong
 in the build output, not in Git.
 
+## Lua locale files
+
+The native client reads the original `Locale` value in `mushclient_prefs.sqlite`
+and defaults to `EN`. The Lua translator loads from `locale/<Locale>.lua`
+beside the executable or in the installed data directory. Existing native
+message lookups use the script's `messages` table with English fallback.
+`TranslateDebug` calls the optional `Debug` function in that same Lua state.
+`GetInfo(69)`, `GetInfo(70)`, and `GetInfo(115)` report the translator path,
+locale, and whether the script loaded. Motif menu and dialog labels continue
+to use the native resources.
+
 ## Build and checks
 
 Inside the existing Sunstorm userland build container with its prepared Solaris

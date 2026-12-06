@@ -10,7 +10,8 @@ using std::set;
 using LONGLONG=long long;
 struct LARGE_INTEGER {long long QuadPart;};
 void QueryPerformanceCounter(LARGE_INTEGER *);
-inline CString Translate(const char *text) {return text;}
+inline CString (*translateMessage)(const char *)=nullptr;
+inline CString Translate(const char *text) {return translateMessage?translateMessage(text):CString(text);}
 CString TFormat(const char *,...);
 const CString Convert_PCRE_Runtime_Error(int);
 bool IsStringNumber(const string &,bool bSigned=false);

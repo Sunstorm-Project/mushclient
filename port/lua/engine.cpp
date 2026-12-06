@@ -10,6 +10,78 @@ int luaopen_lsqlite3(lua_State *);
 int luaopen_bc(lua_State *);
 }
 namespace mushworld {
+namespace {
+std::unique_ptr<lua_State,decltype(&lua_close)> translator(nullptr,lua_close);
+
+CString translatedMessage(const char *text){
+    lua_State *state=translator.get();
+    const int top=lua_gettop(state);
+    lua_pushliteral(state,"messages");
+    lua_rawget(state,LUA_GLOBALSINDEX);
+    CString result(text);
+    if(lua_istable(state,-1)){
+        lua_pushstring(state,text);
+        lua_rawget(state,-2);
+        if(const char *translation=lua_tostring(state,-1))
+            if(*translation)result=translation;
+    }
+    lua_settop(state,top);
+    return result;
+}
+}
+
+void LoadTranslator(const CString &path){
+    mushregexp::translateMessage=nullptr;
+    translator.reset();
+    struct stat file{};
+    if(path.IsEmpty() || stat(path,&file)!=0 || !S_ISREG(file.st_mode))return;
+    translator.reset(luaL_newstate());
+    if(!translator)return;
+    lua_State *state=translator.get();
+    luaL_openlibs(state);
+    CallLuaCFunction(state,luaopen_rex);
+    CallLuaCFunction(state,luaopen_bits);
+    CallLuaCFunction(state,luaopen_compress);
+    CallLuaCFunction(state,luaopen_bc);
+    CallLuaCFunction(state,luaopen_lpeg);
+    lua_settop(state,0);
+
+    // Locale scripts are shipped with the application. Keep their runtime
+    // independent of the world scripting and native-module settings.
+    const char sandbox[]=
+        "os = { date=os.date, time=os.time, setlocale=os.setlocale, "
+        "clock=os.clock, difftime=os.difftime }; "
+        "io, package, require, module, loadfile, dofile, debug = nil";
+    if(luaL_loadbuffer(state,sandbox,sizeof(sandbox)-1,"localization sandbox") ||
+       lua_pcall(state,0,0,0) || luaL_loadfile(state,path) || lua_pcall(state,0,0,0)){
+        const char *error=lua_tostring(state,-1);
+        std::fprintf(stderr,"MUSHclient: localization %s: %s\n",path.str().c_str(),
+                     error?error:"Lua initialization failed");
+        translator.reset();
+        return;
+    }
+    mushregexp::translateMessage=translatedMessage;
+}
+
+bool TranslatorLoaded(){return bool(translator);}
+
+long WorldOptions::TranslateDebug(LPCTSTR message){
+    lua_State *state=translator.get();
+    if(!state)return 1;
+    lua_pushliteral(state,"Debug");
+    lua_rawget(state,LUA_GLOBALSINDEX);
+    if(!lua_isfunction(state,-1)){
+        lua_pop(state,1);
+        return 2;
+    }
+    lua_pushstring(state,message);
+    if(lua_pcall(state,1,0,0)){
+        lua_pop(state,1);
+        return 3;
+    }
+    return 0;
+}
+
 CScriptEngine::CScriptEngine(WorldOptions &doc):CScriptEngine(&doc,"lua") {}
 CScriptEngine::CScriptEngine(WorldOptions *doc,const CString &language):m_pDoc(doc),m_strLanguage(language) {}
 bool CScriptEngine::CreateScriptEngine() {

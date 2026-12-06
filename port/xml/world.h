@@ -813,6 +813,7 @@ public:
     CString FixupEscapeSequences(LPCTSTR);
     CString FixupHTML(LPCTSTR);
     CString TranslateGerman(LPCTSTR);
+    long TranslateDebug(LPCTSTR);
     CString Trim(LPCTSTR);
     NativeStringVariant Base64Decode(LPCTSTR);
     NativeStringVariant Base64Encode(LPCTSTR,BOOL);
