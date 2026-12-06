@@ -13,7 +13,7 @@ predicates=header[header.index('struct compare_plugin_name'):header.index('// pl
 parts=[predicates,
        method('BSTR CMUSHclientDoc::GetPluginID()', 'VARIANT CMUSHclientDoc::GetPluginList()').replace('strResult.AllocSysString()','strResult'),
        method('VARIANT CMUSHclientDoc::GetPluginList()', 'long CMUSHclientDoc::LoadPlugin(').replace('COleDateTime (pPlugin->','CTime (pPlugin->'),
-       method('long CMUSHclientDoc::LoadPlugin(', '// Helper routine for getting stuff for other plugins.'),
+       method('long CMUSHclientDoc::LoadPlugin(', '// helper routine to find a particular plugin'),
        method('#define GET_PLUGIN_STUFF(what_to_do)', 'VARIANT CMUSHclientDoc::GetPluginVariableList('),
        method('long CMUSHclientDoc::PluginSupports(', 'VARIANT CMUSHclientDoc::GetPluginTriggerOption('),
        method('VARIANT CMUSHclientDoc::GetPluginTriggerList(', 'long CMUSHclientDoc::CallPlugin('),

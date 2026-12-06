@@ -716,6 +716,14 @@ extra=['',quote+'  return strNewText;\n}\n',
 # The HTML helper range ends before the next standalone function.
 a=read('Utilities.cpp');start=a.index('CString FixHTMLString (');end=a.index('// end of FixHTMLMultilineString',start)
 extra[0]=a[start:end+len('// end of FixHTMLMultilineString')]
+# Plugin ID lookup is also used by the native command accelerator path.
+plugin_lookup=between('scripting/methods/methods_plugins.cpp',
+    'CPlugin * CMUSHclientDoc::GetPlugin (LPCTSTR PluginID)',
+    '// Helper routine for getting stuff for other plugins.')
+plugin_lookup=plugin_lookup.replace('CMUSHclientDoc::','WorldOptions::')
+plugin_compare=between('plugins.h','struct compare_plugin_id :','// plugin callback routines')
+extra.append('namespace {\nusing std::binary_function;\n'+plugin_compare+'\n}\n'
+             +'using std::find_if;using std::bind2nd;\n'+plugin_lookup)
 (out/'world_helpers.cpp').write_text('#include "world.h"\nnamespace mushworld {\n'+'\n'.join(extra)+'\n}\n'+read('Replace.cpp').replace('#include "stdafx.h"',''))
 
 # Original trigger sequence, paragraph assembly and plugin ordering. Native code
