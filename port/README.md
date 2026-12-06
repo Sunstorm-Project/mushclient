@@ -436,6 +436,8 @@ Native Select All/Cut/Paste removed and restored `copper` through the menus.
 Edit > Select All selects the transcript when the primary output pane has focus
 and selects the command text when the command editor has focus. World Output settings
 can freeze the transcript during a text drag and copy the selection as text or HTML.
+With automatic pause enabled, scrolling back holds the transcript. Returning
+to the bottom resumes following unless Keep output paused at bottom is enabled.
 Scrollback position retention and window-state changes still need separate
 acceptance on the direct shell.
 These are emulated desktop checks; physical hardware remains untested.

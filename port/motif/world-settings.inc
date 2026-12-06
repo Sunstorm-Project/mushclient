@@ -645,6 +645,7 @@ void outputSettings(){
         {"indent_paras","Indent wrapped paragraphs",layout,nullptr},
         {"start_paused","Start with output paused",layout,nullptr},
         {"auto_pause","Pause while selecting or scrolling",layout,nullptr},
+        {"keep_pause_at_bottom","Keep output paused at bottom",layout,nullptr},
         {"copy_selection_to_clipboard","Copy selected output automatically",layout,nullptr},
         {"auto_copy_to_clipboard_in_html","Copy automatic selections as HTML",layout,nullptr},
         {"unpause_on_send","Unpause when sending",layout,nullptr},

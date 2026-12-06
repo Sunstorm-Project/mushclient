@@ -357,7 +357,7 @@ public:
         QueryPerformanceCounter(&time);
         return time.QuadPart/1000000000LL;
     }
-    int top=0,previousCount=0,visibleRows=1,baseLineHeight=16,lineHeight=16,ascent=12;
+    int top=0,visibleRows=1,baseLineHeight=16,lineHeight=16,ascent=12;
     long outputRedrawCount=0;
     bool inOutputDrawCallback=false;
     XtIntervalId pasteWatch=0;
@@ -995,7 +995,11 @@ public:
                     *dispatch=False;
                 }
             },this);
-        XtAddCallback(bar,XmNvalueChangedCallback,scroll,this);XtAddCallback(bar,XmNdragCallback,scroll,this);
+        for(const auto *callback : {XmNvalueChangedCallback,XmNdragCallback,
+                                    XmNincrementCallback,XmNdecrementCallback,
+                                    XmNpageIncrementCallback,XmNpageDecrementCallback,
+                                    XmNtoTopCallback,XmNtoBottomCallback})
+            XtAddCallback(bar,callback,scroll,this);
         XtAddCallback(input,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->sendInput();},this);
         XtAddCallback(input,XmNmodifyVerifyCallback,[](Widget,XtPointer p,XtPointer data){
             auto *app=static_cast<Client*>(p);
@@ -1146,7 +1150,10 @@ public:
                (state&ControlMask?acceleratorKeys::control:0) |
                (state&Mod1Mask?acceleratorKeys::alt:0);
     }
-    static void scroll(Widget,XtPointer p,XtPointer data){auto *a=static_cast<Client*>(p);a->top=static_cast<XmScrollBarCallbackStruct*>(data)->value;a->redraw();}
+    static void scroll(Widget,XtPointer data,XtPointer event){
+        auto &client=*static_cast<Client*>(data);
+        client.scrollOutputTo(static_cast<XmScrollBarCallbackStruct*>(event)->value);
+    }
     int total()const{return int(lines.size())+(!pending.empty());}
     mushworld::MiniRect outputTextRect(){return outputTextRect(draw);}
     mushworld::MiniRect outputTextRect(Widget draw){
@@ -1219,7 +1226,7 @@ public:
         stopOutputDrag();
         selectedOutputLine=-1;highlightOutputLine=false;outputSelection.reset();
         lines.clear();telnet->ClearOutput();world->discardedOutputLines=0;
-        pending.clear();top=previousCount=0;changed();
+        pending.clear();top=0;changed();
     }
     void deleteOutputLines(long count){
         if(!world || !telnet->m_pCurrentLine)return;
@@ -1263,13 +1270,17 @@ public:
         adjustOutputSelection(0,drop);
         world->discardedOutputLines+=drop;
         top=std::max(0,top-int(drop));
-        previousCount=std::max(0,previousCount-int(drop));
         for(auto &view:additionalViews){
             view->top=std::max(0,view->top-int(drop));
             view->previousCount=std::max(0,view->previousCount-int(drop));
         }
     }
-    void changed(){bool follow=!outputPaused && top+visibleRows>=previousCount;if(follow)top=std::max(0,total()-visibleRows);previousCount=total();updateScroll();redraw();setLabel(fields[1],std::to_string(lines.size()));}
+    void changed(){
+        if(!outputPaused)top=std::max(0,total()-visibleRows);
+        updateScroll();
+        redraw();
+        setLabel(fields[1],std::to_string(lines.size()));
+    }
     void append(string text,int flags=COMMENT){
         auto &d=document();
         if(flags&COMMENT)d.Note(text.c_str());
@@ -2378,7 +2389,7 @@ public:
             next->m_bUseDefaultInputFont=!defaultInputFont.empty();
             next->m_bUseDefaultOutputFont=!defaultOutputFont.empty();
         }
-        clearAdditionalViews();closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;outputRedrawCount=0;world=std::move(next);++notepadWorldInstance;lastTestInput.clear();tree.reset();worldPath=path;bind();
+        clearAdditionalViews();closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=0;outputRedrawCount=0;world=std::move(next);++notepadWorldInstance;lastTestInput.clear();tree.reset();worldPath=path;bind();
         if(path.empty()&&!defaultMacrosFile.empty())world->m_bUseDefaultMacros=true;
         if(path.empty()&&!defaultAliasesFile.empty())world->m_bUseDefaultAliases=true;
         if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,false);
@@ -3296,15 +3307,12 @@ public:
     }
     void setScriptOutputScroll(long position,bool visible){
         setOutputScrollbarVisible(visible);
-        if(position!=-2){
-            const int bottom=std::max(0,total()-visibleRows);
-            const int row=position==-1?bottom:int(std::clamp<long>(position/std::max(1,lineHeight),0,bottom));
-            if(row!=top && world->m_bAutoFreeze)
-                outputPaused=row<bottom || (world->m_bKeepFreezeAtBottom && outputPaused);
-            top=row;
+        if(position!=-2)
+            scrollOutputTo(position==-1?total():position/std::max(1,lineHeight));
+        else {
+            updateScroll();
+            redraw();
         }
-        updateScroll();
-        redraw();
         refreshMenus();
     }
     void extendOutputSelection(int x,int y){
@@ -3521,7 +3529,15 @@ public:
         styleDialog(dialog,"Find in output");
         XtManageChild(dialog);
     }
-    void scrollBy(int delta){top+=delta;updateScroll();redraw();}
+    void scrollOutputTo(long row){
+        const int bottom=std::max(0,total()-visibleRows);
+        top=std::clamp<long>(row,0,bottom);
+        if(world && world->m_bAutoFreeze)
+            outputPaused=top<bottom || (outputPaused && world->m_bKeepFreezeAtBottom);
+        updateScroll();
+        redraw();
+    }
+    void scrollBy(int delta){scrollOutputTo(long(top)+delta);}
     void showStatus(){if(XtIsManaged(status))XtUnmanageChild(status);else XtManageChild(status);layoutInfoBar();}
     long scriptKeyState() const {
         Window root=DefaultRootWindow(display),child;
