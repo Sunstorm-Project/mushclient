@@ -5,7 +5,26 @@ The original source baseline is upstream commit
 exposes all 434 upstream Lua entry-point names. The evidence below covers
 the behaviors exercised on the stated builds.
 
-## Installed QEMU preview
+## Current Solaris 7 SPARC preview
+
+The installed `5.07-port1,REV=3` executable qualified from
+`cb80c8d930ab2fee5af28417f526900259c99ab2` matched the cross-built
+binary and passed `pkgchk SSTmush`. The QEMU tests used the emulated
+SPARCstation 4 and an 8-bit Xsun display.
+
+| Surface | Verified behavior |
+| --- | --- |
+| Core | All 15 SPARC regression suites passed. These cover world XML, Lua, Telnet, commands, aliases, triggers, timers, regular expressions, and the bundled Lua modules. |
+| Installed client | A loopback MUD exercised world open, connection, aliases, triggers, and timers. The bundled MSP plugin loaded, and bold italic miniwindow text produced 155 foreground pixels. |
+| PennMUSH and MXP | The live gallery exercised ANSI colours, wildcard matching, timer callbacks, and the MSP cue. North and south movement updated the miniwindow room marker. The MXP fixture verified negotiation, entity expansion, styled triggers, and capability discovery. |
+| Native desktop | CDE displayed three top toolbar groups containing 29 buttons. At window widths of 970, 575, and 490 pixels the groups occupied one, two, and three rows respectively. Widening restored the original layout. |
+| PCM audio | A separate QEMU guest used host SDL output. The emulated CS4231 capture verified loop, stop, and half-volume replay. It peaked at −21.4 dBFS with zero clipped samples. |
+
+The physical SS4 pass and a repeatable end-to-end MT-32 recording remain
+open for this preview. The MIDI package's device-link regression is tracked
+separately from the earlier successful QEMU MIDI transport checks.
+
+## Earlier installed QEMU preview
 
 The installed executable from `021403e` matched the cross-built SPARC
 binary and passed `pkgchk SSTmush`.
