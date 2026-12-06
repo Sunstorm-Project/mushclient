@@ -104,6 +104,7 @@ void sendFileBlock(Peer &peer){
         return;
     }
     transfer->remaining-=length;
+    peer.fileBytesOut+=length;
     sendFrame(peer,CHAT_FILE_BLOCK,CString(data.data(),block));
     if(peer.transfer!=transfer || transfer->remaining)return;
     peer.transfer.reset();
@@ -136,6 +137,7 @@ void receiveFileBlock(Peer &peer,const CString &data){
         return;
     }
     transfer->remaining-=length;
+    peer.fileBytesIn+=length;
     if(!transfer->remaining){
         const int closed=close(transfer->fd);
         transfer->fd=-1;

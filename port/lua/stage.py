@@ -66,7 +66,7 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'DeleteVariable', 'GetVariableList', 'GetOption', 'SetOption',
          'GetOptionList', 'GetAlphaOptionList', 'GetLoadedValue', 'GetDefaultValue', 'GetCurrentValue',
          'GetDeviceCaps', 'GetSystemMetrics', 'GetSysColor', 'Debug',
-         'DoCommand', 'GetInternalCommandsList', 'GetHostAddress', 'GetHostName',
+         'DoCommand', 'GetInternalCommandsList', 'GetHostAddress', 'GetHostName', 'GetFrame', 'ResetIP', 'SetFrameBackgroundColour', 'Transparency',
          'Base64Decode', 'Base64Encode', 'FixupEscapeSequences', 'FixupHTML', 'MakeRegularExpression',
          'Replace', 'StripANSI', 'TranslateGerman', 'Trim',
          'GetUniqueID', 'GetUniqueNumber', 'CreateGUID', 'GetScriptTime', 'Hash', 'ErrorDesc', 'OpenBrowser', 'Help', 'Hyperlink', 'SetInputFont', 'SetOutputFont',
@@ -87,6 +87,8 @@ names = ['GetSelectionStartLine','GetSelectionEndLine','GetSelectionStartColumn'
          'UdpListen', 'UdpSend', 'GetUdpPort', 'UdpPortList',
          'ChatAcceptCalls', 'ChatStopAcceptingCalls', 'ChatCall', 'ChatCallzChat',
          'ChatDisconnect', 'ChatDisconnectAll', 'ChatGetID', 'ChatMessage', 'GetChatList',
+         'ChatEverybody', 'ChatGroup', 'ChatID', 'ChatNameChange', 'ChatPasteEverybody',
+         'ChatPasteText', 'ChatPersonal', 'GetChatInfo',
          'ChatSendFile', 'ChatStopFileTransfer',
          'ChatPing', 'ChatPeekConnections', 'ChatRequestConnections', 'GetChatOption', 'SetChatOption',
          'AddAlias', 'DeleteAlias', 'EnableAlias', 'GetAlias', 'GetAliasList',
@@ -145,7 +147,7 @@ for name in names:
     if name in ('GetNoteColour','SetNoteColour','GetNoteColourFore','SetNoteColourFore','GetNoteColourBack','SetNoteColourBack'):
         end='} // end of ' + name
     if name=='WindowTextWidth': end='} // end of WindowTextWidth'
-    if name=='SpellCheckCommand': end='} // end of SpellCheckCommand'
+    if name in ('SpellCheckCommand','ResetIP'): end='} // end of '+name
     if name in ('GetNotepadWindowPosition','GetMainWindowPosition','GetWorldWindowPosition'):
         get_position={
             'GetNotepadWindowPosition':'doc(L)->GetNotepadWindowPosition(my_checkstring(L,1),position)',
@@ -211,7 +213,7 @@ for name in names:
         wrapper=wrapper.replace('pLine->m_nLineNumber','pDoc->OutputLineNumber(iLine,*pLine)')
         wrapper=wrapper.replace('COleDateTime (pLine->m_theTime.GetTime ())','pLine->m_theTime.Format("%x %X")')
     wrappers.append(wrapper)
-    found = re.findall(r'^\s*\{"' + name + r'", L_' + name + r'\},', methods, re.M)
+    found = re.findall(r'^\s*\{"' + name + r'",\s+L_' + name + r'\},', methods, re.M)
     assert len(found) == 1, name
     entries.append(found[0])
 error_description=span('scripting/methods/methods_info.cpp','BSTR CMUSHclientDoc::ErrorDesc(','}  // end of CMUSHclientDoc::ErrorDesc')+'}'

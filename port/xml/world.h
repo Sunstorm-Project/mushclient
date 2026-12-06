@@ -272,6 +272,17 @@ public:
     bool m_bDoingSimulate=false;
     void Simulate(LPCTSTR);
     NativeStringVariant GetInfo(long);
+    std::function<long()> onFrame;
+    long GetFrame(){return onFrame?onFrame():0;}
+    std::function<void(COLORREF)> onFrameBackground;
+    void SetFrameBackgroundColour(long colour){if(onFrameBackground)onFrameBackground(colour);}
+    std::function<bool(long,short)> onTransparency;
+    BOOL Transparency(long key,short opacity){return onTransparency && onTransparency(key,opacity);}
+    // The socket adapter resolves names on every call, so these are only
+    // the addresses exposed to scripts, independent of an open socket.
+    unsigned long worldAddressIPv4=0, proxyAddressIPv4=0;
+    void ResetIP(){worldAddressIPv4=proxyAddressIPv4=0;}
+    CTime m_tConnectTime;
     long ChangeDir(LPCTSTR path);
     std::function<std::set<string>()> onFontFamilies;
     std::function<std::optional<string>(const ScriptFilePicker &)> onScriptFilePicker;
@@ -450,6 +461,12 @@ public:
         virtual long disconnect(long)=0;
         virtual long disconnectAll()=0;
         virtual long message(long,int,const CString &)=0;
+        virtual long tell(long,const CString &,bool)=0;
+        virtual long tellNamed(const CString &,const CString &,bool)=0;
+        virtual long broadcast(const CString &,const CString &,bool)=0;
+        virtual long changeName(CString)=0;
+        virtual long paste(long,bool)=0;
+        virtual NativeStringVariant info(long,short)=0;
         virtual long find(const CString &)=0;
         virtual NativeStringVariant list()=0;
         virtual long sendFile(long,const CString &)=0;
@@ -467,6 +484,25 @@ public:
     long ChatDisconnect(long id){return chat?chat->disconnect(id):eChatIDNotFound;}
     long ChatDisconnectAll(){return chat?chat->disconnectAll():0;}
     long ChatMessage(long id,int code,LPCTSTR text){return chat?chat->message(id,code,text):eChatIDNotFound;}
+    long ChatID(long id,LPCTSTR text,BOOL emote){return chat?chat->tell(id,text,emote):eChatIDNotFound;}
+    long ChatPersonal(LPCTSTR name,LPCTSTR text,BOOL emote){return chat?chat->tellNamed(name,text,emote):(*name?eChatPersonNotFound:eBadParameter);}
+    long ChatEverybody(LPCTSTR text,BOOL emote){return chat?chat->broadcast("",text,emote):eNoChatConnections;}
+    long ChatGroup(LPCTSTR group,LPCTSTR text,BOOL emote){return !*group?eBadParameter:chat?chat->broadcast(group,text,emote):eNoChatConnections;}
+    long ChatNameChange(LPCTSTR value){
+        if(chat)return chat->changeName(value);
+        CString name=value;
+        name.TrimLeft();name.TrimRight();
+        if(name.IsEmpty())return eBadParameter;
+        if(m_strOurChatName!=name){m_strOurChatName=name;SetModifiedFlag();}
+        return eOK;
+    }
+    long ChatPasteText(long id){return chat?chat->paste(id,false):eChatIDNotFound;}
+    long ChatPasteEverybody(){
+        if(chat)return chat->paste(0,true);
+        CString contents;
+        return GetClipboardContents(contents,m_bUTF_8)?eNoChatConnections:eClipboardEmpty;
+    }
+    NativeStringVariant GetChatInfo(long id,short type){return chat?chat->info(id,type):NativeStringVariant{};}
     long ChatGetID(LPCTSTR name){return chat?chat->find(name):0;}
     NativeStringVariant GetChatList(){return chat?chat->list():NativeStringVariant{};}
     long ChatSendFile(long id,LPCTSTR path){return chat?chat->sendFile(id,path):eChatIDNotFound;}

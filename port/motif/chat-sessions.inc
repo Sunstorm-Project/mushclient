@@ -7,11 +7,13 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
     struct FileTransfer {
         int fd;
         bool sending;
+        const long total;
         long remaining;
+        const std::time_t started=std::time(nullptr);
         string path,temporary;
         std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> hash{EVP_MD_CTX_new(),EVP_MD_CTX_free};
         FileTransfer(int fd,bool sending,long remaining,const string &path):
-            fd(fd),sending(sending),remaining(remaining),path(path){}
+            fd(fd),sending(sending),total(remaining),remaining(remaining),path(path){}
         ~FileTransfer(){
             if(fd>=0)close(fd);
             if(!temporary.empty())unlink(temporary.c_str());
@@ -24,9 +26,17 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         int fd;
         Phase phase;
         std::optional<mushchat::Wire> wire;
-        bool zchat=false,allowFiles=false,privatePeer=false,ignore=false,served=false;
+        bool zchat=false,allowFiles=false,privatePeer=false,ignore=false,served=false,incoming=false;
         std::chrono::steady_clock::time_point discoveryUntil{};
         long userOption=0;
+        long incomingPersonal=0,incomingEverybody=0,incomingGroup=0;
+        long outgoingPersonal=0,outgoingEverybody=0,outgoingGroup=0;
+        long messages=0,fileBytesIn=0,fileBytesOut=0;
+        double lastPing=0;
+        std::time_t started=0,lastIn=0,lastOut=0;
+        std::uint32_t stamp=0;
+        short remoteStatus=0;
+        string email,pgp;
         unsigned remotePort=0;
         string address,server,group;
         std::chrono::steady_clock::time_point pingStarted{};
@@ -143,7 +153,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         if(!id)id=App.GetUniqueNumber(); // The Lua lookup API reserves zero for no peer.
         auto peer=std::make_shared<Peer>(*this,id,fd,phase);
         peer->zchat=zchat;
-        peer->served=phase==Phase::request;
+        peer->served=peer->incoming=phase==Phase::request;
         peers.emplace(id,peer);
         watchRead(*peer);
         peer->timeout=XtAppAddTimeOut(context,30000,[](XtPointer data,XtIntervalId*){
@@ -159,12 +169,15 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         if(peer.fd<0 || peer.phase!=Phase::open)return;
         if(!doc.SendToAllPluginCallbacks(mushworld::ON_PLUGIN_CHAT_MESSAGE_OUT,
             peer.id,code,text.str(),false,true) || peer.fd<0)return;
-        queue(peer,peer.wire->encode(code,text));
+        const CString frame=peer.wire->encode(code,text);
+        peer.lastOut=std::time(nullptr);
+        queue(peer,frame);
     }
 
     void open(Peer &peer){
         using namespace mushchat;
         peer.phase=Phase::open;
+        peer.started=std::time(nullptr);
         XtRemoveTimeOut(peer.timeout);
         peer.timeout=0;
         const auto stamp=static_cast<std::uint32_t>(std::time(nullptr))^peer.id;
@@ -236,9 +249,18 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         using namespace mushchat;
         if(!doc.SendToAllPluginCallbacks(mushworld::ON_PLUGIN_CHAT_MESSAGE,
             peer.id,frame.command,frame.text.str(),false,true) || peer.fd<0)return;
+        peer.lastIn=std::time(nullptr);
         switch(frame.command){
         case CHAT_NAME_CHANGE:peer.remoteName=frame.text.str();break;
         case CHAT_VERSION:peer.version=frame.text.str();break;
+        case CHAT_STATUS:
+            if(!frame.text.IsEmpty())peer.remoteStatus=static_cast<unsigned char>(frame.text[0]);
+            break;
+        case CHAT_EMAIL_ADDRESS:peer.email=frame.text.str();break;
+        case CHAT_PGP_KEY:peer.pgp=frame.text.str();break;
+        case CHAT_STAMP:
+            if(frame.text.GetLength()>=4)peer.stamp=peer.wire->GetStamp(frame.text);
+            break;
         case CHAT_PING_REQUEST:sendFrame(peer,CHAT_PING_RESPONSE,frame.text);break;
         case CHAT_PING_RESPONSE:pingResult(peer,frame.text);break;
         case CHAT_PEEK_CONNECTIONS:queryPeers(peer,true);break;
@@ -248,6 +270,9 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
         case CHAT_TEXT_EVERYBODY:case CHAT_TEXT_PERSONAL:case CHAT_TEXT_GROUP:{
             if(peer.ignore)break;
             peer.wire->GetStamp(frame.text);
+            if(frame.command==CHAT_TEXT_PERSONAL)++peer.incomingPersonal;
+            else if(frame.command==CHAT_TEXT_GROUP)++peer.incomingGroup;
+            else ++peer.incomingEverybody;
             const short note=frame.command==CHAT_TEXT_PERSONAL?eChatIncomingPersonal:
                 frame.command==CHAT_TEXT_GROUP?eChatIncomingGroup:eChatIncomingEverybody;
             if(frame.command==CHAT_TEXT_GROUP){
@@ -257,7 +282,7 @@ class ChatSessions : public mushworld::WorldOptions::ChatBoundary {
             doc.ChatNote(note,frame.text);
             break;
         }
-        case CHAT_MESSAGE:if(!peer.ignore)doc.ChatNote(eChatMessage,frame.text);break;
+        case CHAT_MESSAGE:if(!peer.ignore){++peer.messages;doc.ChatNote(eChatMessage,frame.text);}break;
         case CHAT_FILE_START:receiveOffer(peer,frame.text);break;
         case CHAT_FILE_BLOCK_REQUEST:sendFileBlock(peer);break;
         case CHAT_FILE_BLOCK:receiveFileBlock(peer,frame.text);break;
@@ -455,13 +480,7 @@ public:
         return entry!=peers.end() && bool(entry->second->transfer);
     }
 
-    void setName(const CString &name){
-        if(doc.m_strOurChatName==name)return;
-        doc.m_strOurChatName=name;
-        doc.SetModifiedFlag();
-        for(const auto &entry:sessionRows())
-            if(entry.open)message(entry.id,mushchat::CHAT_NAME_CHANGE,localName().c_str());
-    }
+    void setName(const CString &name){changeName(name);}
 
     struct SessionRow {
         long id;
@@ -482,15 +501,7 @@ public:
         return rows;
     }
 
-    long tell(long id,const CString &text,bool emote){
-        const string name=localName();
-        const CString line=emote
-            ? mushworld::CFormat("\nTo you, \x1b[1m\x1b[36m%s %s\x1b[31m\n",name.c_str(),(LPCTSTR)text)
-            : mushworld::CFormat("\n%s chats to you, '\x1b[1m\x1b[36m%s\x1b[31m'\n",name.c_str(),(LPCTSTR)text);
-        const long result=message(id,mushchat::CHAT_TEXT_PERSONAL,line);
-        if(result==mushworld::eOK)doc.ChatNote(mushchat::eChatOutgoingPersonal,text);
-        return result;
-    }
+    #include "chat-text.inc"
 
     long disconnect(long id) override {
         auto entry=peers.find(id);

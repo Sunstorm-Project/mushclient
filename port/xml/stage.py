@@ -533,18 +533,25 @@ retro=between('doc.cpp','// no preamble or other crap for a raw log file','} // 
 session+='void WorldOptions::WriteSessionHeader(CLineList &m_LineList,int iLines,bool bAppendToLogFile,bool bWriteWorldName,CString strPreamble) {\n'+retro+'}\n'
 # Preserve the upstream case numbers and value types for native world state.
 info=between('scripting/methods/methods_info.cpp','VARIANT CMUSHclientDoc::GetInfo(', '}  // CMUSHclientDoc::GetInfo')
-info_cases=set(range(1,52))|{53,54,56,57,58,60,65,66,67,68,72,73,78,79,85,88,89,106,107,108,110,111,112,
-    118,119,123,124,202,203,204,205,216,217,218,219,220,221,222,223,224,226,227,230,269,270,271}
+info_cases=set(range(1,52))|{53,54,56,57,58,60,65,66,67,68,72,73,78,79,80,81,83,85,87,88,89,
+    102,106,107,108,109,110,111,112,113,118,119,121,122,123,124,202,203,204,205,216,217,218,219,
+    220,221,222,223,224,226,227,230,231,232,233,234,239,242,244,245,246,247,248,269,270,271,
+    286,287,288,297,298,301,302,303,304,305,306,310}
 cases=re.findall(r'^    case +([0-9]+):.*?\bbreak;',info,re.M|re.S)
 assert info_cases<=set(map(int,cases))
 case_start=list(re.finditer(r'^    case +([0-9]+):',info,re.M))
 selected=[]
-for case,next_case in zip(case_start,case_start[1:]):
+for index,case in enumerate(case_start):
     if int(case[1]) in info_cases:
-        body=info[case.start():next_case.start()]
+        end=case_start[index+1].start() if index+1 < len(case_start) else len(info)
+        body=info[case.start():end]
         selected.append(body[:body.index('break;')+len('break;')])
 body='\n'.join(selected).replace('working_dir','App.m_strWorkingDirectory').replace('IsModified ()','modified')
 body=body.replace('m_LineList.GetCount ()','GetLinesInBufferCount ()')
+body=body.replace('fpos_t pos;\n        fgetpos (m_logfile, &pos);','const long pos = std::ftell (m_logfile);')
+body=body.replace('COleDateTime (CTime::GetCurrentTime().GetTime ())','CTime::GetCurrentTime()')
+for clock in ('m_tConnectTime','m_LastFlushTime','m_timeScriptFileMod','App.m_whenClientStarted','m_whenWorldStarted'):
+    body=body.replace('COleDateTime ('+clock+'.GetTime ())',clock)
 for directory in ('m_strDefaultWorldFileDirectory','m_strDefaultLogFileDirectory',
                   'm_strPluginsDirectory','m_strDefaultStateFilesDirectory'):
     body=body.replace('App.'+directory, 'Make_Absolute_Path(App.'+directory+')')
@@ -554,6 +561,16 @@ body += '''
     case 59: SetUpVariantString(vaResult,RemoveFinalSlash(ExtractDirectory(App.m_strMUSHclientFileName))); break;
     case 64: SetUpVariantString(vaResult,Make_Absolute_Path("")); break;
     case 74: SetUpVariantString(vaResult,ExtractDirectory(App.m_strMUSHclientFileName)+"sounds/"); break;
+    case 228: SetUpVariantLong(vaResult,static_cast<long>(worldAddressIPv4)); break;
+    case 229: SetUpVariantLong(vaResult,static_cast<long>(proxyAddressIPv4)); break;
+    case 235: SetUpVariantLong(vaResult,onWorldPosition?1:0); break;
+    case 236:
+    case 237: {
+        int first,last;
+        commandView.editor.GetSel(first,last);
+        SetUpVariantLong(vaResult,InfoType==236?first+1:(last>first?last:0));
+        break;
+    }
 '''
 chunks.append('NativeStringVariant WorldOptions::GetInfo(long InfoType){\n'
     '    NativeStringVariant vaResult;\n    switch(InfoType){\n'+body+
@@ -681,7 +698,7 @@ chunks.append(
     'void WorldOptions::ShowOptionInfo() '+option_info+'}\n'+
     'void WorldOptions::ShowIncludedOptions() '+included_options+'}\n')
 
-(out/'world_options.cpp').write_text('#include "world.h"\n#include "accelerator_key_ids.h"\n#include <cerrno>\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
+(out/'world_options.cpp').write_text('#include "world.h"\n#include "accelerator_key_ids.h"\n#include <cerrno>\n#include <png.h>\nextern UINT iLineLastItemFound;\nnamespace mushworld {\nCString strFileName;UINT iErrorCount=0;\n#define CMUSHclientDoc WorldOptions\n#define VARIANT NativeStringVariant\n#define CTimerWnd CommandQueueTimer\n#define _T(text) text\n#define UMessageBox PortMessageBox\n#define NL "\\r\\n"\n'+'\n'.join(chunks)+constructor+'\n}\n')
 name_parser=between('NameGeneration.cpp','    // look for [start]','    bNamesRead = true;')
 name_parser=name_parser.replace('bOK = f.ReadString (sBuf)','(bOK = readNameLine())')
 for part in ('FirstNames','MiddleNames','LastNames'):

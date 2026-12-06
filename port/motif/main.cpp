@@ -352,6 +352,7 @@ public:
         return time.QuadPart/1000000000LL;
     }
     int top=0,previousCount=0,visibleRows=1,baseLineHeight=16,lineHeight=16,ascent=12;
+    long outputRedrawCount=0;
     XtIntervalId pasteWatch=0;
     std::deque<std::pair<CString,bool>> pasteLines;
     long pasteDelay=0,pasteBatch=1,pasteRemaining=0;
@@ -1135,6 +1136,7 @@ public:
         XFreePixmap(display,stipple);
     }
     void paint(){if(!gc||!XtIsRealized(draw))return;Window window=XtWindow(draw);
+        ++outputRedrawCount;
         Dimension outputWidth,outputHeight;
         XtVaGetValues(draw,XmNwidth,&outputWidth,XmNheight,&outputHeight,NULL);
         const auto textRect=outputTextRect();
@@ -1760,12 +1762,41 @@ public:
             std::copy_n(telnet->m_bClient_got_IAC_WONT,256,state.gotWont);
             return state;
         };
+        d.onFrame=[this]{return XtIsRealized(shell)?static_cast<long>(XtWindow(shell)):0L;};
+        d.onFrameBackground=[this](COLORREF colour){
+            const Pixel background=outputColours->pixel(colour&0xffffff);
+            XtVaSetValues(form,XmNbackground,background,NULL);
+            XtVaSetValues(paned,XmNbackground,background,NULL);
+        };
+        d.onTransparency=[this](long key,short opacity){
+            if(!XtIsRealized(shell) || key!=-1)return false;
+            const string selection="_NET_WM_CM_S"+std::to_string(XScreenNumberOfScreen(XtScreen(shell)));
+            const Atom manager=XInternAtom(display,selection.c_str(),True);
+            if(!manager || XGetSelectionOwner(display,manager)==None)return false;
+            const Atom property=XInternAtom(display,"_NET_WM_WINDOW_OPACITY",False);
+            const auto alpha=std::clamp<int>(opacity,0,255);
+            if(alpha==255)XDeleteProperty(display,XtWindow(shell),property);
+            else{
+                const unsigned long value=0x01010101UL*alpha;
+                XChangeProperty(display,XtWindow(shell),property,XA_CARDINAL,32,PropModeReplace,
+                                reinterpret_cast<const unsigned char*>(&value),1);
+            }
+            return true;
+        };
         d.onLiveInfo=[this](long id){
             mushworld::NativeStringVariant value;
             // Preserve the original information IDs and Lua value types.
+            const auto dimension=[this,&value](Widget widget,bool width) {
+                Dimension size=0;
+                if(widget)XtVaGetValues(widget,width?XmNwidth:XmNheight,&size,NULL);
+                world->SetUpVariantLong(value,widget?long(size):-1L);
+            };
             switch(id){
             case 75: world->SetUpVariantString(value,telnet->m_IAC_subnegotiation_data.c_str());break;
+            case 82: world->SetUpVariantString(value,preferencesPath.c_str());break;
+            case 84: world->SetUpVariantString(value,scriptBrowsingDirectory.c_str());break;
             case 101: world->SetUpVariantBool(value,telnet->m_bNoEcho);break;
+            case 120: world->SetUpVariantBool(value,bar && XtIsManaged(bar));break;
             case 103: world->SetUpVariantBool(value,telnet->m_bCompress);break;
             case 104: world->SetUpVariantBool(value,telnet->m_bMXP);break;
             case 105: world->SetUpVariantBool(value,telnet->m_bPuebloActive);break;
@@ -1800,8 +1831,31 @@ public:
             case 209: world->SetUpVariantLong(value,telnet->mxpErrors);break;
             case 210: world->SetUpVariantLong(value,telnet->mxpTags);break;
             case 211: world->SetUpVariantLong(value,long(telnet->m_iMXPentities));break;
-            case 212: world->SetUpVariantLong(value,lineHeight);break;
-            case 213: world->SetUpVariantLong(value,normal?XmbTextEscapement(normal,"M",1):0);break;
+            case 212:case 241: world->SetUpVariantLong(value,lineHeight);break;
+            case 213:case 240: world->SetUpVariantLong(value,normal?XmbTextEscapement(normal,"M",1):0);break;
+            case 249:case 250: dimension(shell,id==250);break;
+            case 251:case 252: dimension(toolbarGroups[0],id==252);break;
+            case 253:case 254: dimension(toolbarGroups[2],id==254);break;
+            case 255:case 256: dimension(toolbarGroups[3],id==256);break;
+            case 259:case 260: dimension(status,id==260);break;
+            case 261:case 262: {
+                Window root=0,parent=0,*children=nullptr;
+                unsigned count=0;
+                XWindowAttributes geometry{};
+                if(XtIsRealized(shell) && XQueryTree(display,XtWindow(shell),&root,&parent,&children,&count) &&
+                   XGetWindowAttributes(display,parent==root?XtWindow(shell):parent,&geometry))
+                    world->SetUpVariantLong(value,id==262?geometry.width:geometry.height);
+                if(children)XFree(children);
+                break;
+            }
+            case 263:case 264: dimension(shell,id==264);break;
+            case 283: world->SetUpVariantLong(value,linkPointerX);break;
+            case 284: world->SetUpVariantLong(value,linkPointerY);break;
+            case 285: world->SetUpVariantBool(value,telnet->m_pCurrentLine!=nullptr);break;
+            case 289: world->SetUpVariantLong(value,telnet->m_last_line_with_IAC_GA);break;
+            case 294: world->SetUpVariantLong(value,scriptKeyState());break;
+            case 295: world->SetUpVariantLong(value,outputRedrawCount);break;
+            case 296: world->SetUpVariantLong(value,long(top)*lineHeight);break;
             case 214:case 215: world->SetUpVariantLong(value,inputFontMetric(id==215));break;
             case 257:case 258:{
                 Dimension size=0;
@@ -2048,7 +2102,7 @@ public:
             next->m_bUseDefaultInputFont=!defaultInputFont.empty();
             next->m_bUseDefaultOutputFont=!defaultOutputFont.empty();
         }
-        closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;world=std::move(next);++notepadWorldInstance;lastTestInput.clear();tree.reset();worldPath=path;bind();
+        closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;outputRedrawCount=0;world=std::move(next);++notepadWorldInstance;lastTestInput.clear();tree.reset();worldPath=path;bind();
         if(path.empty()&&!defaultMacrosFile.empty())world->m_bUseDefaultMacros=true;
         if(path.empty()&&!defaultAliasesFile.empty())world->m_bUseDefaultAliases=true;
         if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,false);
@@ -2366,11 +2420,13 @@ public:
         const bool useProxy=socks4||socks5;
         if(!useProxy && d.m_iSocksProcessing!=mushworld::eProxyServerNone){message(shell,"Unsupported proxy type.");return;}
         string request,auth;
+        in_addr worldIP{};
         if(socks4){
             hostent *target=gethostbyname(host.c_str());
             if(!target||target->h_addrtype!=AF_INET){message(shell,"Cannot resolve world for SOCKS 4.");return;}
             request={4,1,char(number>>8),char(number)};
             request.append(target->h_addr_list[0],4);
+            std::memcpy(&worldIP,target->h_addr_list[0],sizeof worldIP);
             request+=d.m_strProxyUserName.str();
             request.push_back(0);
         }else if(socks5){
@@ -2378,6 +2434,7 @@ public:
             if(host.size()>255 || user.size()>255 || password.size()>255){message(shell,"SOCKS 5 host or credentials are too long.");return;}
             request={5,1,0,3,char(host.size())};
             request+=host;request.push_back(char(number>>8));request.push_back(char(number));
+            inet_pton(AF_INET,host.c_str(),&worldIP);
             if(!user.empty()){auth={1,char(user.size())};auth+=user;auth.push_back(char(password.size()));auth+=password;}
         }
         const string peerHost=useProxy?d.m_strProxyServerName.str():host;
@@ -2386,6 +2443,8 @@ public:
         hostent *resolved=gethostbyname(peerHost.c_str());if(!resolved||resolved->h_addrtype!=AF_INET){message(shell,"Cannot resolve connection host.");return;}
         sockaddr_in peer{};peer.sin_family=AF_INET;peer.sin_port=htons(peerPort);memcpy(&peer.sin_addr,resolved->h_addr_list[0],sizeof peer.sin_addr);
         disconnect();fd=socket(AF_INET,SOCK_STREAM,0);if(fd<0){message(shell,strerror(errno));return;}fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);fcntl(fd,F_SETFD,FD_CLOEXEC);address=endpoint;d.m_bDisconnectOK=false;d.m_nTotalLinesSent=0;
+        d.worldAddressIPv4=ntohl(useProxy?worldIP.s_addr:peer.sin_addr.s_addr);
+        d.proxyAddressIPv4=useProxy?ntohl(peer.sin_addr.s_addr):0;
         d.m_iInputPacketCount=d.m_iOutputPacketCount=0;
         d.m_iConnectPhase=useProxy?mushworld::eConnectConnectingToProxy:mushworld::eConnectConnectingToMud;
         if(d.m_bUseSSL)tlsHost=host;
@@ -2533,7 +2592,7 @@ public:
     bool atWorldAddress() const{
         return address==world->m_server.str()+":"+std::to_string(world->m_port);
     }
-    void connected(){connectedSince=CTime::GetCurrentTime();connectedAt=activitySeconds();updateStatusClock();document().lastPlayerActivity=connectedAt;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();if(world->m_bShowConnectDisconnect)append("--- connected ---");
+    void connected(){connectedSince=CTime::GetCurrentTime();document().m_tConnectTime=connectedSince;connectedAt=activitySeconds();updateStatusClock();document().lastPlayerActivity=connectedAt;if(connectWatch){XtRemoveTimeOut(connectWatch);connectWatch=0;}connecting=false;document().m_pSocket=this;document().ResetAllTimers(document().m_TimerMap);document().m_iConnectPhase=mushworld::eConnectConnectedToMud;document().queueTimer.ChangeTimerRate(document().m_iSpeedWalkDelay);setLabel(fields[0],"Connected to "+address);if(telnet->m_iUseMXP==eUseMXP)telnet->MXP_On();world->StartAutomaticLog();if(world->m_bShowConnectDisconnect)append("--- connected ---");
         auto epoch=generation;
         if(atWorldAddress()){
             CString password=world->m_password;
@@ -3159,6 +3218,49 @@ public:
     }
     void scrollBy(int delta){top+=delta;updateScroll();redraw();}
     void showStatus(){if(XtIsManaged(status))XtUnmanageChild(status);else XtManageChild(status);layoutInfoBar();}
+    long scriptKeyState() const {
+        Window root=DefaultRootWindow(display),child;
+        int rootX,rootY,localX,localY;
+        unsigned state=0;
+        if(!XQueryPointer(display,root,&root,&child,&rootX,&rootY,&localX,&localY,&state))return 0;
+
+        char pressed[32]{};
+        XQueryKeymap(display,pressed);
+        const auto isDown=[&](KeySym symbol) {
+            const KeyCode code=XKeysymToKeycode(display,symbol);
+            return code && (pressed[code/8]&(1<<(code%8)));
+        };
+        long result=0;
+        if(state&ShiftMask)result|=0x01;
+        if(state&ControlMask)result|=0x02;
+        if(isDown(XK_Alt_L)||isDown(XK_Alt_R))result|=0x04;
+        if(isDown(XK_Shift_L))result|=0x08;
+        if(isDown(XK_Shift_R))result|=0x10;
+        if(isDown(XK_Control_L))result|=0x20;
+        if(isDown(XK_Control_R))result|=0x40;
+        if(isDown(XK_Alt_L))result|=0x80;
+        if(isDown(XK_Alt_R))result|=0x100;
+        if(isDown(XK_Caps_Lock))result|=0x200;
+        if(isDown(XK_Num_Lock))result|=0x400;
+        if(isDown(XK_Scroll_Lock))result|=0x800;
+        if(state&LockMask)result|=0x2000;
+        XModifierKeymap *mapping=XGetModifierMapping(display);
+        if(mapping){
+            const KeyCode num=XKeysymToKeycode(display,XK_Num_Lock);
+            const KeyCode scroll=XKeysymToKeycode(display,XK_Scroll_Lock);
+            for(int modifier=0;modifier<8;++modifier)if(state&(1u<<modifier))
+                for(int i=0;i<mapping->max_keypermod;++i){
+                    const KeyCode code=mapping->modifiermap[modifier*mapping->max_keypermod+i];
+                    if(code && code==num)result|=0x4000;
+                    if(code && code==scroll)result|=0x8000;
+                }
+            XFreeModifiermap(mapping);
+        }
+        if(state&Button1Mask)result|=0x10000;
+        if(state&Button3Mask)result|=0x20000;
+        if(state&Button2Mask)result|=0x40000;
+        return result;
+    }
     bool currentWorldGeometry(mushworld::WorldOptions::ShellGeometry &position){
         XWindowAttributes geometry{};
         if(!XtIsRealized(shell) || !XGetWindowAttributes(display,XtWindow(shell),&geometry))return false;

@@ -5,6 +5,7 @@ void pingResult(Peer &peer,const CString &text){
     }
     const std::chrono::duration<double> elapsed=std::chrono::steady_clock::now()-peer.pingStarted;
     peer.pingStarted={};
+    peer.lastPing=elapsed.count();
     doc.ChatNote(mushchat::eChatPing,mushworld::CFormat("Ping time to %s: %9.3f seconds",
         peer.remoteName.c_str(),elapsed.count()));
 }
