@@ -104,9 +104,13 @@ struct XMiniDrawing : mushworld::MiniDrawing {
         if(!strcasecmp(name,"Courier New")) family="courier";
         if(!strcasecmp(name,"Arial")) family="helvetica";
         if(!strcasecmp(name,"Times New Roman")) family="times";
-        string pattern="-*-"+family+"-"+(bold?"bold":"medium")+"-"+(italic?"i":"r")+
-            "-*-*-*-"+std::to_string(long((size?size:10)*10))+"-*-*-*-*-*-*";
-        for(const auto &candidate:{pattern,string("fixed")}) {
+        const string prefix="-*-"+family+"-"+(bold?"bold":"medium")+"-";
+        const string suffix="-*-*-*-"+std::to_string(long((size?size:10)*10))+"-*-*-*-*-*-*";
+        std::vector<string> candidates{prefix+(italic?"i":"r")+suffix};
+        // Helvetica and Courier commonly advertise slanted faces as oblique.
+        if(italic)candidates.push_back(prefix+"o"+suffix);
+        candidates.push_back("fixed");
+        for(const auto &candidate:candidates) {
             char **missing=nullptr,*replacement=nullptr;int count=0;
             XFontSet set=XCreateFontSet(display,candidate.c_str(),&missing,&count,&replacement);
             if(missing) XFreeStringList(missing);
