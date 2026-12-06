@@ -1,6 +1,6 @@
 // Native controls for the original document's plugin list and lifecycle.
 Widget pluginBox=nullptr,pluginList=nullptr;
-enum PluginAction {Description,Enable,Disable,Reload,Remove,Edit,PluginActionCount};
+enum PluginAction {Description,Enable,Disable,Reload,Remove,Edit,EditState,PluginActionCount};
 Widget pluginButtons[PluginActionCount]{};
 struct PluginRow {Widget item;string id;};
 std::vector<PluginRow> pluginRows;
@@ -59,6 +59,8 @@ void pluginSelectionChanged(){
     XtSetSensitive(pluginButtons[Reload],enabled||disabled);
     XtSetSensitive(pluginButtons[Remove],enabled||disabled);
     XtSetSensitive(pluginButtons[Edit],editable);
+    XtSetSensitive(pluginButtons[EditState],!ids.empty() && !world->m_strWorldID.IsEmpty() &&
+        !App.m_strDefaultStateFilesDirectory.IsEmpty());
 }
 
 void refreshPluginList(){
@@ -95,11 +97,19 @@ void refreshPluginList(){
     pluginSelectionChanged();
 }
 
-void editSelectedPlugins(){
+void editSelectedPlugins(bool editState=false){
+    CString stateDirectory;
+    if(editState){
+        if(world->m_strWorldID.IsEmpty() || App.m_strDefaultStateFilesDirectory.IsEmpty())return;
+        stateDirectory=Make_Absolute_Path(App.m_strDefaultStateFilesDirectory);
+    }
     std::vector<CString> sources;
     for(const auto &id:selectedPlugins()){
         const auto *plugin=world->GetPlugin(id.c_str());
-        if(plugin && !plugin->m_strSource.IsEmpty())sources.push_back(plugin->m_strSource);
+        if(!plugin)continue;
+        if(editState)
+            sources.push_back(stateDirectory+world->m_strWorldID+"-"+plugin->m_strID+"-state.xml");
+        else if(!plugin->m_strSource.IsEmpty())sources.push_back(plugin->m_strSource);
     }
     if(sources.empty())return;
     // Release the Motif dialog grab before opening the source editors.
@@ -108,7 +118,7 @@ void editSelectedPlugins(){
 }
 
 void pluginAction(PluginAction action){
-    if(action==Edit){editSelectedPlugins();return;}
+    if(action==Edit || action==EditState){editSelectedPlugins(action==EditState);return;}
     bool notify=false;
     for(const string &id:selectedPlugins()){
         auto *p=world->GetPlugin(id.c_str());
@@ -226,7 +236,7 @@ void pluginsDialog(){
     Widget buttons=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,panel,XmNorientation,XmHORIZONTAL,NULL);
     Widget add=XtVaCreateManagedWidget("Add...",xmPushButtonWidgetClass,buttons,NULL);
     XtAddCallback(add,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->addPluginsDialog();},this);
-    const char *names[PluginActionCount]={"Description","Enable","Disable","Reload","Remove","Edit"};
+    const char *names[PluginActionCount]={"Description","Enable","Disable","Reload","Remove","Edit","Edit State..."};
     for(int i=0;i<PluginActionCount;++i){
         pluginButtons[i]=XtVaCreateManagedWidget(names[i],xmPushButtonWidgetClass,buttons,NULL);
         XtAddCallback(pluginButtons[i],XmNactivateCallback,[](Widget w,XtPointer data,XtPointer){
