@@ -459,6 +459,10 @@ void CMUSHclientDoc::Phase_DONT (const unsigned char c)
             MXP_Off (true);
           break;  // end of MXP
 
+    case TELOPT_NAWS:
+          m_bNAWS_wanted = false;
+          break;
+
     // for MTTS start back at sequence 0
     case TELOPT_TERMINAL_TYPE:   
         m_ttype_sequence = 0;

@@ -1130,13 +1130,34 @@ public:
         const long bottom=area.bottom<=0?std::max(topEdge+20,height+area.bottom):area.bottom;
         return {left,topEdge,std::clamp(right,left,long(width)),std::clamp(bottom,topEdge,long(height))};
     }
-    void resize(){
+    void resize(bool textRectangleChanged=false){
         if(!draw||!XtIsRealized(draw))return;
         scheduleToolbarLayout();
         const bool follow=top+visibleRows>=total();
+        const int previousRows=visibleRows;
         const auto rect=outputTextRect();
         visibleRows=std::max(1L,(rect.bottom-rect.top)/lineHeight);
-        if(telnet)telnet->nawsHeight=visibleRows;
+        telnet->nawsHeight=visibleRows;
+
+        bool wrapChanged=false;
+        const bool primaryViewActive=focusedOutputView==draw || focusedCommandView==input;
+        if(world && world->m_bAutoWrapWindowWidth && (primaryViewActive || textRectangleChanged)){
+            if(XFontSet font=worldFonts[0]?worldFonts[0]:normal){
+                const int pixels=std::max(1,XmbTextEscapement(font,"M",1));
+                const long columns=std::clamp<long>((rect.right-rect.left-2)/pixels,20,MAX_LINE_WIDTH);
+                if(columns!=world->m_nWrapColumn){
+                    world->m_nWrapColumn=columns;
+                    prepareOutput();
+                    wrapChanged=true;
+                }
+            }
+        }
+        if(fd>=0 && !connecting && telnet->m_bNAWS_wanted && (wrapChanged || previousRows!=visibleRows))
+            telnet->SendWindowSizes(world->m_nWrapColumn);
+        if(wrapChanged){
+            updateInputWrap();
+            scheduleInputResize();
+        }
         if(follow)top=std::max(0,total()-visibleRows);
         updateScroll();
         redraw();
@@ -2132,19 +2153,7 @@ public:
             setScriptOutputSelection(first,last,start,end);
         };
         d.onSetScroll=[this](long position,bool visible){setScriptOutputScroll(position,visible);};
-        d.onTextRectangle=[this]{
-            resize();
-            if(world->m_bAutoWrapWindowWidth && normal){
-                const auto rect=outputTextRect();
-                const int pixels=std::max(1,XmbTextEscapement(normal,"M",1));
-                world->m_nWrapColumn=std::clamp<long>((rect.right-rect.left-2)/pixels,20,MAX_LINE_WIDTH);
-                prepareOutput();
-                updateInputWrap();
-                scheduleInputResize();
-            }
-            if(fd>=0 && !connecting && telnet->m_bNAWS_wanted)
-                telnet->SendWindowSizes(world->m_nWrapColumn);
-        };
+        d.onTextRectangle=[this]{resize(true);};
         d.onScriptInputFont=[this](LPCTSTR name,short points,short weight,bool italic){
             scriptInputFont=resolveScriptFont(name,points,weight,italic);
             updateInputFont();
