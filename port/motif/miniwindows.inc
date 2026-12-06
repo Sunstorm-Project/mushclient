@@ -83,7 +83,8 @@ struct XMiniDrawing : mushworld::MiniDrawing {
                                               bool underline,bool strike,short charset,short pitch) override {
         auto *displayScreen=DefaultScreenOfDisplay(display);
         const unsigned dpi=unsigned(25.4*HeightOfScreen(displayScreen)/std::max(1,HeightMMOfScreen(displayScreen))+0.5);
-        const auto points=FT_F26Dot6(std::clamp(size>0?size:10.0,1.0,1024.0)*64);
+        const double pointSize=std::clamp(size>0?size:10.0,1.0,1024.0);
+        const auto points=FT_F26Dot6(pointSize*64);
         const FT_Pos target=long(points)*dpi/72;
         auto match=privateFonts.match(name,bold,italic,target);
         if(FT_Face face=match.second){
@@ -105,10 +106,16 @@ struct XMiniDrawing : mushworld::MiniDrawing {
         if(!strcasecmp(name,"Arial")) family="helvetica";
         if(!strcasecmp(name,"Times New Roman")) family="times";
         const string prefix="-*-"+family+"-"+(bold?"bold":"medium")+"-";
-        const string suffix="-*-*-*-"+std::to_string(long((size?size:10)*10))+"-*-*-*-*-*-*";
-        std::vector<string> candidates{prefix+(italic?"i":"r")+suffix};
-        // Helvetica and Courier commonly advertise slanted faces as oblique.
-        if(italic)candidates.push_back(prefix+"o"+suffix);
+        const string suffix="-*-*-*-"+std::to_string(long(pointSize*10))+"-*-*-*-*-*-*";
+        std::vector<string> candidates;
+        if(name[0]=='-'){
+            // An explicit XLFD already supplies the size, family and style.
+            candidates.emplace_back(name);
+        }else{
+            candidates.push_back(prefix+(italic?"i":"r")+suffix);
+            // Helvetica and Courier commonly advertise slanted faces as oblique.
+            if(italic)candidates.push_back(prefix+"o"+suffix);
+        }
         candidates.push_back("fixed");
         for(const auto &candidate:candidates) {
             char **missing=nullptr,*replacement=nullptr;int count=0;
