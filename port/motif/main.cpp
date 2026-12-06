@@ -359,6 +359,7 @@ public:
     }
     int top=0,previousCount=0,visibleRows=1,baseLineHeight=16,lineHeight=16,ascent=12;
     long outputRedrawCount=0;
+    bool inOutputDrawCallback=false;
     XtIntervalId pasteWatch=0;
     std::deque<std::pair<CString,bool>> pasteLines;
     long pasteDelay=0,pasteBatch=1,pasteRemaining=0;
@@ -1374,6 +1375,13 @@ public:
         if(!gc||!XtIsRealized(draw))return;
         Window window=XtWindow(draw);
         ++outputRedrawCount;
+        if(world && !world->m_PluginList.empty() && !inOutputDrawCallback){
+            // Update the miniwindows before either drawing layer uses their pixels.
+            inOutputDrawCallback=true;
+            world->SendToAllPluginCallbacks("OnPluginDrawOutputWindow",long(top)+1,
+                long(top)*lineHeight-world->m_iPixelOffset,"",false,false);
+            inOutputDrawCallback=false;
+        }
         struct RestoreMiniwindows {
             struct State {mushworld::CMiniWindow *window;mushworld::MiniRect rectangle;bool hidden;};
             std::vector<State> states;
@@ -1860,7 +1868,11 @@ public:
                                    char icon,int defaultButton){
             return scriptMessageBox(text,title,buttons,icon,defaultButton);
         };
-        d.miniDrawing=miniDrawing.get(); d.onRepaint=[this]{redraw();XFlush(display);};
+        d.miniDrawing=miniDrawing.get();
+        d.onRepaint=[this]{
+            // Changes made by a draw callback appear in the current paint.
+            if(!inOutputDrawCallback){redraw();XFlush(display);}
+        };
         bindSpellCheck(d);
         d.onProgressDialog=[this](LPCTSTR title){
             return std::make_unique<MotifProgressDialog>(shell,context,progressDialogs,title);
