@@ -32,6 +32,15 @@ Lua is the supported script engine. Windows Active Scripting languages
 remain an implementation gap. The Lua function inventory records API
 names, while behavior coverage is tracked by individual tests.
 
+### Native window arrangement
+
+Cascade and Tile operate on the visible MUSHclient world windows. Arrange
+Icons remains open. The Windows command arranges minimized children within
+the MUSHclient frame. CDE gives native top-level windows to the workspace
+manager, whose Pack Icons command rearranges the workspace's icons,
+including those of other applications. Completing this menu entry requires
+a way to arrange only the minimized MUSHclient windows.
+
 ## Solaris 7 SPARC preview 3
 
 The installed `5.07-port1,REV=3` executable qualified from
@@ -83,10 +92,9 @@ IP address and a certificate outside the test trust store each failed before
 the world connect callback. These tests used an isolated loopback peer and
 the installed client with the shared OpenSSL libraries.
 
-The original world menu still includes Arrange Icons, which has no Motif
-handler. The recent-file menu is populated separately at runtime. Other
-menu actions can be disabled when their world, connection or selection
-requirements are absent.
+The recent-file menu is populated separately at runtime. Other menu actions
+can be disabled when their world, connection or selection requirements are
+absent.
 
 The installed miniwindow test exercised raised, etched, bump, sunken, flat,
 monochrome and diagonal edges through the original Lua `WindowRectOp` API.
