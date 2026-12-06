@@ -3313,8 +3313,15 @@ public:
         selectedOutputLine=start.row;
         highlightOutputLine=false;
         outputSelection.reset();
-        if(start.row>=0 && std::tie(start.row,start.column)!=std::tie(end.row,end.column))
+        if(start.row>=0 && std::tie(start.row,start.column)!=std::tie(end.row,end.column)){
             outputSelection=std::make_pair(start,end);
+            if(world->m_bAutoFreeze)outputPaused=true;
+            if(world->m_bCopySelectionToClipboard){
+                const bool html=world->m_bAutoCopyInHTML;
+                const string text=html?selectedOutputHtml():selectedOutputText();
+                if(!text.empty())writeClipboard(text.c_str(),true,html);
+            }
+        }
         redraw();
     }
     std::optional<std::pair<OutputPosition,OutputPosition>> selectedOutputRange(){

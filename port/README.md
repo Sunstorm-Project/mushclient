@@ -434,7 +434,8 @@ private login alias, `look`, wildcard movement aliases in both directions,
 and red ANSI output. Six target regressions passed after the boundary move.
 Native Select All/Cut/Paste removed and restored `copper` through the menus.
 Edit > Select All selects the transcript when the primary output pane has focus
-and selects the command text when the command editor has focus.
+and selects the command text when the command editor has focus. World Output settings
+can freeze the transcript during a text drag and copy the selection as text or HTML.
 Scrollback position retention and window-state changes still need separate
 acceptance on the direct shell.
 These are emulated desktop checks; physical hardware remains untested.
