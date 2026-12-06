@@ -37,9 +37,12 @@ for unit in "$core/timer_datetime.cpp" "$core/output_model.cpp" "$core/output_pa
  obj="/opt/output/native-core-$(basename "$unit" .cpp).o"
  "$CXX" "${flags[@]}" -c "$unit" -o "$obj"; objects+=("$obj")
 done
+# Solaris 7 resolves this OpenWindows dependency through the executable's
+# runtime path when it is named directly. SDL's SPARC framebuffer library
+# otherwise loads it without an OpenWindows search path.
 "$CXX" --sysroot="$SYSROOT" "${objects[@]}" /opt/output/lua/libmush-lua.a /opt/output/pcre/libmush-pcre.a /opt/output/sqlite/libmush-sqlite.a \
  -L"$SYSROOT/opt/sst/lib" -L"$SYSROOT/usr/dt/lib" -L"$SYSROOT/usr/openwin/lib" \
- -lssl -lcrypto -lfreetype -lpng16 -lSDL2_mixer -lSDL2 -lXm -lXt -lX11 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
+ -lssl -lcrypto -lfreetype -lpng16 -lSDL2_mixer -lSDL2 -lXm -lXt -lX11 -l:libdga.so.1 -liconv -lz -lsocket -lnsl -lrt -ldl -lpthread -lm \
  -Wl,--disable-new-dtags,-rpath,/opt/sst/lib:/usr/dt/lib:/usr/openwin/lib,-init,sst_sol7_run_init_array \
  -o /opt/output/mushclient
 file /opt/output/mushclient
