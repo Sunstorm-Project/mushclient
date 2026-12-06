@@ -1074,6 +1074,7 @@ progress=progress.replace(progress_new,'''  const char *title=luaL_optstring(L,1
 # Original dictionary matching algorithms and Lua wrappers. Truncate the
 # native owned strings rather than emulating CString's embedded terminators.
 phonetic=(root/'Dmetaph.cpp').read_text().replace('#include "stdafx.h"','')
+phonetic=phonetic.replace('#include "dmetaph.h"', '#include "Dmetaph.h"')
 phonetic=phonetic.replace('char*   test;', 'const char* test;').replace('va_arg(sstrings, char*)', 'va_arg(sstrings, const char*)')
 phonetic=phonetic.replace(r"metaph.SetAt(maxlength,'\0');", "metaph = metaph.Left(maxlength);")
 phonetic=phonetic.replace(r"metaph2.SetAt(maxlength,'\0');", "metaph2 = metaph2.Left(maxlength);")
