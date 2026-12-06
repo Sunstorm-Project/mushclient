@@ -40,11 +40,23 @@ void redrawAdditionalViews(){
         redrawAdditionalView(*view,!outputPaused && view->top+view->rows>=view->previousCount);
 }
 
+void clearAdditionalViews(){
+    if(focusedCommandView!=input)focusedCommandView=nullptr;
+    if(focusedOutputView!=draw)focusedOutputView=nullptr;
+    additionalViews.clear();
+    syncActiveView();
+    scheduleWorldFocus();
+}
+
 void closeAdditionalView(AdditionalWorldView &view){
-    if(commandViewOverride)return;
+    if(sendingFromAdditionalView())return;
+    if(focusedCommandView==view.input)focusedCommandView=nullptr;
+    if(focusedOutputView==view.draw)focusedOutputView=nullptr;
+    syncActiveView();
     const auto found=std::find_if(additionalViews.begin(),additionalViews.end(),
         [&view](const auto &entry){return entry.get()==&view;});
     if(found!=additionalViews.end())additionalViews.erase(found);
+    scheduleWorldFocus();
 }
 
 void openAdditionalView(){
@@ -107,6 +119,7 @@ void openAdditionalView(){
     additionalViews.push_back(std::move(owned));
     updateWorldTitle();
     XtRealizeWidget(view.shell);
+    for(Widget widget : {view.shell,view.draw,view.input})watchWorldFocus(widget);
     view.gc=XCreateGC(display,XtWindow(view.draw),0,nullptr);
     redrawAdditionalView(view,true);
     XmProcessTraversal(view.input,XmTRAVERSE_CURRENT);

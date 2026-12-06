@@ -346,6 +346,8 @@ public:
     bool autoConnect=true;
     bool outputPaused=false;
     bool shellFocused=false;
+    Widget focusedCommandView=nullptr,focusedOutputView=nullptr;
+    XtIntervalId worldFocusWatch=0;
     CTime connectedSince;
     long long connectedAt=0,connectionDuration=0;
     long long statusClockStart=0,shownStatusSeconds=-1;
@@ -382,7 +384,7 @@ public:
         if(world->m_ScriptEngine)runWorldHandler(world->m_dispidWorldOpen,world->m_strWorldOpen,"world open","opening world");
         if(shellFocused)dispatchWorldFocus(true);
     }return *world;}
-    ~Client(){additionalViews.clear();if(inputResizeWatch)XtRemoveTimeOut(inputResizeWatch);stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
+    ~Client(){if(worldFocusWatch)XtRemoveTimeOut(worldFocusWatch);additionalViews.clear();if(inputResizeWatch)XtRemoveTimeOut(inputResizeWatch);stopOutputDrag();hideHotspotTip();if(timerWatch)XtRemoveTimeOut(timerWatch);closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;
         cancelScriptConnection();
         if(scriptCommandWatch)XtRemoveTimeOut(scriptCommandWatch);
         world.reset();
@@ -428,11 +430,82 @@ public:
             XSetInputFocus(display,window,RevertToParent,CurrentTime);
         XmProcessTraversal(input,XmTRAVERSE_CURRENT);
     }
-    void syncActiveView(Widget pane){
+    void syncActiveView(){
         if(!world)return;
         if(shellFocused)world->SetUnseenLines(0);
-        world->m_pActiveOutputView=shellFocused && pane==draw ? draw : nullptr;
-        world->m_pActiveCommandView=shellFocused && pane!=draw ? input : nullptr;
+        world->m_pActiveOutputView=focusedOutputView;
+        world->m_pActiveCommandView=focusedCommandView;
+    }
+
+    void refreshWorldFocus(){
+        if(!running)return;
+        Window window=None;
+        int revert=0;
+        XGetInputFocus(display,&window,&revert);
+        Widget focused=window!=None && window!=PointerRoot?XtWindowToWidget(display,window):nullptr;
+        Widget viewShell=nullptr,viewDraw=nullptr,viewInput=nullptr;
+        for(Widget ancestor=focused;ancestor && !viewShell;ancestor=XtParent(ancestor)){
+            if(ancestor==shell){
+                viewShell=shell;
+                viewDraw=draw;
+                viewInput=input;
+                break;
+            }
+            for(const auto &view:additionalViews){
+                if(ancestor!=view->shell)continue;
+                viewShell=view->shell;
+                viewDraw=view->draw;
+                viewInput=view->input;
+                break;
+            }
+        }
+        const bool active=viewShell!=nullptr;
+        const bool outputActive=active && (focused==viewDraw ||
+            (viewShell==shell && focused!=viewInput && XmGetFocusWidget(shell)==viewDraw));
+        Widget nextOutput=outputActive?viewDraw:nullptr;
+        Widget nextCommand=active && !outputActive?viewInput:nullptr;
+        const bool changed=active!=shellFocused;
+        if(!changed && focusedOutputView==nextOutput && focusedCommandView==nextCommand)return;
+        focusedOutputView=nextOutput;
+        focusedCommandView=nextCommand;
+        shellFocused=active;
+        syncActiveView();
+        if(!changed)return;
+        if(active){
+            setWindowUrgency(false);
+            selectTopWorld();
+        }
+        frameSound.setFocused(active);
+        dispatchWorldFocus(active);
+    }
+
+    void scheduleWorldFocus(){
+        if(worldFocusWatch || !running)return;
+        // Resolve the actual X focus after a paired FocusOut/FocusIn. Both
+        // halves of a transition can belong to the same world.
+        worldFocusWatch=XtAppAddTimeOut(context,0,[](XtPointer data,XtIntervalId*){
+            auto &client=*static_cast<Client*>(data);
+            client.worldFocusWatch=0;
+            client.refreshWorldFocus();
+        },this);
+    }
+
+    void watchWorldFocus(Widget widget){
+        XtAddEventHandler(widget,FocusChangeMask,False,[](Widget,XtPointer data,XEvent*,Boolean*){
+            static_cast<Client*>(data)->scheduleWorldFocus();
+        },this);
+        if(XmIsText(widget))XtAddCallback(widget,XmNfocusCallback,[](Widget,XtPointer data,XtPointer){
+            static_cast<Client*>(data)->scheduleWorldFocus();
+        },this);
+    }
+
+    Widget commandEditorWidget() const{
+        if(commandViewOverride)return commandViewOverride;
+        return focusedCommandView?focusedCommandView:input;
+    }
+
+    bool sendingFromAdditionalView() const{
+        return commandViewOverride && commandViewOverride!=input;
     }
     void dispatchWorldFocus(bool focused){
         if(!world || !running)return;
@@ -549,26 +622,7 @@ public:
                 if(!client.aboveHint && topWorld==&client && event->type==VisibilityNotify &&
                    event->xvisibility.state!=VisibilityUnobscured)client.raiseTopWorld();
             },this);
-        XtAddEventHandler(shell,FocusChangeMask,False,[](Widget,XtPointer data,XEvent *event,Boolean*){
-            if(event->xfocus.detail==NotifyInferior || event->xfocus.mode!=NotifyNormal)return;
-            auto *client=static_cast<Client*>(data);
-            const bool focused=event->type==FocusIn;
-            if(focused){
-                client->setWindowUrgency(false);
-                client->selectTopWorld();
-            }
-            if(client->shellFocused==focused)return;
-            client->shellFocused=focused;
-            client->syncActiveView(XmGetFocusWidget(client->shell));
-            client->frameSound.setFocused(focused);
-            client->dispatchWorldFocus(focused);
-        },this);
-        for(Widget pane : {draw,input}){
-            XtAddEventHandler(pane,FocusChangeMask,False,[](Widget w,XtPointer data,XEvent *event,Boolean*){
-                if(event->type==FocusIn && event->xfocus.mode==NotifyNormal)
-                    static_cast<Client*>(data)->syncActiveView(w);
-            },this);
-        }
+        for(Widget widget : {shell,draw,input})watchWorldFocus(widget);
         Atom close=XmInternAtom(display,const_cast<char*>("WM_DELETE_WINDOW"),False);
         XmAddWMProtocolCallback(shell,close,[](Widget,XtPointer p,XtPointer){auto *app=static_cast<Client*>(p);app->closeWindow();},this);
         XtVaSetValues(shell,XmNdeleteResponse,XmDO_NOTHING,NULL);
@@ -1385,6 +1439,9 @@ public:
     }
     void scheduleTimers(){timerWatch=XtAppAddTimeOut(context,App.m_nTimerInterval?App.m_nTimerInterval*1000:MIN_TIMER_INTERVAL,[](XtPointer pointer,XtIntervalId*){
         auto *client=static_cast<Client*>(pointer);client->timerWatch=0;client->frameSound.reap();
+        // CDE can transfer keyboard focus between related shells without
+        // delivering the matching Motif notification to the new editor.
+        if(!client->additionalViews.empty())client->refreshWorldFocus();
         for(int stream=0;stream<2;++stream){
             auto &download=client->mediaDownloads[stream];
             if(download.complete() && client->world){
@@ -1771,7 +1828,7 @@ public:
         updateOutputFont();
         lineHeight=baseLineHeight+d.m_iLineSpacing;
         resize();
-        syncActiveView(shell ? XmGetFocusWidget(shell) : nullptr);
+        syncActiveView();
         miniPointer=MiniPointer{};linkPointerInside=false;scriptCursor.reset();updateHotspotFeedback();
         d.onHotspotAdded=[this](mushworld::CMiniWindow &mw,const char *id){miniPointer.added(*world,mw,id);};
         bindSound(d);bindProtocol();
@@ -2017,7 +2074,7 @@ public:
         d.onClipboard=[this](CString &s,bool utf8){return clipboard(s,utf8);};
         d.onClipboardWrite=[this](const CString &s,bool utf8){if(!writeClipboard(s,utf8))message(shell,"The clipboard is busy. The trigger could not copy its text.");};
         d.commandView.editor.onRead=[this](mushworld::CommandEditor &edit){
-            Widget input=commandViewOverride?commandViewOverride:this->input;
+            Widget input=commandEditorWidget();
             string local=getText(input);XmTextPosition first,last;
             if(!XmTextGetSelectionPosition(input,&first,&last))first=last=XmTextGetInsertionPosition(input);
             edit.text=encoding(local,nl_langinfo(CODESET),"UTF-8").c_str();
@@ -2026,7 +2083,7 @@ public:
             edit.caret=encoding(local.substr(0,localBytePosition(local,XmTextGetInsertionPosition(input))),nl_langinfo(CODESET),"UTF-8").size();
         };
         d.commandView.editor.onWrite=[this](const mushworld::CommandEditor &edit){
-            Widget input=commandViewOverride?commandViewOverride:this->input;
+            Widget input=commandEditorWidget();
             bool previous=inputWrite;inputWrite=true;string local=encoding(edit.text.str(),"UTF-8",nl_langinfo(CODESET));
             if(getText(input)!=local)setText(input,local);
             XmTextPosition first=localCharacterCount(encoding(edit.text.Left(edit.first).str(),"UTF-8",nl_langinfo(CODESET)));
@@ -2245,7 +2302,7 @@ public:
             next->m_bUseDefaultInputFont=!defaultInputFont.empty();
             next->m_bUseDefaultOutputFont=!defaultOutputFont.empty();
         }
-        additionalViews.clear();closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;outputRedrawCount=0;world=std::move(next);++notepadWorldInstance;lastTestInput.clear();tree.reset();worldPath=path;bind();
+        clearAdditionalViews();closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();telnet.reset(new CMUSHclientDoc);pending.clear();lines.clear();top=previousCount=0;outputRedrawCount=0;world=std::move(next);++notepadWorldInstance;lastTestInput.clear();tree.reset();worldPath=path;bind();
         if(path.empty()&&!defaultMacrosFile.empty())world->m_bUseDefaultMacros=true;
         if(path.empty()&&!defaultAliasesFile.empty())world->m_bUseDefaultAliases=true;
         if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,false);
@@ -2850,7 +2907,7 @@ public:
             Widget previous;
             ~EditorScope(){target=previous;}
         } scope{commandViewOverride,commandViewOverride};
-        commandViewOverride=input==this->input?nullptr:input;
+        commandViewOverride=input;
         string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
         try{
             auto &d=document();
@@ -3445,7 +3502,7 @@ public:
         if(toolbar>=0){toggleToolbar(toolbar);return;}
         if(const char *address=helpAddress(id)){openOutputUrl(address);return;}
         switch(id){case ID_EDIT_NOTESWORKAREA:openWorldNotepad(true);break;case ID_EDIT_FLIPTONOTEPAD:openWorldNotepad(false);break;case ID_GAME_SENDTOALLWORLDS:if(windows)windows->sendToWorlds(*this);break;case ID_FILE_IMPORT:importWorldDialog();break;case ID_GAME_CONFIGURE_COMMANDS:commandSettings();break;case ID_GAME_CONFIGURE_OUTPUT:outputSettings();break;case ID_GAME_CONFIGURE_COLOURS:colourSettings(false);break;case ID_GAME_CONFIGURE_CUSTOM_COLOURS:colourSettings(true);break;case ID_DEBUG_WORLD_INPUT:testTrigger();break;case ID_GAME_CONFIGURE_SENDFILE:transferSettings(true);break;case ID_GAME_CONFIGURE_PASTETOWORLD:transferSettings(false);break;case ID_GAME_CONFIGURE_LOGGING:loggingSettings();break;case ID_GAME_CONFIGURE_SCRIPTING:scriptSettings();break;case ID_GAME_CONFIGURE_NAME_AND_PASSWORD:loginSettings();break;case ID_GAME_CONFIGURE_NOTES:worldNotes();break;case ID_GAME_CONFIGURE_MXPPUEBLO:mxpSettings();break;case ID_GAME_CONFIGURE_TRIGGERS:triggerSettings();break;case ID_GAME_CONFIGURE_TIMERS:timerSettings();break;case ID_GAME_CONFIGURE_ALIASES:aliasSettings();break;case ID_GAME_CONFIGURE_VARIABLES:variableSettings();break;case ID_FILE_RELOADDEFAULTS:if(usesDefaultFonts()){updateInputFont();updateOutputFont();}if(usesDefaultColours())loadDefaultColours(shell,true);if(usesDefaultTriggers())loadItemSet(shell,XML_TRIGGERS,defaultTriggersFile,true,true);if(usesDefaultTimers())loadItemSet(shell,XML_TIMERS,defaultTimersFile,true,true);if(usesDefaultAliases())loadItemSet(shell,XML_ALIASES,defaultAliasesFile,true,true);if(usesDefaultMacros()&&loadMacroSet(shell,defaultMacrosFile))world->SetModifiedFlag();break;case ID_GAME_CONFIGURE_MACROS:macroSettings();break;case ID_GAME_CONFIGURE_AUTOSAY:autoSaySettings();break;case ID_GAME_CONFIGURE_KEYPAD:keypadSettings();break;case ID_FILE_NEW:worldSettings(true,false);break;case ID_GAME_PREFERENCES:case ID_GAME_CONFIGURE_MUDADDRESS:worldSettings(false,false);break;case ID_FILE_OPEN:openDialog();break;case ID_FILE_PREFERENCES:startupListDialog();break;case ID_FILE_PLUGINS:pluginsDialog();break;case ID_FILE_PLUGINWIZARD:pluginWizard();break;case ID_FILE_SAVE:if(worldPath.empty())saveWorldDialog();else saveWorld(worldPath);break;case ID_FILE_SAVE_AS:saveWorldDialog();break;case ID_DISPLAY_STOPSOUNDPLAYING:if(world)world->CancelSound();break;case ID_FILE_LOGSESSION:logSession();refreshMenus();break;case ID_APP_EXIT:if(windows)windows->exit();else closeWindow();break;case ID_APP_ABOUT:message(shell,"MUSHclient 5.07\nSolaris 7 SPARC development port\nDirect Xt/Motif interface\n\nAliases, triggers, timers and command stacking are active.\nLua scripting and Lua plugins are available.\nPlugins can be managed from the File menu.");break;
-        case ID_FILE_CLOSE:if(commandViewOverride || hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();additionalViews.clear();world.reset();++notepadWorldInstance;updateInputFont();updateInputColours();updateInputWrap();scheduleInputResize();updateOutputFont();lastTestInput.clear();scriptCursor.reset();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();updateWorldTitle();refreshMenus();});break;
+        case ID_FILE_CLOSE:if(sendingFromAdditionalView() || hasModalTool() || (windows && (windows->exitPending || windows->closingNotepads)))break;if(windows&&windows->clients.size()>1){closeWindow();break;}requestWorldClose([this](bool proceed){if(!proceed)return;closeScriptWorld();disconnect();if(world){world->CloseOwnedPlugins();world->DisableScripting();}setQueueRate(0);if(world)world->queueTimer.onRate=nullptr;cancelScriptConnection();clearAdditionalViews();world.reset();++notepadWorldInstance;updateInputFont();updateInputColours();updateInputWrap();scheduleInputResize();updateOutputFont();lastTestInput.clear();scriptCursor.reset();updateHotspotFeedback();setText(input,"");tree.reset();worldPath.clear();address.clear();updateWorldTitle();refreshMenus();});break;
         case ID_EDIT_DEBUGINCOMINGPACKETS:
             if(world)world->m_bDebugIncomingPackets=!world->m_bDebugIncomingPackets;
             break;

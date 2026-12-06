@@ -95,7 +95,9 @@ in the build output, not in Git.
 
 Window > New Window opens another output and command view of the open world.
 Views have independent scrolling and drafts. Commands run through the same
-world, connection, scripting state, and command history. The original world
+world, connection, scripting state, and command history. Moving between
+views keeps that world focused for scripts and sound, and command APIs use
+the focused editor. The original world
 window owns settings and closing the world.
 
 ## Window stacking
