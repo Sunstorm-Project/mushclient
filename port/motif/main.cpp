@@ -17,6 +17,9 @@
 #include <Xm/Label.h>
 #include <Xm/LabelG.h>
 #include <Xm/List.h>
+#include <Xm/Container.h>
+#include <Xm/IconG.h>
+#include <Xm/ScrolledW.h>
 #include <Xm/ComboBox.h>
 #include <Xm/Frame.h>
 #include <Xm/MessageB.h>

@@ -1,8 +1,9 @@
 // Native controls for the original document's plugin list and lifecycle.
-Widget pluginBox=nullptr,pluginList=nullptr,pluginDetails=nullptr;
+Widget pluginBox=nullptr,pluginList=nullptr;
 enum PluginAction {Description,Enable,Disable,Reload,Remove,Edit,PluginActionCount};
 Widget pluginButtons[PluginActionCount]{};
-std::vector<string> pluginRows;
+struct PluginRow {Widget item;string id;};
+std::vector<PluginRow> pluginRows;
 
 enum PluginColumn {PluginName,PluginPurpose,PluginAuthor,PluginLanguage,PluginFile,
                    PluginEnabled,PluginVersion,PluginColumnCount};
@@ -34,33 +35,24 @@ static int comparePlugins(const mushworld::CPlugin &a,const mushworld::CPlugin &
 
 std::vector<string> selectedPlugins(){
     std::vector<string> ids;
-    int *positions=nullptr,count=0;
-    if(XmListGetSelectedPos(pluginList,&positions,&count)){
-        for(int i=0;i<count;++i){
-            int index=positions[i]-1;
-            if(index>=0 && static_cast<size_t>(index)<pluginRows.size())ids.push_back(pluginRows[index]);
-        }
-        XtFree(reinterpret_cast<char*>(positions));
-    }
+    WidgetList items=nullptr;
+    Cardinal count=0;
+    XtVaGetValues(pluginList,XmNselectedObjects,&items,XmNselectedObjectCount,&count,NULL);
+    for(const auto &row:pluginRows)
+        if(count && std::find(items,items+count,row.item)!=items+count)ids.push_back(row.id);
     return ids;
 }
 
 void pluginSelectionChanged(){
     auto ids=selectedPlugins();
     bool description=false,enabled=false,disabled=false,editable=false;
-    string detail;
     for(const string &id:ids){
         auto *p=world->GetPlugin(id.c_str());
         if(!p)continue;
         description|=!p->m_strDescription.IsEmpty();
         editable|=!p->m_strSource.IsEmpty();
         if(p->m_bEnabled)enabled=true;else disabled=true;
-        if(ids.size()==1)
-            detail=mushworld::CFormat("%s  %.2f\n%s\nAuthor: %s\nLanguage: %s\nFile: %s",
-                (LPCTSTR)p->m_strName,p->m_dVersion,(LPCTSTR)p->m_strPurpose,
-                (LPCTSTR)p->m_strAuthor,(LPCTSTR)p->m_strLanguage,(LPCTSTR)p->m_strSource).str();
     }
-    setLabel(pluginDetails,detail);
     XtSetSensitive(pluginButtons[Description],description);
     XtSetSensitive(pluginButtons[Enable],disabled);
     XtSetSensitive(pluginButtons[Disable],enabled);
@@ -71,30 +63,35 @@ void pluginSelectionChanged(){
 
 void refreshPluginList(){
     auto selected=selectedPlugins();
-    pluginRows.clear();XmListDeleteAllItems(pluginList);
+    for(const auto &row:pluginRows)XtDestroyWidget(row.item);
+    pluginRows.clear();
     std::vector<mushworld::CPlugin*> plugins(world->m_PluginList.begin(),world->m_PluginList.end());
     std::stable_sort(plugins.begin(),plugins.end(),[](auto *a,auto *b){
         const int comparison=comparePlugins(*a,*b,pluginSortColumn);
         return pluginSortReverse?comparison>0:comparison<0;
     });
+    std::vector<Widget> selectedItems,items;
     for(auto *p:plugins){
-        string id=p->m_strID.str();
-        pluginRows.push_back(id);
-        string row=p->m_strName.str()+(p->m_bEnabled?"  (enabled)":"  (disabled)");
-        string detail;
-        switch(pluginSortColumn){
-        case PluginAuthor:detail=p->m_strAuthor.str();break;
-        case PluginLanguage:detail=p->m_strLanguage.str();break;
-        case PluginFile:detail=p->m_strSource.str();break;
-        case PluginVersion:detail=mushworld::CFormat("%.2f",p->m_dVersion).str();break;
-        case PluginEnabled:break;
-        default:detail=p->m_strPurpose.str();break;
-        }
-        if(!detail.empty())row+="   "+detail;
-        XmString item=label(row);XmListAddItemUnselected(pluginList,item,0);XmStringFree(item);
-        if(std::find(selected.begin(),selected.end(),id)!=selected.end())
-            XmListSelectPos(pluginList,static_cast<int>(pluginRows.size()),False);
+        const string id=p->m_strID.str();
+        XmString name=label(p->m_strName.str());
+        XmString details[PluginColumnCount-1]={
+            label(p->m_strPurpose.str()),label(p->m_strAuthor.str()),
+            label(p->m_strLanguage.str()),label(p->m_strSource.str()),
+            label(p->m_bEnabled?"Yes":"No"),
+            label(mushworld::CFormat("%.2f",p->m_dVersion).str())
+        };
+        Widget item=XtVaCreateWidget("plugin",xmIconGadgetClass,pluginList,
+            XmNlabelString,name,XmNdetail,details,XmNdetailCount,XtNumber(details),NULL);
+        XmStringFree(name);
+        for(auto detail:details)XmStringFree(detail);
+        pluginRows.push_back({item,id});
+        items.push_back(item);
+        if(std::find(selected.begin(),selected.end(),id)!=selected.end())selectedItems.push_back(item);
     }
+    if(!items.empty())XtManageChildren(items.data(),items.size());
+    if(!selectedItems.empty())
+        XtVaSetValues(pluginList,XmNselectedObjects,selectedItems.data(),
+            XmNselectedObjectCount,static_cast<Cardinal>(selectedItems.size()),NULL);
     pluginSelectionChanged();
 }
 
@@ -218,9 +215,14 @@ void pluginsDialog(){
         XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,
         XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
     pluginSortControls(panel);
-    Arg args[2];XtSetArg(args[0],XmNselectionPolicy,XmEXTENDED_SELECT);XtSetArg(args[1],XmNvisibleItemCount,10);
-    pluginList=XmCreateScrolledList(panel,const_cast<char*>("pluginList"),args,2);XtManageChild(pluginList);
-    pluginDetails=XtVaCreateManagedWidget("details",xmLabelWidgetClass,panel,XmNalignment,XmALIGNMENT_BEGINNING,NULL);
+    Widget scroller=XtVaCreateManagedWidget("pluginScroll",xmScrolledWindowWidgetClass,panel,
+        XmNscrollingPolicy,XmAUTOMATIC,XmNwidth,780,XmNheight,220,NULL);
+    XmString headings[PluginColumnCount];
+    for(int column=0;column<PluginColumnCount;++column)headings[column]=label(pluginColumnNames[column]);
+    pluginList=XtVaCreateManagedWidget("pluginList",xmContainerWidgetClass,scroller,
+        XmNlayoutType,XmDETAIL,XmNselectionPolicy,XmEXTENDED_SELECT,
+        XmNdetailColumnHeading,headings,XmNdetailColumnHeadingCount,XtNumber(headings),NULL);
+    for(auto heading:headings)XmStringFree(heading);
     Widget buttons=XtVaCreateManagedWidget("actions",xmRowColumnWidgetClass,panel,XmNorientation,XmHORIZONTAL,NULL);
     Widget add=XtVaCreateManagedWidget("Add...",xmPushButtonWidgetClass,buttons,NULL);
     XtAddCallback(add,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){static_cast<Client*>(p)->addPluginsDialog();},this);
@@ -234,7 +236,7 @@ void pluginsDialog(){
     }
     Widget close=XtVaCreateManagedWidget("Close",xmPushButtonWidgetClass,buttons,NULL);
     XtAddCallback(close,XmNactivateCallback,[](Widget,XtPointer p,XtPointer){XtDestroyWidget(static_cast<Client*>(p)->pluginBox);},this);
-    XtAddCallback(pluginList,XmNextendedSelectionCallback,[](Widget,XtPointer data,XtPointer){
+    XtAddCallback(pluginList,XmNselectionCallback,[](Widget,XtPointer data,XtPointer){
         static_cast<Client*>(data)->pluginSelectionChanged();
     },this);
     XtAddCallback(pluginList,XmNdefaultActionCallback,[](Widget,XtPointer data,XtPointer){
