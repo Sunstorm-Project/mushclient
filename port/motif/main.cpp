@@ -824,6 +824,13 @@ public:
         return world && ((world->m_bUseDefaultInputFont && !defaultInputFont.empty()) ||
                          (world->m_bUseDefaultOutputFont && !defaultOutputFont.empty()));
     }
+    XFontSet regularOutputFont() const{
+        return worldFonts[0]?worldFonts[0]:normal;
+    }
+    int outputCellWidth() const{
+        if(XFontSet font=regularOutputFont())return XmbTextEscapement(font,"M",1);
+        return 0;
+    }
     void updateOutputFont(){
         string name;
         if(world)name=world->m_bUseDefaultOutputFont?defaultOutputFont:world->m_font_name.str();
@@ -846,7 +853,7 @@ public:
                 }
             }
         }
-        if(XFontSet active=worldFonts[0]?worldFonts[0]:normal){
+        if(XFontSet active=regularOutputFont()){
             auto *extents=XExtentsOfFontSet(active);
             baseLineHeight=std::max(1,int(extents->max_logical_extent.height));
             ascent=-extents->max_logical_extent.y;
@@ -1170,8 +1177,7 @@ public:
         bool wrapChanged=false;
         const bool primaryViewActive=focusedOutputView==draw || focusedCommandView==input;
         if(world && world->m_bAutoWrapWindowWidth && (primaryViewActive || textRectangleChanged)){
-            if(XFontSet font=worldFonts[0]?worldFonts[0]:normal){
-                const int pixels=std::max(1,XmbTextEscapement(font,"M",1));
+            if(const int pixels=outputCellWidth();pixels>0){
                 const long columns=std::clamp<long>((rect.right-rect.left-2)/pixels,20,MAX_LINE_WIDTH);
                 if(columns!=world->m_nWrapColumn){
                     world->m_nWrapColumn=columns;
@@ -2093,7 +2099,7 @@ public:
             case 210: world->SetUpVariantLong(value,telnet->mxpTags);break;
             case 211: world->SetUpVariantLong(value,long(telnet->m_iMXPentities));break;
             case 212:case 241: world->SetUpVariantLong(value,lineHeight);break;
-            case 213:case 240: world->SetUpVariantLong(value,normal?XmbTextEscapement(normal,"M",1):0);break;
+            case 213:case 240: world->SetUpVariantLong(value,outputCellWidth());break;
             case 249:case 250: dimension(shell,id==250);break;
             case 251:case 252: dimension(toolbarGroups[0],id==252);break;
             case 253:case 254: dimension(toolbarGroups[2],id==254);break;
