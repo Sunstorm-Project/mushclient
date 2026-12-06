@@ -5,6 +5,34 @@ The original source baseline is upstream commit
 exposes all 434 upstream Lua entry-point names. The evidence below covers
 the behaviors exercised on the stated builds.
 
+## Solaris 7 SPARC preview 10
+
+Local SVR4 preview `5.07-port1,REV=10` incorporates application source
+through `ea0e7edba9c473a7db71e83bb65b39bc2fec2fad`. A clean Solaris 7
+SPARCstation 4 QEMU guest installed the package, passed `pkgchk SSTmush`,
+and matched the cross-built executable hash. The installed client ran
+under the CDE window manager on 1024×768, 8-bit Xsun.
+
+- All 15 target core regression suites passed.
+- The installed Lua loopback exercised connection, aliases, timers, trigger
+  dispatch and unloading a plugin with a queued one-shot.
+- The installed miniwindow checks read back the expected pixels for bold
+  oblique text and for a rectangle extending beyond the X11 coordinate range.
+- The bundled MSP plugin used the world's configured colours around a cue.
+- The three updated Help commands handed their expected URLs to a test
+  browser handler.
+- The native World Scripting regression kept a saved legacy language on
+  accept and cancel, and verified that explicitly selecting Lua started
+  the engine, ran a save callback and persisted across reopening.
+
+Package SHA-256:
+`db435f75f199620dd2275028affcd800d0f02fd982302f6266c92d57428ee9ca`.
+
+Physical SS4 acceptance, audible audio and MT-32 qualification for this
+build, and testing the default CDE browser with the Help URLs remain open.
+Windows Active Scripting and native Arrange Icons remain implementation
+gaps.
+
 ## Solaris 7 SPARC preview 8
 
 Local preview `5.07-port1,REV=8` was built from
