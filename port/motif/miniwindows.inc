@@ -173,13 +173,33 @@ struct XMiniDrawing : mushworld::MiniDrawing {
                 XSetDashes(display,gc,0,patterns[base-1],lengths[base-1]);
             }
     }
+    static bool clipStroke(mushworld::MiniPoint first,mushworld::MiniPoint last,
+                           long tx,long ty,XPoint &a,XPoint &b,double &lo,double &hi) {
+        const double x=double(first.x)-tx,y=double(first.y)-ty;
+        const double dx=double(last.x)-first.x,dy=double(last.y)-first.y;
+        auto clipAxis=[&](double origin,double delta) {
+            if(delta==0) return origin>=SHRT_MIN && origin<=SHRT_MAX;
+            double low=(SHRT_MIN-origin)/delta,high=(SHRT_MAX-origin)/delta;
+            lo=std::max(lo,std::min(low,high));hi=std::min(hi,std::max(low,high));
+            return lo<=hi;
+        };
+        if(!clipAxis(x,dx) || !clipAxis(y,dy)) return false;
+        auto point=[&](double t){return XPoint{short(std::lround(x+t*dx)),short(std::lround(y+t*dy))};};
+        a=point(lo);b=point(hi);
+        return true;
+    }
     void line(CMiniWindow &window,long x1,long y1,long x2,long y2,COLORREF colour,long style,long width) override {
-        long pen=std::min(65535L,std::max(1L,width)),margin=pen/2+1;
-        MiniRect box(std::min(x1,x2)-margin,std::min(y1,y2)-margin,
-                     std::max(x1,x2)+margin+1,std::max(y1,y2)+margin+1);
+        const long pen=std::clamp(width,1L,65535L),margin=pen/2+1;
+        const MiniRect box(std::max(0L,std::min(x1,x2))-margin,std::max(0L,std::min(y1,y2))-margin,
+            long(std::min<double>(window.m_iWidth,double(std::max(x1,x2))+margin+1)),
+            long(std::min<double>(window.m_iHeight,double(std::max(y1,y2))+margin+1)));
         mask(window,box,colour,[&](Pixmap bits,GC gc,long x,long y){
+            // MUSHclient accepts long coordinates. X11 stroke points are signed 16-bit.
+            XPoint first{},last{};
+            double lo=0,hi=1;
+            if(!clipStroke({x1,y1},{x2,y2},x,y,first,last,lo,hi)) return;
             setPen(gc,style,pen);
-            XDrawLine(display,bits,gc,x1-x,y1-y,x2-x,y2-y);
+            XDrawLine(display,bits,gc,first.x,first.y,last.x,last.y);
         });
     }
     int menu(long x,long y,int align,const std::vector<mushworld::MiniMenuItem> &items) override {
@@ -259,20 +279,10 @@ struct XMiniDrawing : mushworld::MiniDrawing {
                 run.clear();
             };
             for(size_t i=1;i<points.size();++i) {
-                // Clip before narrowing to X protocol coordinates. Keep adjacent
-                // segments together so joins and dash phase survive corners.
-                double x=double(points[i-1].x)-tx,y=double(points[i-1].y)-ty;
-                double dx=double(points[i].x)-points[i-1].x,dy=double(points[i].y)-points[i-1].y;
+                // Keep adjacent segments together so joins and dash phase survive corners.
+                XPoint a{},b{};
                 double lo=0,hi=1;
-                auto clip=[&](double v,double delta) {
-                    if(delta==0) return v>=SHRT_MIN && v<=SHRT_MAX;
-                    double a=(SHRT_MIN-v)/delta,b=(SHRT_MAX-v)/delta;
-                    lo=std::max(lo,std::min(a,b));hi=std::min(hi,std::max(a,b));
-                    return lo<=hi;
-                };
-                if(!clip(x,dx) || !clip(y,dy)){flush();continue;}
-                auto at=[&](double t){return XPoint{short(std::lround(x+t*dx)),short(std::lround(y+t*dy))};};
-                auto a=at(lo),b=at(hi);
+                if(!clipStroke(points[i-1],points[i],tx,ty,a,b,lo,hi)){flush();continue;}
                 if(!run.empty() && (lo>0 || run.back().x!=a.x || run.back().y!=a.y)) flush();
                 if(run.empty()) run.push_back(a);
                 run.push_back(b);
