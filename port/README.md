@@ -91,6 +91,15 @@ The staged world field header is generated from the original option tables and
 missing/ambiguous source anchors or field declarations. Generated files belong
 in the build output, not in Git.
 
+## Toolbars
+
+The native file, world, and activity toolbars dock above the world by default.
+The world toolbar has two groups so it can reflow at narrow widths. The Info
+Bar defaults to the bottom, above the status bar. `SetToolBarPosition` can
+dock each bar on any side or float it in a native window. The View menu's
+Reset Toolbar Locations command restores the default positions without changing
+which bars are shown.
+
 ## Lua locale files
 
 The native client reads the original `Locale` value in `mushclient_prefs.sqlite`

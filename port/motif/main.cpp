@@ -754,15 +754,8 @@ public:
         }
     }
     #include "toolbars.inc"
-    void buildArea() {
-        buildToolbars();
-        status=XtVaCreateManagedWidget("status",xmFormWidgetClass,form,XmNbottomAttachment,XmATTACH_FORM,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,XmNfractionBase,100,NULL);
-        const int boundaries[]={0,53,63,74,88,100};
-        for(int i=0;i<5;++i){Widget frame=XtVaCreateManagedWidget("statusSegment",xmFrameWidgetClass,status,XmNshadowType,XmSHADOW_IN,XmNleftAttachment,XmATTACH_POSITION,XmNleftPosition,boundaries[i],XmNrightAttachment,XmATTACH_POSITION,XmNrightPosition,boundaries[i+1],XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
-            fields[i]=XtVaCreateManagedWidget("statusText",xmLabelWidgetClass,frame,XmNalignment,XmALIGNMENT_BEGINNING,NULL);inheritFont(fields[i]);setLabel(fields[i],i==0?"Ready":"");}
-        infoWidget=XtVaCreateWidget("infoBar",xmDrawingAreaWidgetClass,form,XmNheight,24,
-            XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,
-            XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
+    void buildInfoWidget(Widget parent){
+        infoWidget=XtVaCreateWidget("infoBar",xmDrawingAreaWidgetClass,parent,XmNheight,24,XmNwidth,160,NULL);
         XtAddCallback(infoWidget,XmNexposeCallback,[](Widget,XtPointer data,XtPointer){
             static_cast<Client*>(data)->paintInfoBar();
         },this);
@@ -772,7 +765,15 @@ public:
             XtVaGetValues(widget,XmNwidth,&width,NULL);
             if(width!=client->infoPaintWidth)client->paintInfoBar();
         },this);
-        paned=XtVaCreateManagedWidget("panes",xmPanedWindowWidgetClass,form,XmNtopAttachment,XmATTACH_WIDGET,XmNtopWidget,toolbarArea,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
+    }
+    void buildArea() {
+        buildToolbars();
+        status=XtVaCreateManagedWidget("status",xmFormWidgetClass,form,XmNbottomAttachment,XmATTACH_FORM,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,XmNfractionBase,100,NULL);
+        const int boundaries[]={0,53,63,74,88,100};
+        for(int i=0;i<5;++i){Widget frame=XtVaCreateManagedWidget("statusSegment",xmFrameWidgetClass,status,XmNshadowType,XmSHADOW_IN,XmNleftAttachment,XmATTACH_POSITION,XmNleftPosition,boundaries[i],XmNrightAttachment,XmATTACH_POSITION,XmNrightPosition,boundaries[i+1],XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
+            fields[i]=XtVaCreateManagedWidget("statusText",xmLabelWidgetClass,frame,XmNalignment,XmALIGNMENT_BEGINNING,NULL);inheritFont(fields[i]);setLabel(fields[i],i==0?"Ready":"");}
+        buildInfoWidget(form);
+        paned=XtVaCreateManagedWidget("panes",xmPanedWindowWidgetClass,form,XmNtopAttachment,XmATTACH_WIDGET,XmNtopWidget,menuBar,XmNbottomAttachment,XmATTACH_WIDGET,XmNbottomWidget,status,XmNleftAttachment,XmATTACH_FORM,XmNrightAttachment,XmATTACH_FORM,NULL);
         updateToolbarVisibility();
         Widget outputForm=XtVaCreateManagedWidget("output",xmFormWidgetClass,paned,XmNpaneMinimum,150,NULL);
         bar=XtVaCreateManagedWidget("scrollback",xmScrollBarWidgetClass,outputForm,XmNorientation,XmVERTICAL,XmNrightAttachment,XmATTACH_FORM,XmNtopAttachment,XmATTACH_FORM,XmNbottomAttachment,XmATTACH_FORM,NULL);
@@ -1751,6 +1752,9 @@ public:
         d.onFlashIcon=[this]{setWindowUrgency(true);};
         d.onResetStatusTime=[this]{resetStatusClock();};
         d.onSetCursor=[this](int cursor){scriptCursor=cursor;updateHotspotFeedback();};
+        d.onToolbarPosition=[this](short which,bool floating,short side,long top,long left){
+            return positionToolbar(which,floating,side,top,left);
+        };
         d.onGlobalOption=[this](LPCTSTR name,CString &value){return globalPreferenceValue(name,value);};
         d.onDisplay=[this](const string &s,int flags){prepareOutput();syncNoteState();telnet->DisplayMsg(s.data(),s.size(),flags);world->m_iNoteStyle=telnet->m_iNoteStyle;};
         d.onSimulate=[this](string bytes){displaySimulatedInput(std::move(bytes));};
@@ -2762,7 +2766,7 @@ public:
             case ID_DISPLAY_GOTOURL:case ID_DISPLAY_SENDMAILTO:case ID_DISPLAY_TEXTATTRIBUTES:
                 enabled=selectedOutputRange().has_value();break;
             case ID_HELP_TIPOFTHEDAY:case ID_GAME_FUNCTIONSLIST:case ID_VIEW_INFOBAR:
-            case ID_VIEW_TOOLBAR:case ID_VIEW_GAME_TOOLBAR:case ID_VIEW_ACTIVITYTOOLBAR:enabled=true;break;
+            case ID_VIEW_RESET_TOOLBARS:case ID_VIEW_TOOLBAR:case ID_VIEW_GAME_TOOLBAR:case ID_VIEW_ACTIVITYTOOLBAR:enabled=true;break;
             case ID_GAME_CONFIGURE_CHAT:case ID_GAME_CHATSESSIONS:
             case ID_GAME_CONFIGURE_INFO:enabled=bool(world);break;
             case ID_GAME_EDITSCRIPTFILE:enabled=world&&!world->m_strScriptFilename.IsEmpty();break;
@@ -3377,6 +3381,7 @@ public:
             }else copyCommand(false);
             break;case ID_GAME_PASTEFILE:sendFileToWorld();break;case ID_EDIT_PASTETOMUSH:pasteToWorld();break;case ID_EDIT_PASTE:pasteCommand();break;case ID_EDIT_SELECT_ALL:XmTextSetSelection(input,0,XmTextGetLastPosition(input),time);break;
         case ID_KEYS_ACTIVATECOMMANDVIEW:XmProcessTraversal(input,XmTRAVERSE_CURRENT);break;case ID_GAME_RELOAD_SCRIPT_FILE:document().OnGameReloadScriptFile();refreshMenus();break;case ID_GAME_RESETALLTIMERS:document().OnGameResetalltimers();break;case ID_INPUT_DISCARDQUEUEDCOMMANDS:document().DiscardQueue();break;
+        case ID_VIEW_RESET_TOOLBARS:resetToolbarPositions();break;
         case ID_VIEW_INFOBAR:infoModel().visible=!infoModel().visible;notifyInfoBars();break;
         case ID_VIEW_STATUS_BAR:showStatus();break;case ID_VIEW_FULLSCREENMODE:fullScreen();break;case ID_WINDOW_MINIMIZE:case ID_GAME_MINIMISEPROGRAM:XIconifyWindow(display,XtWindow(shell),DefaultScreen(display));break;case ID_WINDOW_MAXIMIZE:sizeWindow(true);break;case ID_WINDOW_RESTORE:XMapRaised(display,XtWindow(shell));sizeWindow(false);break;
         case ID_DISPLAY_HIGHLIGHTPHRASE:highlightPhrase();break;

@@ -273,6 +273,10 @@ public:
     void Simulate(LPCTSTR);
     NativeStringVariant GetInfo(long);
     std::function<long()> onFrame;
+    std::function<long(short,bool,short,long,long)> onToolbarPosition;
+    long SetToolBarPosition(short which,BOOL floating,short side,long top,long left){
+        return onToolbarPosition?onToolbarPosition(which,floating!=0,side,top,left):eBadParameter;
+    }
     long GetFrame(){return onFrame?onFrame():0;}
     std::function<void(COLORREF)> onFrameBackground;
     void SetFrameBackgroundColour(long colour){if(onFrameBackground)onFrameBackground(colour);}

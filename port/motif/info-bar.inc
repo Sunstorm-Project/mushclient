@@ -34,12 +34,7 @@ void notifyInfoBars(){
 }
 
 void layoutInfoBar(){
-    const bool statusVisible=XtIsManaged(status);
-    const bool infoVisible=XtIsManaged(infoWidget);
-    XtVaSetValues(infoWidget,XmNbottomAttachment,statusVisible?XmATTACH_WIDGET:XmATTACH_FORM,
-        XmNbottomWidget,status,NULL);
-    XtVaSetValues(paned,XmNbottomAttachment,infoVisible||statusVisible?XmATTACH_WIDGET:XmATTACH_FORM,
-        XmNbottomWidget,infoVisible?infoWidget:status,NULL);
+    scheduleToolbarLayout();
 }
 
 void updateInfoBar(){
@@ -82,9 +77,9 @@ void paintInfoBar(){
     std::vector<Row> rows(1);
     rows.back().include(normal);
     Pixel foreground=0,background=0;
-    Dimension height,width;
+    Dimension width;
     XtVaGetValues(infoWidget,XmNforeground,&foreground,XmNbackground,&background,
-        XmNheight,&height,XmNwidth,&width,NULL);
+        XmNwidth,&width,NULL);
     const int available=std::max(1,int(width)-8);
     infoPaintWidth=width;
     if(model.background)background=outputColours->pixel(*model.background);
@@ -162,7 +157,11 @@ void paintInfoBar(){
     int used=rows[first].height()+6;
     while(first>0 && used+rows[first-1].height()<=100)used+=rows[--first].height();
     const int target=std::clamp(used,24,100);
-    if(int(height)!=target)XtVaSetValues(infoWidget,XmNheight,Dimension(target),NULL);
+    if(infoBarHeight!=target){
+        infoBarHeight=target;
+        toolbarLayoutAgain=layingOutToolbarGroups;
+        scheduleToolbarLayout();
+    }
     Window window=XtWindow(infoWidget);
     if(!infoGC)infoGC=XCreateGC(display,window,0,nullptr);
     XSetWindowBackground(display,window,background);
