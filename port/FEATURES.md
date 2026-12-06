@@ -13,14 +13,14 @@ binary and passed `pkgchk SSTmush`.
 | Surface | Verified behavior |
 | --- | --- |
 | World and Lua integration | A loopback MUD triggered ANSI style callbacks. The original Lua engine ran the world-open, connect, alias, trigger and timer cases. The installed Calculator plugin and Lua modules loaded, and the miniwindow test read back the expected fill pixel. |
+| PennMUSH | The installed preview connected to a seeded loopback Signal Gallery. The live game exercised three-colour ANSI triggers, a Lua timer and delayed server pulse, a chime through SDL's dummy driver, and a visible miniwindow marker that followed movement between the Atrium and Gallery. The game persisted through restart. |
 | MXP | The client expanded and inspected server entities and elements, reported their attributes and flags, and reflected their deletion. |
 | Chat | A MudMaster peer verified name changes, direct messages, group messages, broadcasts and clipboard frames. Lua read native connection details and peer metadata. |
 | MSP and audio | The bundled Lua plugin accepted Telnet WILL MSP and opened the nominated WAV after a fragmented cue. SDL's dummy driver verified the lifecycle of looping file and memory slots. |
 | Desktop | The preview's CDE regression verified secondary-window history, Lua accelerators, local scrolling, and focus inside the shared world. |
 
 The final physical SS4 pass remains open for this preview. Earlier physical
-evidence below applies to its recorded revision. Audible MT-32 playback
-and a fresh pass against the PennMUSH game remain separate checks.
+evidence below applies to its recorded revision. Audible MT-32 playback remains a separate check.
 
 ## Earlier integration checkpoints
 

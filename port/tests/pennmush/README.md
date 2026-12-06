@@ -54,6 +54,16 @@ exit, start it, restore `--restart unless-stopped`, and run the verification
 again. `@shutdown` without changing the policy will cause Docker to restart the
 server automatically.
 
+## Native macOS test backend
+
+The pinned PennMUSH archive and bundled PCRE2 also built natively on macOS
+using the configure options in the test Dockerfile. Build in a fresh private
+directory, set `ip_addr 127.0.0.1` and `use_dns no` in the generated
+`game/mush.cnf`, and start the game with `./restart --no-session` from
+`game/`. The same seeding and gallery scripts work over the host loopback
+listener. The installed Solaris preview completed the Signal Gallery and drew
+its current-room marker under CDE after the native game restarted.
+
 ## Signal Gallery
 
 From the atrium, go **north**. Look at the **signal prism**, **relay clock**,
