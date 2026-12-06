@@ -394,7 +394,7 @@ public:
         if(toolbarLayoutWatch)XtRemoveTimeOut(toolbarLayoutWatch);
         if(topWorld==this)topWorld=nullptr;
         if(shell){
-            unregisterAcceleratorDispatcher();
+            unregisterAcceleratorDispatcher(shell);
             XtDestroyWidget(shell);
         }
         inputColours.reset();
@@ -599,9 +599,7 @@ public:
             mushworld::LoadTranslator(translatorPath);
         }
         buildMenus();buildArea();XtRealizeWidget(shell);
-        auto &dispatch=acceleratorDispatchers[display];
-        if(dispatch.worlds.empty())dispatch.previous=XtSetEventDispatcher(display,KeyPress,dispatchWorldKey);
-        dispatch.worlds.emplace(shell,this);
+        registerAcceleratorDispatcher(shell);
         XWindowAttributes outputAttributes{};
         XGetWindowAttributes(display,XtWindow(draw),&outputAttributes);
         miniDrawing=std::make_unique<XMiniDrawing>(display,XtWindow(draw),form);
@@ -1030,12 +1028,23 @@ public:
                 *dispatch=False;
             },this);
         }
-        XtAddEventHandler(input,KeyPressMask,False,[](Widget,XtPointer p,XEvent *event,Boolean *dispatch){
+        watchCommandKeys(input);
+    }
+    struct CommandEditorScope {
+        Widget &target;
+        Widget previous;
+        CommandEditorScope(Widget &slot,Widget editor):target(slot),previous(slot){target=editor;}
+        ~CommandEditorScope(){target=previous;}
+    };
+
+    void watchCommandKeys(Widget editor){
+        XtAddEventHandler(editor,KeyPressMask,False,[](Widget editor,XtPointer p,XEvent *event,Boolean *dispatch){
             auto *a=static_cast<Client*>(p);if(event->type!=KeyPress)return;
             KeySym key=XLookupKeysym(&event->xkey,0);unsigned state=event->xkey.state;
             unsigned modifiers=state&(ControlMask|ShiftMask|Mod1Mask);
             if(a->hasCustomAccelerator(key,modifiers))return;
-            if(key==XK_Return || key==XK_KP_Enter){a->sendInput();*dispatch=False;return;}
+            CommandEditorScope scope(a->commandViewOverride,editor);
+            if(key==XK_Return || key==XK_KP_Enter){a->sendInput(editor);*dispatch=False;return;}
             if(!a->world)return;
             if((key==XK_Tab || key==XK_ISO_Left_Tab) && modifiers==ShiftMask){
                 a->completeFunction();*dispatch=False;return;
@@ -1077,6 +1086,7 @@ public:
         if(found!=dispatch.worlds.end()){
             auto *client=found->second;
             if(client->world && !client->hasModalTool()){
+                CommandEditorScope scope(client->commandViewOverride,client->editorForShell(owner));
                 const auto key=dynamicAcceleratorKey(XLookupKeysym(&event->xkey,0));
                 const auto result=client->world->DispatchAccelerator(acceleratorModifiers(event->xkey.state),key);
                 if(result==mushworld::WorldOptions::AcceleratorResult::dispatched)return True;
@@ -1084,10 +1094,15 @@ public:
         }
         return fallback(event);
     }
-    void unregisterAcceleratorDispatcher(){
+    void registerAcceleratorDispatcher(Widget owner){
+        auto &dispatch=acceleratorDispatchers[display];
+        if(dispatch.worlds.empty())dispatch.previous=XtSetEventDispatcher(display,KeyPress,dispatchWorldKey);
+        dispatch.worlds.emplace(owner,this);
+    }
+    void unregisterAcceleratorDispatcher(Widget owner){
         const auto dispatch=acceleratorDispatchers.find(display);
         if(dispatch==acceleratorDispatchers.end())return;
-        dispatch->second.worlds.erase(shell);
+        dispatch->second.worlds.erase(owner);
         if(dispatch->second.worlds.empty()){
             XtSetEventDispatcher(display,KeyPress,dispatch->second.previous);
             acceleratorDispatchers.erase(dispatch);
@@ -2902,12 +2917,7 @@ public:
     }
     void sendInput(){sendInput(input);}
     void sendInput(Widget input){
-        struct EditorScope {
-            Widget &target;
-            Widget previous;
-            ~EditorScope(){target=previous;}
-        } scope{commandViewOverride,commandViewOverride};
-        commandViewOverride=input;
+        CommandEditorScope scope(commandViewOverride,input);
         string command=encoding(getText(input),nl_langinfo(CODESET),"UTF-8");
         try{
             auto &d=document();

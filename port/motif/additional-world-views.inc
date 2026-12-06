@@ -10,12 +10,22 @@ struct AdditionalWorldView {
     AdditionalWorldView(Client &owner,unsigned ordinal):client(owner),number(ordinal){}
     ~AdditionalWorldView(){
         if(gc)XFreeGC(client.display,gc);
-        if(shell)XtDestroyWidget(shell);
+        if(shell){
+            client.unregisterAcceleratorDispatcher(shell);
+            XtDestroyWidget(shell);
+        }
     }
 };
 std::vector<std::unique_ptr<AdditionalWorldView>> additionalViews;
 unsigned nextViewNumber=2;
 Widget commandViewOverride=nullptr;
+
+Widget editorForShell(Widget owner) const{
+    if(owner!=shell)
+        for(const auto &view:additionalViews)
+            if(view->shell==owner)return view->input;
+    return input;
+}
 
 void titleAdditionalView(AdditionalWorldView &view,const string &caption){
     const string title=caption+" ["+std::to_string(view.number)+"]";
@@ -105,6 +115,26 @@ void openAdditionalView(){
         view.client.redrawAdditionalView(view,false);
         *dispatch=False;
     },&view);
+    for(Widget pane : {view.input,view.draw})
+        XtAddEventHandler(pane,KeyPressMask,False,[](Widget,XtPointer data,XEvent *event,Boolean *dispatch){
+            auto &view=*static_cast<AdditionalWorldView*>(data);
+            auto &client=view.client;
+            const KeySym key=XLookupKeysym(&event->xkey,0);
+            const unsigned modifiers=event->xkey.state&(ControlMask|ShiftMask|Mod1Mask);
+            if(client.hasCustomAccelerator(key,modifiers))return;
+            int top=view.top;
+            if((modifiers==0 || modifiers==ControlMask) && key==XK_Prior)top-=view.rows;
+            else if((modifiers==0 || modifiers==ControlMask) && key==XK_Next)top+=view.rows;
+            else if(modifiers==ControlMask && key==XK_Home)top=0;
+            else if(modifiers==ControlMask && key==XK_End)top=client.total();
+            else if(modifiers==ControlMask && key==XK_Up)--top;
+            else if(modifiers==ControlMask && key==XK_Down)++top;
+            else return;
+            view.top=top;
+            client.redrawAdditionalView(view,false);
+            *dispatch=False;
+        },&view);
+    watchCommandKeys(view.input);
     XtAddCallback(view.input,XmNactivateCallback,[](Widget widget,XtPointer data,XtPointer){
         auto &view=*static_cast<AdditionalWorldView*>(data);
         if(view.client.world && view.client.running)view.client.sendInput(widget);
@@ -117,6 +147,7 @@ void openAdditionalView(){
     },&view);
 
     additionalViews.push_back(std::move(owned));
+    registerAcceleratorDispatcher(view.shell);
     updateWorldTitle();
     XtRealizeWidget(view.shell);
     for(Widget widget : {view.shell,view.draw,view.input})watchWorldFocus(widget);

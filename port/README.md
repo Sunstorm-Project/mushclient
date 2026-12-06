@@ -97,7 +97,10 @@ Window > New Window opens another output and command view of the open world.
 Views have independent scrolling and drafts. Commands run through the same
 world, connection, scripting state, and command history. Moving between
 views keeps that world focused for scripts and sound, and command APIs use
-the focused editor. The original world
+the focused editor. Secondary windows use the world's macros, keypad
+commands, accelerator overrides, and command history. Page Up, Page Down,
+and the original Ctrl navigation keys move only the view receiving the key.
+The original world
 window owns settings and closing the world.
 
 ## Window stacking
