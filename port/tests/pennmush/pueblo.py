@@ -22,12 +22,32 @@ def install(directory, gallery, image_url):
         chart = dbref(admin.think(f"get({gallery}/SOLARIS_STATION_CHART)"))
         if admin.think(f"get({chart}/SOLARIS_FIXTURE)") != "chart":
             raise RuntimeError("Signal Gallery chart is missing")
+        # PennMUSH strips XCH_CMD from markup emitted by unprivileged objects.
+        # This admin-owned test chart only emits the fixed commands below.
+        if admin.think(f"haspower({chart},Send_OOB)") != "1":
+            admin.send(f"@power {chart}=Send_OOB")
+        if admin.think(f"haspower({chart},Send_OOB)") != "1":
+            raise RuntimeError("The gallery chart cannot emit Pueblo command links")
+
+        audio = (
+            '[tagwrap(a,XCH_CMD="strike chime",Play the brass chime)]%R'
+            '[tagwrap(a,XCH_CMD="play melody",Play the General MIDI melody)]'
+        )
+        clock = dbref(admin.think(f"get({gallery}/SOLARIS_STATION_CLOCK)"))
+        canyon = admin.think(f"hasattr({clock},CMD_CANYON)") == "1"
+        if canyon:
+            audio += '%R[tagwrap(a,XCH_CMD="play canyon",Play Canyon)]'
         commands = {
+            "PUEBLO_MEDIA": (
+                "$pueblo media:@pemit %#=Gallery audio controls:%R" + audio
+                + "%RText commands: strike chime | play melody"
+                + (" | play canyon" if canyon else "")
+            ),
             "PUEBLO_DEMO": (
                 "$pueblo demo:@pemit %#=[tagwrap(b,Pueblo exerciser)]%R"
                 "[tagwrap(i,Italic text)] / [tagwrap(u,Underlined text)]%R"
                 "[tagwrap(pre,Aligned[space(2)]text)]%R"
-                "Try LOOK for clickable room exits or PUEBLO IMAGE for the gallery artwork."
+                "Try LOOK for clickable exits, PUEBLO IMAGE for artwork, or PUEBLO MEDIA for audio."
             ),
             "PUEBLO_IMAGE": (
                 '$pueblo image:@pemit %#=Gallery artwork. '
@@ -70,11 +90,13 @@ def verify(directory, image_url):
         enter_gallery(plain)
         output = plain.send("pueblo image")
         require(output, b"Gallery artwork.")
+        require(plain.send("pueblo media"), b"Text commands: strike chime | play melody")
         if b"<IMG" in output.upper():
             raise RuntimeError("Plain Telnet received an image tag")
     finally:
         plain.close()
 
+    verified_audio = []
     # Negotiate Pueblo before logging in, as a normal Pueblo client does.
     peer = Session.__new__(Session)
     with socket.create_connection(("127.0.0.1", 4201), 5) as sock:
@@ -94,6 +116,17 @@ def verify(directory, image_url):
         require(peer.send("pueblo image").lower(), b"<img",
                 f'src="{image_url}"'.encode().lower())
         require(peer.send("pueblo image host").lower(), HOST_IMAGE.encode())
+        controls = peer.send("pueblo media")
+        for command, cue in ((b"strike chime", b"!!SOUND(chime.wav)"),
+                             (b"play melody", b"!!MUSIC(melody.mid)"),
+                             (b"play canyon", b"!!MUSIC(canyon.mid")):
+            if command == b"play canyon" and b"Play Canyon" not in controls:
+                continue
+            link = re.search(rb'XCH_CMD="(' + command + rb')"', controls, re.I)
+            if link is None:
+                raise RuntimeError(f"Missing Pueblo audio control for {command!r}")
+            require(peer.send(link[1].decode()), cue)
+            verified_audio.append(command.decode())
         link = re.search(rb'XCH_CMD="(goto #[0-9]+)"[^>]*>south</A>', room, re.I)
         if link is None:
             raise RuntimeError("Missing Pueblo south exit")
@@ -102,7 +135,8 @@ def verify(directory, image_url):
         peer.send("QUIT")
     with urlopen(HOST_IMAGE, timeout=4) as response:
         require(response.read(), b"GIF")
-    print("PASS Pueblo handshake, text styles, preformatted text, image URLs, clickable exit, and plain Telnet fallback")
+    print("PASS Pueblo handshake, styling, image URLs, exit and plain Telnet fallback")
+    print("PASS Pueblo audio links: " + ", ".join(verified_audio))
 
 
 if __name__ == "__main__":

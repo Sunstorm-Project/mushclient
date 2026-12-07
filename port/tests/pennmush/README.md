@@ -133,6 +133,13 @@ formatted output, `look` and the clickable **south** exit for navigation,
 and `pueblo image` for a real Pueblo `IMG SRC` tag. MUSHclient displays
 the image URL as a clickable link. A plain Telnet client gets a text fallback.
 
+Type `pueblo media` for clickable chime and General MIDI melody controls.
+If the private Canyon fixture is installed, the panel includes it as well.
+The links issue the same commands as typing `strike chime`, `play melody`,
+and `play canyon`. Install the gallery client fixtures or the MSP plugin with
+the matching media files to hear them. The installer grants Send_OOB to the
+admin-owned fixture chart so it can emit the fixed Pueblo command links.
+
 In a restricted QEMU guest, add this guest forward to the existing user
 network arguments, then install the exerciser using its guest-facing URL:
 
