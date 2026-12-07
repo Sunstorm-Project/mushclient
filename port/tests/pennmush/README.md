@@ -75,11 +75,12 @@ and **signal chart**. Type `read chart` for the controls.
 | `tune prism emerald` | The prism answers with the chosen resonance. Ruby and sapphire work too. |
 | `wind relay` | An immediate acknowledgement followed by a separately queued server pulse. |
 | `strike chime` | A fixed MSP cue for `chime.wav`. The gallery Lua plugin plays the supplied waveform when it receives this exact cue. Compatibility with the bundled VBScript MSP plugin is a separate test. |
+| `play melody` | A General MIDI piano phrase. The server emits `!!MUSIC(melody.mid)` and the gallery plugin plays the supplied MIDI file. |
 | `trace route` | A text map of the two rooms. On a client with miniwindows the gallery plugin draws the route and labels your room. Walk south and north to see the marker move. |
 | `read beacon` | A bold beacon in Pueblo output and readable plain text in a text session. |
 | `south`, then `north` | Round-trip movement between the existing rooms. |
 
-Keep `gallery.mcl`, `gallery-plugin.xml` and `chime.wav` together. Open the world
+Keep `gallery.mcl`, `gallery-plugin.xml`, `chime.wav` and `melody.mid` together. Open the world
 in MUSHclient and connect using the local test player. The supplied world uses
 the QEMU guest's host gateway at `10.0.2.2:4201`. For a host-side client use
 `127.0.0.1:4201`. In the gallery, type **gallery run**. The alias scans the prism,

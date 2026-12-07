@@ -739,11 +739,22 @@ Playing sends the original empty-string plugin callback. The SDL audio
 subsystem opens on demand. WAV playback uses a mixer channel and other
 files use the installed music decoders.
 
-For General MIDI music on an external MT-32, a world script can load a
-local copy of Roland's setup with `Sound("/path/to/MTGM.MID")`. Allow the
-setup file to finish before starting a song, since a new music request
-cancels the previous one. Native MT-32 scores can supply their own timbres.
-[Roland’s setup and instructions](https://www.roland.com/global/support/by_product/all/general_apps_tools/508451ba-ab7a-44bb-979c-a4097dfe1142/)
+Open **File > Global Preferences > MIDI Settings** to select General MIDI
+(the default) or Roland MT-32 compatible. Choose the latter for Roland MT-32,
+CM-32L, the LA part of the CM-64, LAPC-I, and compatible emulators. Roland
+also lists the D-5, D-10, D-20, and D-110 for this setup file.
+
+For automatic MT-32 setup, download Roland's
+[MT-32 General MIDI setup and instructions](https://www.roland.com/global/support/by_product/all/general_apps_tools/508451ba-ab7a-44bb-979c-a4097dfe1142/).
+Extract `MTGM.MID` and copy it beside this profile's `mushclient_prefs.sqlite`.
+The MIDI Settings dialog displays the full destination. The native shell uses
+the launch working directory by default and can use an existing preferences
+file beside the executable. The setup file is supplied by the user.
+
+MUSHclient waits for Roland's setup to finish before starting the first
+MIDI song in an MT-32 session. Select **Disable automatic MTGM.MID setup**
+for native MT-32 scores or a module already configured the way you want.
+General MIDI mode plays songs directly.
 
 On Solaris 7 SPARC under CDE, a Lua world-open handler returned `eOK` for
 the setup file. With the updated Sunstorm SDL2_mixer backend, a test capture

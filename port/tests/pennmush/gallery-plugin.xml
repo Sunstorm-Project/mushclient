@@ -10,6 +10,7 @@
   <trigger name="resonance" match="Resonance: *" enabled="y" script="resonance"/>
   <trigger name="pulse" match="Relay pulse: one." enabled="y" script="pulse"/>
   <trigger name="chime" match="The brass chime rings. !!SOUND(chime.wav)" enabled="y" script="ring"/>
+  <trigger name="melody" match="The relay plays a melody. !!MUSIC(melody.mid)" enabled="y" script="melody"/>
   <trigger name="room" match="^Solaris Test (Atrium|Gallery)(?: *\(#[0-9]+[^)]*\))?$" regexp="y" enabled="y" script="room_seen"/>
   <trigger name="chart" match="Signal route: Atrium --north--&gt; Gallery --south--&gt; Atrium" enabled="y" script="map_route"/>
  </triggers>
@@ -88,6 +89,11 @@ end
 function room_seen(name,line,wildcards)
   current_room=wildcards[1]
   if chart_visible then draw_route() end
+end
+function melody()
+  local path=GetPluginInfo(GetPluginID(),20)..'melody.mid'
+  local result=Sound(path)
+  SetVariable('gallery_midi',result==0 and 'accepted' or tostring(result))
 end
 function map_route()
   -- Only the chart object in the Gallery emits this response.

@@ -6,6 +6,18 @@ inline static string defaultMacrosFile,defaultAliasesFile,defaultTimersFile,defa
 inline static string defaultInputFont,defaultOutputFont;
 bool confirmItemRemoval=true;
 inline static bool showStartupTips=true;
+inline static bool midiMt32=false,midiSkipSetup=false;
+string midiSetupPath() const{
+    const string folder=preferencesPath.substr(0,preferencesPath.find_last_of('/')+1);
+    const string official=folder+"MTGM.MID";
+    struct stat info{};
+    const string lower=folder+"mtgm.mid";
+    if(access(official.c_str(),R_OK)!=0 && stat(lower.c_str(),&info)==0 && S_ISREG(info.st_mode))return lower;
+    return official;
+}
+void configureFrameMidi(){
+    frameSound.configureMidi(midiMt32 && !midiSkipSetup?midiSetupPath():string());
+}
 inline static int nextTipIndex=0;
 inline static int pluginSortColumn=0;
 inline static bool pluginSortReverse=false;
@@ -106,6 +118,8 @@ void loadConnectionPreferences() {
                 }
                 if(key=="Plugins List Sort Sequence"){pluginSortColumn=number;continue;}
                 if(key=="Plugins List Sort Reverse"){pluginSortReverse=number!=0;continue;}
+                if(key=="SolarisMidiMt32"){midiMt32=number!=0;continue;}
+                if(key=="SolarisMidiSkipSetup"){midiSkipSetup=number!=0;continue;}
                 if(key=="Tip_StartUp"){showStartupTips=number==0;continue;}
                 if(key=="Tip_FilePos"){nextTipIndex=number;continue;}
                 if(key=="Tip_TimeStamp"){

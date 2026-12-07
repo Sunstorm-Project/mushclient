@@ -1633,13 +1633,19 @@ public:
         if(!d.soundBuffers)d.soundBuffers=frameSound.createBank();
         d.onSound=[this](const CString &filename){
             CString path=filename;path.Replace("\\","/");
-            return frameSound.play(path);
+            configureFrameMidi();
+            const bool played=frameSound.play(path);
+            if(played)(windows?windows->soundWatch:standaloneMusicWatch).schedule(context,frameSound);
+            else if(!frameSound.midiError().empty())message(shell,frameSound.midiError());
+            return played;
         };
         d.onSoundSettings=[this](const CString &filename,int volume,int plays,int stream,int priority,int continuation,std::vector<std::string> alternatives){
             CString path=filename;path.Replace("\\","/");
             for(auto &candidate:alternatives)std::replace(candidate.begin(),candidate.end(),'\\','/');
+            configureFrameMidi();
             const bool played=frameSound.play(path,volume,plays,stream,priority,continuation,alternatives);
             if(played)(windows?windows->soundWatch:standaloneMusicWatch).schedule(context,frameSound);
+            else if(!frameSound.midiError().empty())message(shell,frameSound.midiError());
             return played;
         };
         d.onMspDownload=[this](const string &url,string root,const string &file,int stream,

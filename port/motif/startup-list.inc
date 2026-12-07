@@ -121,6 +121,31 @@ void startupListDialog(){
         }
         XtDestroyWidget(fonts);
     });
+    bool mt32=midiMt32,skipSetup=midiSkipSetup;
+    mapButton(box,"midiSettings","MIDI Settings...",[&]{
+        Widget settings=mapDialog(dialog,"midiSettingsDialog","MIDI Settings");
+        Widget rows=XtVaCreateManagedWidget("midiOptions",xmRowColumnWidgetClass,settings,NULL);
+        Widget devices=XmCreateRadioBox(rows,const_cast<char*>("midiDevice"),nullptr,0);
+        Widget gm=mapToggle(devices,"generalMidi","General MIDI",!mt32);
+        Widget mt=mapToggle(devices,"mt32","Roland MT-32 compatible",mt32);
+        XtManageChild(devices);
+        setLabel(XtVaCreateManagedWidget("models",xmLabelWidgetClass,rows,NULL),
+                 "MT-32, CM-32L, CM-64 (LA part), LAPC-I, or compatible emulator");
+        Widget skip=mapToggle(rows,"skipMtgm","Disable automatic MTGM.MID setup",skipSetup);
+        XtSetSensitive(skip,mt32);
+        XtAddCallback(mt,XmNvalueChangedCallback,[](Widget toggle,XtPointer control,XtPointer){
+            XtSetSensitive(static_cast<Widget>(control),XmToggleButtonGetState(toggle));
+        },skip);
+        mapField(rows,"mtgmPath",
+                 "Automatic MT-32 setup requires Roland's MTGM.MID. Copy it to:",
+                 midiSetupPath(),1,false);
+        styleDialog(settings,"MIDI Settings");
+        if(dialogAccepted(settings)){
+            mt32=!XmToggleButtonGetState(gm);
+            skipSetup=XmToggleButtonGetState(skip);
+        }
+        XtDestroyWidget(settings);
+    });
     unsigned matching=parenMatchFlags;
     mapButton(box,"braceMatching","Brace Matching...",[&]{braceMatchingOptions(dialog,matching);});
     styleDialog(dialog,"Global Preferences");
@@ -132,7 +157,8 @@ void startupListDialog(){
                              {"DefaultColoursFile",mapValue(colours).str()},{"PluginsDirectory",pluginFolder.str()},{"StateFilesDirectory",stateFolder.str()},
                              {"DefaultWorldFileDirectory",worldFolder.str()},{"DefaultLogFileDirectory",logFolder.str()},
                              {"AppendToLogFiles",appendLogs?"1":"0"},{"ConfirmLogFileClose",confirmLogClose?"1":"0"},
-                             {"DefaultInputFont",inputFontPreference},{"DefaultOutputFont",outputFontPreference}}))continue;
+                             {"DefaultInputFont",inputFontPreference},{"DefaultOutputFont",outputFontPreference},
+                             {"SolarisMidiMt32",mt32?"1":"0"},{"SolarisMidiSkipSetup",skipSetup?"1":"0"}}))continue;
         App.m_strPluginsDirectory=pluginFolder;
         App.m_strDefaultStateFilesDirectory=stateFolder;
         App.m_strDefaultWorldFileDirectory=worldFolder;
@@ -143,6 +169,8 @@ void startupListDialog(){
         defaultColoursFile=mapValue(colours).str();
         defaultMacrosFile=macroPath;defaultAliasesFile=aliasPath;defaultTimersFile=timerPath;defaultTriggersFile=triggerPath;
         startupWorlds=value;
+        midiMt32=mt32; midiSkipSetup=skipSetup;
+        configureFrameMidi();
         defaultInputFont=inputFontPreference;
         defaultOutputFont=outputFontPreference;
         updateInputFont();

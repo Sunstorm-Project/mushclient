@@ -24,6 +24,10 @@ struct FrameSound::State {
     int waveRepeats=0;
     std::vector<std::string> wavePaths,musicPaths;
     Mix_Music *music=nullptr;
+    Mix_Music *queuedMusic=nullptr;
+    std::string midiSetupFile,midiSetupError;
+    bool midiInitialized=false;
+    int queuedLoops=0,queuedGain=0;
     std::string mspMusicPath;
     int musicRepeats=0;
     bool open(int pcmFrames=512){
@@ -46,9 +50,33 @@ struct FrameSound::State {
     }
     void releaseMusic(){
         if(music){Mix_HaltMusic();Mix_FreeMusic(music);music=nullptr;}
+        if(queuedMusic){Mix_FreeMusic(queuedMusic);queuedMusic=nullptr;}
         mspMusicPath.clear();
         musicPaths.clear();
         musicRepeats=0;
+    }
+    bool startMusic(Mix_Music *next,const std::string &path,int gain,int loops){
+        // An explicit request for Roland's setup is already an initialization.
+        const auto name=path.substr(path.find_last_of('/')+1);
+        const bool needsSetup=Mix_GetMusicType(next)==MUS_MID &&
+            !midiSetupFile.empty() && !midiInitialized && strcasecmp(name.c_str(),"MTGM.MID")!=0;
+        if(needsSetup){
+            Mix_Music *setup=Mix_LoadMUS(midiSetupFile.c_str());
+            if(!setup || Mix_GetMusicType(setup)!=MUS_MID || Mix_PlayMusic(setup,0)!=0){
+                if(setup)Mix_FreeMusic(setup);
+                midiSetupError="MT-32 setup requires Roland's MTGM.MID. Copy it to:\n"+midiSetupFile;
+                return false;
+            }
+            music=setup;
+            queuedMusic=next;
+            queuedGain=gain;
+            queuedLoops=loops;
+        }else{
+            Mix_VolumeMusic(gain);
+            if(Mix_PlayMusic(next,loops)!=0)return false;
+            music=next;
+        }
+        return true;
     }
     template<class Media,class Loader>
     static Media *pick(const std::vector<std::string> &paths,Loader load,std::string *chosen=nullptr){
@@ -79,6 +107,14 @@ FrameSound::~FrameSound()=default;
 void FrameSound::cancel(){
     state->releaseWave();state->releaseMusic();state->closeIdle();
 }
+void FrameSound::configureMidi(const std::string &setupFile){
+    if(state->midiSetupFile==setupFile)return;
+    if(state->queuedMusic)stopStream(true);
+    state->midiSetupFile=setupFile;
+    state->midiInitialized=false;
+}
+const std::string &FrameSound::midiError() const{return state->midiSetupError;}
+
 void FrameSound::reap(){
     if(state->wave&&!Mix_Playing(0)){
         if(state->waveRepeats){
@@ -94,7 +130,14 @@ void FrameSound::reap(){
         }else state->releaseWave();
     }
     if(state->music&&!Mix_PlayingMusic()){
-        if(state->musicRepeats){
+        if(state->queuedMusic){
+            Mix_FreeMusic(state->music);
+            state->music=state->queuedMusic;
+            state->queuedMusic=nullptr;
+            state->midiInitialized=true;
+            Mix_VolumeMusic(state->queuedGain);
+            if(Mix_PlayMusic(state->music,state->queuedLoops)!=0)state->releaseMusic();
+        }else if(state->musicRepeats){
             if(auto *next=State::pick<Mix_Music>(state->musicPaths,Mix_LoadMUS,&state->mspMusicPath)){
                 Mix_FreeMusic(state->music);
                 state->music=next;
@@ -106,7 +149,7 @@ void FrameSound::reap(){
     }
     state->closeIdle();
 }
-bool FrameSound::hasRepeats() const{return state->waveRepeats || state->musicRepeats;}
+bool FrameSound::hasRepeats() const{return state->waveRepeats || state->musicRepeats || state->queuedMusic;}
 
 void FrameSound::stopStream(bool music){
     if(music)state->releaseMusic();
@@ -114,6 +157,7 @@ void FrameSound::stopStream(bool music){
     state->closeIdle();
 }
 bool FrameSound::play(const char *path,int volume,int plays,int stream,int priority,int continuation,const std::vector<std::string> &alternatives){
+    state->midiSetupError.clear();
     const char *extension=std::strrchr(path,'.');
     bool wave=stream<0?(extension && strcasecmp(extension,".wav")==0):stream==0;
     const int loops=plays<0?-1:plays-1;
@@ -142,8 +186,10 @@ bool FrameSound::play(const char *path,int volume,int plays,int stream,int prior
         }
     }else{
         const bool managed=stream==1 && continuation>=0;
-        if(managed && continuation && state->mspMusicPath==path && Mix_PlayingMusic()){
-            Mix_VolumeMusic(gain);
+        if(managed && continuation && state->mspMusicPath==path &&
+           (state->queuedMusic || Mix_PlayingMusic())){
+            if(state->queuedMusic)state->queuedGain=gain;
+            else Mix_VolumeMusic(gain);
             state->musicRepeats=loops;
             state->musicPaths=alternatives;
             return true;
@@ -151,9 +197,7 @@ bool FrameSound::play(const char *path,int volume,int plays,int stream,int prior
         Mix_Music *next=Mix_LoadMUS(path);
         if(next){
             state->releaseMusic();
-            Mix_VolumeMusic(gain);
-            if(Mix_PlayMusic(next,managed?0:loops)==0){
-                state->music=next;
+            if(state->startMusic(next,path,gain,managed?0:loops)){
                 if(managed){
                     state->mspMusicPath=path;
                     state->musicPaths=alternatives;

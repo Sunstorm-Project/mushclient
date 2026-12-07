@@ -13,12 +13,13 @@ STATIONS = {
         "scan": "$scan prism:@pemit %#=Spectrum: [ansi(hr,Ruby)] / [ansi(hg,Emerald)] / [ansi(hb,Sapphire)]",
         "tune": "$tune prism *:@pemit %#=[switch(lcstr(%0),ruby,Resonance: ruby,emerald,Resonance: emerald,sapphire,Resonance: sapphire,Choose ruby or emerald or sapphire.)]",
     }),
-    "clock": ("relay clock", "Two contacts flank a clockwork escapement. Try WIND RELAY or STRIKE CHIME.", {
+    "clock": ("relay clock", "Two contacts flank a clockwork escapement. Try WIND RELAY, STRIKE CHIME, or PLAY MELODY.", {
         "wind": "$wind relay:@pemit %#=Relay armed.;@wait 1={@pemit %#=Relay pulse: one.}",
         "chime": "$strike chime:@pemit %#=The brass chime rings. [lit(!!SOUND(chime.wav))]",
+        "melody": "$play melody:@pemit %#=The relay plays a melody. [lit(!!MUSIC(melody.mid))]",
     }),
     "chart": ("signal chart", "An enamel panel lists the gallery controls. Try READ CHART or TRACE ROUTE.", {
-        "read": "$read chart:@pemit %#=Controls: scan prism | tune prism ruby | wind relay | strike chime | trace route | read beacon",
+        "read": "$read chart:@pemit %#=Controls: scan prism | tune prism ruby | wind relay | strike chime | play melody | trace route | read beacon",
         "route": "$trace route:@pemit %#=Signal route: Atrium --north--> Gallery --south--> Atrium",
         "beacon": "$read beacon:@pemit %#=Beacon: [tagwrap(B,active)]",
     }),
@@ -134,6 +135,7 @@ def verify(probe, gallery):
     if b"Relay armed." not in reply or b"Relay pulse: one." not in reply:
         raise RuntimeError("Relay failed to arm and deliver its queued pulse")
     expect("strike chime", b"!!SOUND(chime.wav)")
+    expect("play melody", b"!!MUSIC(melody.mid)")
     expect("trace route", b"Atrium --north--> Gallery")
     expect("read beacon", b"Beacon: active")
     expect("south", b"Solaris Test Atrium")
