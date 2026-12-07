@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <muclient>
  <world defaults="y" name="PennMUSH Signal Gallery" site="10.0.2.2" port="4201"
-        id="250000000000000000000001" enable_triggers="y" enable_aliases="y" enable_timers="y"/>
+        id="250000000000000000000001" detect_pueblo="y" enable_triggers="y" enable_aliases="y" enable_timers="y"/>
  <include name="$WORLDDIR/gallery-plugin.xml" plugin="y"/>
 </muclient>

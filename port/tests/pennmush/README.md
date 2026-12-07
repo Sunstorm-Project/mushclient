@@ -107,3 +107,44 @@ UDP need their own protocol peers. The PennMUSH room does not simulate those
 network services.
 
 For incoming MXP, run `python3 port/tests/mxp-fixture-server.py` on the QEMU host. Open `mxp-fixture.mcl` with its adjacent `mxp-fixture.xml` on the Solaris guest and connect. The peer checks Telnet negotiation and waits for the Lua trigger to confirm the expanded text, colour and emphasis.
+
+## Pueblo exerciser
+
+Fresh test images enable Pueblo. In a running test world, install the Signal
+Gallery first, then run the Pueblo installer. It enables the live option
+without a restart. Set `pueblo yes` in the existing game's `mush.cnf` to
+retain it across restarts.
+
+Serve the original test artwork over loopback:
+
+```sh
+python3 -m http.server 4202 --bind 127.0.0.1 --directory port/tests/pennmush/media
+```
+
+In a second terminal, install and verify the exerciser:
+
+```sh
+python3 port/tests/pennmush/pueblo.py /absolute/private/pennmush-work --install
+```
+
+In MUSHclient, enable **Detect Pueblo** in the world's **MXP/Pueblo** settings
+and reconnect. Go north from the atrium if needed. Try `pueblo demo` for
+formatted output, `look` and the clickable **south** exit for navigation,
+and `pueblo image` for a real Pueblo `IMG SRC` tag. MUSHclient displays
+the image URL as a clickable link. A plain Telnet client gets a text fallback.
+
+In a restricted QEMU guest, add this guest forward to the existing user
+network arguments, then install the exerciser using its guest-facing URL:
+
+```text
+guestfwd='tcp:10.0.2.101:4202-cmd:/usr/bin/nc 127.0.0.1 4202'
+```
+
+```sh
+python3 port/tests/pennmush/pueblo.py /absolute/private/pennmush-work \
+  --install --image-url http://10.0.2.101:4202/gallery.gif
+```
+
+Use `pueblo image host` to check the host loopback URL from a host client
+when the gallery is configured with the guest URL. The probe checks the
+handshake, styling, image tag and URL, movement, and plain-text fallback.
