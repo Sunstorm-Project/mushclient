@@ -26,7 +26,7 @@ struct FrameSound::State {
     Mix_Music *music=nullptr;
     std::string mspMusicPath;
     int musicRepeats=0;
-    bool open(){
+    bool open(int pcmFrames=512){
         if(opened)return true;
         if(!initialized){
             // Xt owns the application lifecycle. Keep the process signal
@@ -35,7 +35,7 @@ struct FrameSound::State {
             if(SDL_InitSubSystem(SDL_INIT_AUDIO)<0)return false;
             initialized=true;
         }
-        opened=Mix_OpenAudioDevice(22050,AUDIO_S16SYS,2,512,nullptr,0)==0;
+        opened=Mix_OpenAudioDevice(22050,AUDIO_S16SYS,2,pcmFrames,nullptr,0)==0;
         if(opened)Mix_SetPostMix(mix,this);
         return opened;
     }
@@ -120,7 +120,9 @@ bool FrameSound::play(const char *path,int volume,int plays,int stream,int prior
     const int gain=volume*MIX_MAX_VOLUME/100;
     // The original frame cancels previous playback before opening a non-WAV.
     if(!wave && stream<0)cancel();
-    if(!state->open())return false;
+    const bool largePcm=extension && !strcasecmp(extension,".wav") &&
+                        SDL_getenv("MUSHCLIENT_QEMU_PCM_LARGE_BLOCK");
+    if(!state->open(largePcm?4096:512))return false;
     if(wave){
         if(priority>=0 && state->wave && (Mix_Playing(0)||state->waveRepeats) && priority<=state->wavePriority)return true;
         Mix_Chunk *next=Mix_LoadWAV(path);
