@@ -1,0 +1,7 @@
+PKG=SSTmush
+NAME=MUSHclient - wxWidgets/X11 MUD client (port of nickgammon/mushclient)
+VERSION=5.06-port1
+ARCH=sparc
+CATEGORY=application
+BASEDIR=/
+VENDOR=SST
