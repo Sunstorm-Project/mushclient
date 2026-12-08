@@ -8,6 +8,34 @@ Author: Nick Gammon
 This software is released under the conditions in the file docs/agreement.txt
 
 
+## MUSHclient for Solaris 7 SPARC
+
+The Sunstorm port runs Nick Gammon’s MUSHclient on 32-bit Solaris 7 SPARC
+with a native Xt/Motif interface for CDE. It reuses the original world and
+plugin formats, Telnet engine, triggers, aliases, and Lua scripting.
+
+See the [Solaris build and test instructions](port/README.md#build-and-checks)
+and [functionality audit](port/FEATURES.md) for verified configurations and
+remaining differences from the Windows client.
+
+**Physical SPARCstation 4.** MUSHclient running in CDE on the real 8-bit TCX
+framebuffer, with a miniwindow testing color fills, text, and line drawing.
+
+![MUSHclient color and drawing test on a physical SPARCstation 4 with TCX](port/screenshots/sparcstation-4-tcx.png)
+
+**Emulated 8-bit TCX.** The PennMUSH Signal Gallery's 640 × 350 indexed BMP
+stays visible over scrollback in Solaris 7 CDE under QEMU.
+
+![MUSHclient showing the Signal Gallery indexed BMP during scrollback in 8-bit QEMU CDE](port/screenshots/qemu-8bit-indexed-bmp.png)
+
+**MIDI settings.** Select General MIDI or Roland MT-32 compatible playback.
+For automatic MT-32 setup, place Roland's `MTGM.MID` in
+`$HOME/.mushclient/`.
+
+![MIDI device settings in CDE showing the Roland MT-32 option and the per-user MTGM.MID path](port/screenshots/midi-settings.png)
+
+## Original Windows source
+
 To compile
 ----------
 

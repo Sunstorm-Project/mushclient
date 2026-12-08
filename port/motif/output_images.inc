@@ -8,7 +8,7 @@ struct OutputImageCache {
 };
 
 void paintOutputImage(const std::shared_ptr<const mushworld::CMiniWindow::Image> &source,
-                      short mode,OutputImageCache &cache,Widget draw,Widget form,GC gc){
+                      short mode,OutputImageCache &cache,Widget draw,Widget form,Drawable target,GC gc){
     if(!source){
         cache.bitmap.reset();
         cache.source.reset();
@@ -18,7 +18,6 @@ void paintOutputImage(const std::shared_ptr<const mushworld::CMiniWindow::Image>
     Dimension width,height,frameWidth,frameHeight;
     XtVaGetValues(draw,XmNwidth,&width,XmNheight,&height,NULL);
     XtVaGetValues(form,XmNwidth,&frameWidth,XmNheight,&frameHeight,NULL);
-    const Window target=XtWindow(draw);
     if(!cache.bitmap || cache.source!=source || cache.mode!=mode ||
        cache.width!=width || cache.height!=height ||
        cache.frameWidth!=frameWidth || cache.frameHeight!=frameHeight){
@@ -49,7 +48,7 @@ void paintOutputImage(const std::shared_ptr<const mushworld::CMiniWindow::Image>
         const long h=std::min(long(height),top+imageHeight)-y;
         if(w<=0 || h<=0)return;
         XWindowAttributes attributes{};
-        if(!XGetWindowAttributes(display,target,&attributes))return;
+        if(!XGetWindowAttributes(display,XtWindow(draw),&attributes))return;
         cache.bitmap.reset(XCreateImage(display,attributes.visual,attributes.depth,ZPixmap,0,nullptr,w,h,32,0));
         if(!cache.bitmap)return;
         auto *bitmap=cache.bitmap.get();

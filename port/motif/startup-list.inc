@@ -138,7 +138,7 @@ void startupListDialog(){
         },skip);
         mapField(rows,"mtgmPath",
                  "Automatic MT-32 setup requires Roland's MTGM.MID. Copy it to:",
-                 midiSetupPath(),1,false);
+                 "$HOME/.mushclient/MTGM.MID",1,false);
         styleDialog(settings,"MIDI Settings");
         if(dialogAccepted(settings)){
             mt32=!XmToggleButtonGetState(gm);

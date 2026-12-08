@@ -746,10 +746,11 @@ also lists the D-5, D-10, D-20, and D-110 for this setup file.
 
 For automatic MT-32 setup, download Roland's
 [MT-32 General MIDI setup and instructions](https://www.roland.com/global/support/by_product/all/general_apps_tools/508451ba-ab7a-44bb-979c-a4097dfe1142/).
-Extract `MTGM.MID` and copy it beside this profile's `mushclient_prefs.sqlite`.
-The MIDI Settings dialog displays the full destination. The native shell uses
-the launch working directory by default and can use an existing preferences
-file beside the executable. The setup file is supplied by the user.
+Create `$HOME/.mushclient` if needed, then extract Roland's file and copy it
+to `$HOME/.mushclient/MTGM.MID`. If you previously kept the file beside
+`mushclient_prefs.sqlite`, move it to the home-directory location. MUSHclient
+also accepts the lowercase filename `mtgm.mid`. The same setup file works
+from any launch directory and is supplied by the user.
 
 MUSHclient waits for Roland's setup to finish before starting the first
 MIDI song in an MT-32 session. Select **Disable automatic MTGM.MID setup**

@@ -74,6 +74,7 @@ namespace mapperFlags {
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 #include <openssl/rand.h>
+#include <pwd.h>
 #include <sys/wait.h>
 #include <deque>
 #include <sstream>
@@ -348,6 +349,7 @@ public:
     bool processingRetainedLine=false;
     std::deque<std::unique_ptr<CLine>> lines;std::vector<DisplaySpan> pending;
     std::unique_ptr<OutputColours> outputColours,inputColours;
+    MiniwindowPixmaps miniwindowPixmaps;
     Pixel inputThemeText=0,inputThemeBackground=0,inputPaneThemeBackground=0;
     Widget inputPane=nullptr;
     XtIntervalId inputResizeWatch=0,outputResizeWatch=0;
@@ -1220,8 +1222,20 @@ public:
         redraw();
     }
     void updateScroll(){if(!bar)return;top=std::max(0,std::min(top,std::max(0,total()-visibleRows)));XtVaSetValues(bar,XmNminimum,0,XmNmaximum,std::max(visibleRows,total()),XmNsliderSize,visibleRows,XmNpageIncrement,visibleRows,XmNincrement,1,XmNvalue,top,NULL);}
+    void requestOutputPaint(Widget view){
+        if(!view || !XtIsRealized(view))return;
+        Dimension width,height;
+        XtVaGetValues(view,XmNwidth,&width,XmNheight,&height,NULL);
+        XEvent event{};
+        event.xexpose.type=Expose;
+        event.xexpose.display=display;
+        event.xexpose.window=XtWindow(view);
+        event.xexpose.width=width;
+        event.xexpose.height=height;
+        XSendEvent(display,event.xexpose.window,False,ExposureMask,&event);
+    }
     void redraw(){
-        if(draw&&XtIsRealized(draw))XClearArea(display,XtWindow(draw),0,0,0,0,True);
+        requestOutputPaint(draw);
         redrawAdditionalViews();
     }
     void clearOutputBuffer(){
@@ -1366,7 +1380,7 @@ public:
         catch(const std::exception &error){message(shell,error.what());}
     }
     #include "output_images.inc"
-    void paintTextAreaFill(GC gc,Window window,Dimension width,Dimension height){
+    void paintTextAreaFill(GC gc,Drawable window,Dimension width,Dimension height){
         const auto &area=world->textArea;
         if(!area.active() || area.fillStyle==1)return;
         auto pixel=[&](long colour){return outputColours->pixel(colour&0xffffff);};
@@ -1395,7 +1409,6 @@ public:
     void paintWorldView(Widget draw,Widget form,GC gc,int top,int visibleRows,
                         OutputImageCache &background,OutputImageCache &foreground,bool primary){
         if(!gc||!XtIsRealized(draw))return;
-        Window window=XtWindow(draw);
         ++outputRedrawCount;
         if(world && !world->m_PluginList.empty() && !inOutputDrawCallback){
             // Update the miniwindows before either drawing layer uses their pixels.
@@ -1423,6 +1436,13 @@ public:
         }
         Dimension outputWidth,outputHeight;
         XtVaGetValues(draw,XmNwidth,&outputWidth,XmNheight,&outputHeight,NULL);
+        if(!outputWidth || !outputHeight)return;
+        int depth;
+        Pixel backgroundPixel;
+        XtVaGetValues(draw,XmNdepth,&depth,XmNbackground,&backgroundPixel,NULL);
+        const Window output=XtWindow(draw);
+        // Present the text and miniwindows together, as the Windows view does.
+        const Pixmap window=XCreatePixmap(display,output,outputWidth,outputHeight,depth);
         const auto textRect=outputTextRect(draw);
         const bool inset=world && world->textArea.active();
         const long borderWidth=inset?std::clamp(world->textArea.borderWidth,0L,32767L):0;
@@ -1440,8 +1460,11 @@ public:
                 XSetForeground(display,gc,outputColours->pixel(world->OutputBackgroundColour()));
                 XFillRectangle(display,window,gc,left,topEdge,right-left,bottom-topEdge);
             }else XFillRectangle(display,window,gc,0,0,outputWidth,outputHeight);
-        }else XClearWindow(display,window);
-        paintOutputImage(world?world->backgroundImage:nullptr,world?world->m_iBackgroundMode:0,background,draw,form,gc);
+        }else{
+            XSetForeground(display,gc,backgroundPixel);
+            XFillRectangle(display,window,gc,0,0,outputWidth,outputHeight);
+        }
+        paintOutputImage(world?world->backgroundImage:nullptr,world?world->m_iBackgroundMode:0,background,draw,form,window,gc);
         if(borderWidth){
             XSetForeground(display,gc,outputColours->pixel(world->textArea.borderColour&0xffffff));
             const long horizontal=std::min(borderWidth,bottom-topEdge);
@@ -1451,7 +1474,7 @@ public:
             XFillRectangle(display,window,gc,left,topEdge,vertical,bottom-topEdge);
             XFillRectangle(display,window,gc,right-vertical,topEdge,vertical,bottom-topEdge);
         }
-        paintMiniwindows(world.get(),draw,form,gc,*outputColours,true);
+        paintMiniwindows(world.get(),draw,form,window,gc,*outputColours,miniwindowPixmaps,true);
         if(inset){
             XRectangle clip{short(textRect.left),short(textRect.top),
                 static_cast<unsigned short>(textRect.right-textRect.left),
@@ -1502,8 +1525,11 @@ public:
             }
         }
         if(inset)XSetClipMask(display,gc,None);
-        paintOutputImage(world?world->foregroundImage:nullptr,world?world->m_iForegroundMode:0,foreground,draw,form,gc);
-        paintMiniwindows(world.get(),draw,form,gc,*outputColours,false);
+        paintOutputImage(world?world->foregroundImage:nullptr,world?world->m_iForegroundMode:0,foreground,draw,form,window,gc);
+        paintMiniwindows(world.get(),draw,form,window,gc,*outputColours,miniwindowPixmaps,false);
+        XSetGraphicsExposures(display,gc,False);
+        XCopyArea(display,window,output,gc,0,0,outputWidth,outputHeight,0,0);
+        XFreePixmap(display,window);
         XFlush(display);
     }
     void setWindowUrgency(bool urgent){

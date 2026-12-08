@@ -42,7 +42,7 @@ void redrawAdditionalView(AdditionalWorldView &view,bool follow){
     view.previousCount=count;
     XtVaSetValues(view.bar,XmNminimum,0,XmNmaximum,std::max(count,view.rows),
         XmNsliderSize,view.rows,XmNpageIncrement,view.rows,XmNvalue,view.top,NULL);
-    XClearArea(display,XtWindow(view.draw),0,0,0,0,True);
+    requestOutputPaint(view.draw);
 }
 
 void redrawAdditionalViews(){

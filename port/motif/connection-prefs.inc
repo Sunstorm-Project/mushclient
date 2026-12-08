@@ -8,7 +8,13 @@ bool confirmItemRemoval=true;
 inline static bool showStartupTips=true;
 inline static bool midiMt32=false,midiSkipSetup=false;
 string midiSetupPath() const{
-    const string folder=preferencesPath.substr(0,preferencesPath.find_last_of('/')+1);
+    const char *home=getenv("HOME");
+    if(!home || home[0]!='/'){
+        const auto *user=getpwuid(getuid());
+        if(!user || !user->pw_dir || user->pw_dir[0]!='/')return {};
+        home=user->pw_dir;
+    }
+    const string folder=string(home)+"/.mushclient/";
     const string official=folder+"MTGM.MID";
     struct stat info{};
     const string lower=folder+"mtgm.mid";

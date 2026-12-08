@@ -392,17 +392,42 @@ struct XMiniDrawing : mushworld::MiniDrawing {
 
 };
 
-static void paintMiniwindows(mushworld::WorldOptions *doc,Widget draw,Widget frame,GC gc,
-                             OutputColours &colours,bool underneath) {
-    if(!doc || doc->m_MiniWindows.empty()) return;
+// Keep the converted pixels on the X server. Most output repaints only scroll
+// the text; a miniwindow may also be edited in place by a Lua draw callback.
+struct MiniwindowPixmap {
+    Display *display=nullptr;
+    Pixmap image=None,mask=None;
+    std::vector<COLORREF> pixels;
+    long sourceWidth=0,sourceHeight=0;
+    long width=0,height=0,offsetX=0,offsetY=0;
+    bool transparent=false;
+    COLORREF background=0;
+
+    ~MiniwindowPixmap(){clear();}
+    void clear(){
+        if(image)XFreePixmap(display,image);
+        if(mask)XFreePixmap(display,mask);
+        image=None;
+        mask=None;
+    }
+};
+using MiniwindowPixmaps=std::map<std::string,MiniwindowPixmap>;
+
+static void paintMiniwindows(mushworld::WorldOptions *doc,Widget draw,Widget frame,Drawable target,GC gc,
+                             OutputColours &colours,MiniwindowPixmaps &pixmaps,bool underneath) {
+    if(!doc || doc->m_MiniWindows.empty()){
+        pixmaps.clear();
+        return;
+    }
+    for(auto it=pixmaps.begin();it!=pixmaps.end();){
+        if(!doc->m_MiniWindows.count(it->first))it=pixmaps.erase(it);
+        else ++it;
+    }
     Dimension width,height,frameWidth,frameHeight;
     XtVaGetValues(draw,XmNwidth,&width,XmNheight,&height,NULL);
     XtVaGetValues(frame,XmNwidth,&frameWidth,XmNheight,&frameHeight,NULL);
     doc->LayoutMiniWindows({0,0,width,height},{0,0,frameWidth,frameHeight},underneath);
     Display *d=XtDisplay(draw);
-    Window target=XtWindow(draw);
-    XWindowAttributes attr{};
-    XGetWindowAttributes(d,target,&attr);
     for(auto &entry:doc->m_MiniWindowsOrder) {
         auto &mw=*entry.second;
         if(!mw.m_bShow || mw.m_bTemporarilyHide || !mw.m_iWidth || !mw.m_iHeight ||
@@ -416,38 +441,66 @@ static void paintMiniwindows(mushworld::WorldOptions *doc,Widget draw,Widget fra
         long w=tile?width:std::min<long long>(width,(long long)left+mw.m_iWidth)-x;
         long h=tile?height:std::min<long long>(height,(long long)top+mw.m_iHeight)-y;
         if(w<=0 || h<=0) continue;
-        XImage *image=XCreateImage(d,attr.visual,attr.depth,ZPixmap,0,nullptr,w,h,32,0);
-        if(!image) continue;
-        image->data=static_cast<char*>(calloc(h,image->bytes_per_line));
-        if(!image->data){XDestroyImage(image);continue;}
-        bool transparent=!tile && (mw.m_iFlags & MINIWINDOW_TRANSPARENT);
-        size_t stride=(w+7)/8;
-        std::vector<char> mask(transparent?stride*h:0);
-        for(long row=0;row<h;++row) {
-            size_t sy=((long long)y-top+row)%mw.m_iHeight;
-            const COLORREF *source=mw.pixels.data()+sy*mw.m_iWidth;
-            for(long col=0;col<w;) {
-                size_t sx=((long long)x-left+col)%mw.m_iWidth;
-                COLORREF colour=source[sx];
-                long count=1,available=std::min<long>(w-col,mw.m_iWidth-sx);
-                while(count<available && source[sx+count]==colour) ++count;
-                auto pixel=colours.pixel(colour);
-                if(image->bits_per_pixel==8)
-                    memset(image->data+row*image->bytes_per_line+col,pixel,count);
-                else
-                    for(long i=0;i<count;++i) XPutPixel(image,col+i,row,pixel);
-                if(transparent && colour!=mw.m_iBackgroundColour)
-                    for(long i=col;i<col+count;++i) mask[row*stride+i/8]|=1<<(i%8);
-                col+=count;
+        const bool transparent=!tile && (mw.m_iFlags & MINIWINDOW_TRANSPARENT);
+        const long offsetX=(static_cast<long long>(x)-left)%mw.m_iWidth;
+        const long offsetY=(static_cast<long long>(y)-top)%mw.m_iHeight;
+        auto &cache=pixmaps[entry.first];
+        if(!cache.image || cache.width!=w || cache.height!=h ||
+           cache.sourceWidth!=mw.m_iWidth || cache.sourceHeight!=mw.m_iHeight ||
+           cache.offsetX!=offsetX || cache.offsetY!=offsetY ||
+           cache.transparent!=transparent || (transparent && cache.background!=mw.m_iBackgroundColour) ||
+           cache.pixels!=mw.pixels){
+            XWindowAttributes attr{};
+            if(!XGetWindowAttributes(d,XtWindow(draw),&attr))continue;
+            XImage *image=XCreateImage(d,attr.visual,attr.depth,ZPixmap,0,nullptr,w,h,32,0);
+            if(!image) continue;
+            image->data=static_cast<char*>(calloc(h,image->bytes_per_line));
+            if(!image->data){XDestroyImage(image);continue;}
+            size_t stride=(w+7)/8;
+            std::vector<char> mask(transparent?stride*h:0);
+            for(long row=0;row<h;++row) {
+                size_t sy=(offsetY+row)%mw.m_iHeight;
+                const COLORREF *source=mw.pixels.data()+sy*mw.m_iWidth;
+                for(long col=0;col<w;) {
+                    size_t sx=(offsetX+col)%mw.m_iWidth;
+                    COLORREF colour=source[sx];
+                    long count=1,available=std::min<long>(w-col,mw.m_iWidth-sx);
+                    while(count<available && source[sx+count]==colour) ++count;
+                    auto pixel=colours.pixel(colour);
+                    if(image->bits_per_pixel==8)
+                        memset(image->data+row*image->bytes_per_line+col,pixel,count);
+                    else
+                        for(long i=0;i<count;++i) XPutPixel(image,col+i,row,pixel);
+                    if(transparent && colour!=mw.m_iBackgroundColour)
+                        for(long i=col;i<col+count;++i) mask[row*stride+i/8]|=1<<(i%8);
+                    col+=count;
+                }
             }
+            cache.clear();
+            cache.display=d;
+            cache.image=XCreatePixmap(d,target,w,h,attr.depth);
+            XPutImage(d,cache.image,gc,image,0,0,0,0,w,h);
+            XDestroyImage(image);
+            if(transparent)cache.mask=XCreateBitmapFromData(d,target,mask.data(),w,h);
+            cache.pixels=mw.pixels;
+            cache.sourceWidth=mw.m_iWidth;
+            cache.sourceHeight=mw.m_iHeight;
+            cache.width=w;
+            cache.height=h;
+            cache.offsetX=offsetX;
+            cache.offsetY=offsetY;
+            cache.transparent=transparent;
+            cache.background=mw.m_iBackgroundColour;
         }
-        Pixmap clip=None;
-        if(transparent) {
-            clip=XCreateBitmapFromData(d,target,mask.data(),w,h);
-            XSetClipOrigin(d,gc,x,y);XSetClipMask(d,gc,clip);
+        if(cache.mask){
+            XSetClipOrigin(d,gc,x,y);
+            XSetClipMask(d,gc,cache.mask);
         }
-        XPutImage(d,target,gc,image,0,0,x,y,w,h);
-        if(clip){XSetClipMask(d,gc,None);XSetClipOrigin(d,gc,0,0);XFreePixmap(d,clip);}
-        XDestroyImage(image);
+        XSetGraphicsExposures(d,gc,False);
+        XCopyArea(d,cache.image,target,gc,0,0,w,h,x,y);
+        if(cache.mask){
+            XSetClipMask(d,gc,None);
+            XSetClipOrigin(d,gc,0,0);
+        }
     }
 }
