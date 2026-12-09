@@ -1,26 +1,10 @@
-P SSTlsolc  libsolcompat
-P SSTlstdc  libstdcxx
-P SSTwxwd   wxWidgets (X11/wxUniversal/Unicode — output + input panes, dialogs)
-P SSTlua51  Lua 5.1 (plugin scripting; the only retained scripting engine — WSH/VBScript dropped)
-P SSTossl   OpenSSL (TLS for SSH-tunnelled MUDs and SSL TELNET)
-P SSTpcre2  PCRE2 (trigger pattern matching; replaces the vendored pcre/ subdir)
-P SSTsqlit  SQLite (plugin DB; vendored sqlite3/ subdir is dropped in favour of system)
-P SSTsdl2   SDL2 (audio context — used by SSTsdm)
-P SSTsdm    SDL2_mixer (sound playback; replaces DirectSound on Windows)
-P SSTzlib   zlib (compression — telnet zlib MCCP, plus libpng dep)
-P SSTlpng   libpng (chat avatars; transitive via wx)
-P SSTjpeg   libjpeg (chat avatars; transitive via wx)
-P SSTexpat  expat (XML config; MXP)
-P SSTliconv libiconv (transitive via glib via wx)
-P SSTgtxt   gettext (transitive via glib via wx)
-P SSTlibfi  libffi (transitive via glib via wx)
-P SSTglib   glib (transitive via cairo/pango via wx)
-P SSTpixm   pixman (transitive via cairo via wx)
-P SSTft2    freetype2 (transitive via fontconfig via wx)
-P SSTfcfg   fontconfig (transitive via wx)
-P SSTxrnd   libxrender (transitive via wx unicode mode)
-P SSTxft    libxft (transitive via pangoxft via wx unicode mode)
-P SSTfbd    fribidi (transitive via pango via wx)
-P SSThbz    harfbuzz (transitive via pango via wx)
-P SSTcairo  cairo (transitive via wx)
-P SSTpango  pango (transitive via wx unicode mode)
+P SSTlsolc  Solaris compatibility library
+P SSTlstdc  GCC C++ runtime
+P SSTlgcc   GCC runtime
+P SSTossl   OpenSSL
+P SSTlpng   PNG support
+P SSTsdl2   SDL2 audio context
+P SSTsdm    SDL2_mixer sound and MIDI playback
+P SSTliconv Character encoding conversion
+P SSTzlib   MCCP compression
+P SSTft2    FreeType private font rendering

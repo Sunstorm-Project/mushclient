@@ -1,6 +1,6 @@
 # SSTmush — MUSHclient (SPARC Solaris 7 port)
 # Interactive MUD client with Lua scripting + telnet + MXP. Output and
-# input panes drawn via wxWidgets/wxX11; sound via SDL2_mixer.
+# input panes drawn via Xt/Motif; sound via SDL2_mixer.
 workload_profileable=yes
 loop_heavy=no
 threads_self_managed=yes
